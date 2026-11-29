@@ -1,11 +1,11 @@
-// Batch 10 / the fare of a matched leg (Rules 14.7, 6.1.3 - 6.1.5, 6.5; PI-04 Option B; decisions D10-3 and N9).
-//   S1  a trip carried by two bookings (A boards at 0 km, B at 3 km, both off at 8 km): each leg is settled by allocate_shared_fares() from the vehicle's route;
-//       the leg that ends first is locked with the other's remaining estimated distance, the second from the whole actual route
-//   S2  the split follows the declared head-count (1 and 2 passengers share one route 1 : 2)
-//   S3  never more than the booking's own Solo (Maximum Unmatched) fare; a leg that rode alone pays the vehicle fare of its route
+// Batch 10 / the fare of a matched leg (Rules 14.7, 6.1.3 - 6.1.5, 6.5; field-test rule of 2026-11-19: each booking pays its OWN distance).
+//   S1  a trip carried by two bookings (A boards at 0 km, B at 3 km, both off at 8 km): the P60 base is split between the two BOOKINGS (P30 each) and each booking
+//       pays the excess charge of its own km beyond the included 2 km at P4 (the tricycle rate, as in its Solo fare); the partner's distance never enters (20261107000001)
+//   S2  the head-count does not move the base share (a 1-passenger and a 2-passenger booking both have P30) nor the excess charge
+//   S3  never more than the booking's own Solo (Maximum Unmatched) fare; a booking whose partner never boarded rode alone and pays Solo
 //   S4  nothing measurable: the Batch 5 matched estimate stands (never more than the passenger accepted)
 //   S5  a booking cannot borrow a pairing that is not its own (the fare of a matched trip depends on it)
-//   S6  N9: a matched leg ended early is settled for the distance travelled; the remaining leg's share is recomputed
+//   S6  N9: a matched leg ended early is billed for the distance travelled; the remaining leg's fare is its own
 // The vehicle's route is a recorded GPS track: 100 m and 5 s between fixes (see track() in b10fixtures.js).
 const { setup, ID, DRIVERS, check, summary } = require('../b10fixtures');
 
@@ -13,12 +13,10 @@ const { setup, ID, DRIVERS, check, summary } = require('../b10fixtures');
   const s = await setup();
   const { q, one, internal, at } = s;
   const near = (v, target, tol) => typeof v === 'number' && Math.abs(v - target) <= tol;
-  const legsOf = (leg, thisId, otherId) => [
-    { booking_id: thisId, passenger_count: leg.passenger_count, board_km: leg.board_km, alight_km: leg.alight_km },
-    { booking_id: otherId, passenger_count: leg.other_passenger_count, board_km: leg.other_board_km, alight_km: leg.other_alight_km }];
-  const fareOf = async (leg, thisId, otherId) => {
-    const r = await s.allocate(legsOf(leg, thisId, otherId));
-    return r.bookings.find((x) => x.booking_id === thisId);
+  // what the allocation gives a booking of `pax` passengers that rode `km`, with a partner of `partnerPax` (the partner's distance does not enter the fare)
+  const fareOf = async (km, pax, partnerPax) => {
+    const r = await s.allocate([{ booking_id: 'THIS', passenger_count: pax, board_km: 0, alight_km: km }, { booking_id: 'OTHER', passenger_count: partnerPax, board_km: 0, alight_km: 1 }]);
+    return r.bookings.find((x) => x.booking_id === 'THIS');
   };
   const soloFare = async (b) => Number((await s.fare(Number(b.estimated_distance_km), 'Solo', 1)).solo_fare);
   const finalOf = (b) => b.fare_breakdown && b.fare_breakdown.final;
@@ -39,20 +37,18 @@ const { setup, ID, DRIVERS, check, summary } = require('../b10fixtures');
     return { A: await s.bk(A0.booking_id), B: await s.bk(p.b.booking_id), m: p.m };
   };
 
-  console.log('S1 Scenario 3 on a real route: A boards at 0 km, B at 3 km, both get off at 8 km');
+  console.log('S1 A boards at 0 km, B at 3 km, both get off at 8 km: each booking pays its OWN distance (field-test rule, Rules 6.1.3 / 6.1.4)');
   let t = await twoOnBoard();
   check('(precondition) both bookings are on board, one pairing, one driver, 8 km recorded', t.A.booking_status === 'Trip Ongoing' && t.B.booking_status === 'Trip Ongoing' && t.A.shared_trip_match_id === t.B.shared_trip_match_id && t.B.driver_id === ID.D1);
   let r = await s.driverEnds('D1', t.A.booking_id);
   check('(A ends the trip first)', r.ok, r.error);
   const a = await s.bk(t.A.booking_id);
   const fa = finalOf(a);
-  check('the first leg to end is settled by the allocation model: basis "shared_allocated"', fa.basis === 'shared_allocated' && !!fa.shared_leg, fa);
+  check('the leg is settled by the own-distance rule: basis "shared_allocated", method "own_distance"', fa.basis === 'shared_allocated' && !!fa.shared_leg && fa.shared_leg.method === 'own_distance', fa);
   const la = fa.shared_leg;
-  check('A rode from km 0 to about km 8 of the vehicle\'s route; B boarded at about km 3', near(la.board_km, 0, 0.01) && near(la.alight_km, 8.0, 0.15) && near(la.other_board_km, 3.0, 0.15), la);
-  check('B was still on board: its end is PROJECTED from its remaining estimated distance (the first leg is locked with the second leg\'s remaining estimate)', la.other_projected === true && near(la.other_alight_km, 8.6, 0.25), la);
-  const expectA = await fareOf(la, t.A.booking_id, t.B.booking_id);
-  check('A pays what allocate_shared_fares() gives for those legs, to the peso', Number(a.actual_fare) === Math.min(expectA.fare, await soloFare(a)) && Number(a.actual_fare) === Number(fa.actual_fare), { paid: a.actual_fare, expected: expectA.fare, raw: expectA.raw_fare });
-  check('A pays alone for the first 3 km, shares the rest: well under the Solo fare of its own distance', Number(a.actual_fare) < await soloFare(a) && Number(a.actual_fare) > 40, { paid: a.actual_fare, solo: await soloFare(a) });
+  const expectA = await fareOf(Number(fa.billed_distance_km), la.passenger_count, la.partner_passenger_count);
+  check('A pays P30 base share + the excess charge of its OWN km beyond the included 2 km at P4 (nothing is shared or projected from B)', Number(a.actual_fare) === Math.min(expectA.fare, await soloFare(a)) && Number(la.base_share) === 30 && near(Number(la.distance_share), 4 * Math.max(0, Number(fa.billed_distance_km) - 2), 0.011), { paid: a.actual_fare, expected: expectA.fare, leg: la });
+  check('A pays less than its Solo fare and at least the P30 base share', Number(a.actual_fare) < await soloFare(a) && Number(a.actual_fare) >= 30, { paid: a.actual_fare, solo: await soloFare(a) });
   check('the fare\'s lines add up to the fare (base + distance + adjustment)', near(Number(fa.components.base) + Number(fa.components.distance) + Number(fa.components.adjustment), Number(a.actual_fare), 0.011), fa.components);
 
   r = await s.driverEnds('D1', t.B.booking_id);
@@ -60,28 +56,30 @@ const { setup, ID, DRIVERS, check, summary } = require('../b10fixtures');
   const b = await s.bk(t.B.booking_id);
   const fb = finalOf(b);
   const lb = fb.shared_leg;
-  check('the second leg to end is settled from the WHOLE actual route: nothing projected, A\'s stored figures used', fb.basis === 'shared_allocated' && lb.other_projected === false && near(lb.other_alight_km, la.alight_km, 0.001) && near(lb.other_board_km, 0, 0.001), lb);
-  check('B boarded at km 3 and got off at about km 8', near(lb.board_km, 3.0, 0.15) && near(lb.alight_km, 8.0, 0.15), lb);
-  const expectB = await fareOf(lb, t.B.booking_id, t.A.booking_id);
-  check('B pays what allocate_shared_fares() gives for those legs', Number(b.actual_fare) === Math.min(expectB.fare, await soloFare(b)), { paid: b.actual_fare, expected: expectB.fare });
-  check('B shares only 5 km of the route: about half of the cost of those kilometres (about PHP 26)', near(Number(b.actual_fare), 26, 3), b.actual_fare);
-  const pool = Number((await s.fare(8.0, 'Solo', 1)).solo_fare);
-  check('together the two legs cover about the vehicle fare of the whole 8 km route (the projection of the first leg costs the driver at most a few pesos)', near(Number(a.actual_fare) + Number(b.actual_fare), pool, 6), { a: a.actual_fare, b: b.actual_fare, pool });
+  check('B is settled by the same rule from ITS OWN distance (shorter than A\'s: it boarded at km 3)', fb.basis === 'shared_allocated' && lb.method === 'own_distance' && Number(fb.billed_distance_km) < Number(fa.billed_distance_km), { a: fa.billed_distance_km, b: fb.billed_distance_km });
+  const expectB = await fareOf(Number(fb.billed_distance_km), lb.passenger_count, lb.partner_passenger_count);
+  check('B pays P30 + its own excess km: A\'s longer ride does not raise it', Number(b.actual_fare) === Math.min(expectB.fare, await soloFare(b)) && Number(lb.base_share) === 30, { paid: b.actual_fare, expected: expectB.fare });
+  check('B pays less than A (a shorter ride, the same base share), and about P42 for its own 5 km (P30 + 3 km x P4)', Number(b.actual_fare) < Number(a.actual_fare) && near(Number(b.actual_fare), 42, 4), { a: a.actual_fare, b: b.actual_fare });
   check('neither pays more than its own Solo fare, nor less than the PHP 15 base fare', Number(a.actual_fare) <= await soloFare(a) && Number(b.actual_fare) <= await soloFare(b) && Number(a.actual_fare) >= 15 && Number(b.actual_fare) >= 15);
-  check('both fares are locked once, with the route they were computed from (audit of the figures)', !!a.fare_locked_at && !!b.fare_locked_at && fb.shared_leg.segments.length >= 1);
+  check('both fares are locked once, and each records its own distance and base share (audit of the figures)', !!a.fare_locked_at && !!b.fare_locked_at && Number(lb.own_distance_km) === Number(fb.billed_distance_km) && Number(la.base_share) === 30);
   await s.reset();
 
-  console.log('\nS2 the split by declared head-count (Rule 14.7): 1 and 2 passengers on one route share it 1 : 2');
+  console.log('\nS2 a 1-passenger and a 2-passenger booking: the P60 base is split per BOOKING (P30 each) and each pays its own distance once, whatever its head-count');
   t = await twoOnBoard({ countB: 2, joinFix: 1, endFix: 60, destM: 6000 });
   r = await s.driverEnds('D1', t.A.booking_id);
   r = await s.driverEnds('D1', t.B.booking_id);
   const a2 = await s.bk(t.A.booking_id); const b2 = await s.bk(t.B.booking_id);
-  check('the two-passenger booking pays about twice what the one-passenger booking pays for the shared route', Number(b2.actual_fare) >= 1.8 * Number(a2.actual_fare) - 3 && Number(b2.actual_fare) <= 2.2 * Number(a2.actual_fare) + 3, { a: a2.actual_fare, b: b2.actual_fare });
+  check('both bookings have base share 30: the P60 base / 2 bookings, the 2-passenger booking does not pay a bigger share', Number(finalOf(a2).shared_leg.base_share) === 30 && Number(finalOf(b2).shared_leg.base_share) === 30, { a: finalOf(a2).shared_leg.base_share, b: finalOf(b2).shared_leg.base_share });
+  check("the stored leg explains the split for the passenger's history: base_fare_total 60, base_split 2, excess_rate 4 (P4/km)",
+    [a2, b2].every((x) => Number(finalOf(x).shared_leg.base_fare_total) === 60 && Number(finalOf(x).shared_leg.base_split) === 2 && Number(finalOf(x).shared_leg.excess_rate) === 4), finalOf(b2).shared_leg);
+  check('each pays P30 + its OWN excess km x P4 once, to the centavo (not per passenger): the 2-passenger booking, which boarded 100 m later, pays no more than the 1-passenger one',
+    [a2, b2].every((x) => Math.round(Number(x.actual_fare) * 100) === Math.round((30 + 4 * Math.max(0, Number(finalOf(x).billed_distance_km) - 2)) * 100)) && Number(b2.actual_fare) <= Number(a2.actual_fare)
+    && Number(finalOf(b2).components.distance) === Number((4 * Math.max(0, Number(finalOf(b2).billed_distance_km) - 2)).toFixed(2)), { a: a2.actual_fare, b: b2.actual_fare, bKm: finalOf(b2).billed_distance_km, bComp: finalOf(b2).components });
   check('the legs carry the declared head-counts', finalOf(b2).shared_leg.passenger_count === 2 && finalOf(b2).shared_leg.other_passenger_count === 1, finalOf(b2).shared_leg);
   await s.reset();
 
-  console.log('\nS3 never more than Solo; a leg that rode alone pays the vehicle fare of its route');
-  // A is matched with B, but B has not boarded when A arrives: A rode alone. The route A drove (3.4 km) is a little longer than the estimate it was billed on (3.3 km)
+  console.log('\nS3 never more than Solo; a booking whose partner never boarded rode alone and pays its Solo fare');
+  // A is matched with B, but B has not boarded when A arrives: A rode alone.
   const A3 = await s.host({ stage: 'ongoing', o: { km: 3.3 } });
   await s.startedAt(A3.booking_id, s.trackTime(0));
   await s.online('D2', 400);
@@ -92,15 +90,15 @@ const { setup, ID, DRIVERS, check, summary } = require('../b10fixtures');
   r = await s.driverEnds('D1', A3.booking_id);
   const a3 = await s.bk(A3.booking_id);
   const f3 = finalOf(a3);
-  check('B has not boarded: A is settled alone, over the route it drove: the vehicle fare of 3.4 km (66) capped at its own Solo fare (65)', r.ok && f3.basis === 'shared_allocated' && f3.shared_leg.capped_at_solo === true && Number(a3.actual_fare) === 65 && f3.shared_leg.allocated_fare === 66, { fare: a3.actual_fare, leg: f3.shared_leg });
+  check('B has not boarded: A rode alone and is billed its own Solo fare (65 for 3.3 km), not half of a shared fare', r.ok && f3.basis === 'shared_allocated' && f3.shared_leg.method === 'rode_alone' && Number(a3.actual_fare) === await soloFare(a3), { fare: a3.actual_fare, leg: f3.shared_leg });
   await s.reset();
 
   console.log('\nS4 nothing measurable: the Batch 5 estimate stands');
   t = await twoOnBoard({ track: false });
   const noTrack = await s.attempt(() => s.driverEnds('D1', t.A.booking_id));
   const a4 = await s.bk(t.A.booking_id);
-  check('no usable track: the matched leg is billed the Matched Shared Fare Estimate, as before Batch 10, never more than it accepted', a4.booking_status === 'Arrived at Destination' && finalOf(a4).basis === 'matched_estimate_pending_segments' && finalOf(a4).shared_leg === undefined
-    && Number(a4.actual_fare) <= Number(a4.fare_breakdown.estimate.max_unmatched_fare ?? 1e9), { st: a4.booking_status, basis: finalOf(a4) && finalOf(a4).basis, noTrack });
+  check('no usable track: the matched leg is billed on its estimated own distance (the estimate the passenger accepted), never more than the Maximum Unmatched Fare', a4.booking_status === 'Arrived at Destination' && finalOf(a4).basis === 'shared_allocated' && finalOf(a4).distance_basis === 'estimate_no_track'
+    && Number(a4.actual_fare) === Number(a4.estimated_fare) && Number(a4.actual_fare) <= Number(a4.fare_breakdown.estimate.max_unmatched_fare ?? 1e9), { st: a4.booking_status, basis: finalOf(a4) && finalOf(a4).basis, fare: a4.actual_fare, est: a4.estimated_fare, noTrack });
   await s.reset();
 
   console.log('\nS5 a booking cannot borrow a pairing that is not its own (the fare of a matched trip depends on it)');
@@ -116,7 +114,7 @@ const { setup, ID, DRIVERS, check, summary } = require('../b10fixtures');
   check('...its fare is NOT a matched fare: the pairing lists two other bookings, so it is billed as an unmatched Solo trip', endedLone.ok && finalOf(bl) && finalOf(bl).basis === 'unmatched_solo' && finalOf(bl).shared_leg === undefined, finalOf(bl) && finalOf(bl).basis);
   await s.reset();
 
-  console.log('\nS6 N9: a matched leg ended early is settled for the distance travelled; the remaining leg\'s share is recomputed');
+  console.log('\nS6 N9: a matched leg ended early is billed for the distance travelled (its P30 base share is kept); the remaining leg is not recomputed from it');
   t = await twoOnBoard({ endFix: 50 });                                  // both on board; the vehicle is at km 5
   await s.driverIsAt('D1', 5000);
   r = await s.paxCall('P2', 'passenger_request_early_end($1,$2,$3)', [t.B.booking_id, 'safety_concern', null]);
@@ -124,15 +122,14 @@ const { setup, ID, DRIVERS, check, summary } = require('../b10fixtures');
   const ended = await s.driverSets('D1', t.B.booking_id, 'Arrived at Destination');
   const bE = await s.bk(t.B.booking_id);
   const fe = finalOf(bE);
-  check('B\'s leg is settled for what it travelled (km 3 to km 5): it shares 2 km, so the PHP 15 minimum applies; recorded as a Safety Concern end', ended.ok && fe.basis === 'shared_allocated' && near(fe.shared_leg.alight_km, 5.0, 0.15) && Number(bE.actual_fare) === 15 && bE.early_end_kind === 'SAFETY', { ok: ended.ok, err: ended.error, fare: bE.actual_fare, leg: fe && fe.shared_leg });
+  check('B\'s leg is settled for what it travelled (km 3 to km 5, about 2 km, no excess): its P30 base share only; recorded as a Safety Concern end', ended.ok && fe.basis === 'shared_allocated' && Number(bE.actual_fare) === 30 && bE.early_end_kind === 'SAFETY', { ok: ended.ok, err: ended.error, fare: bE.actual_fare, leg: fe && fe.shared_leg });
   check('...and the ledger row of the early end exists for B', (await s.ledger(t.B.booking_id)).some((x) => x.reason_code === 'SAFETY_EARLY_TERMINATION'));
   await s.track([t.A.booking_id], 'D1', 51, 80);                         // A goes on alone to the destination
   r = await s.driverEnds('D1', t.A.booking_id);
   const aE = await s.bk(t.A.booking_id);
   const fae = finalOf(aE);
-  check('A, the remaining leg, is recomputed with B\'s ACTUAL end (nothing projected): A pays alone from km 5 on', r.ok && fae.shared_leg.other_projected === false && near(fae.shared_leg.other_alight_km, fe.shared_leg.alight_km, 0.001), fae.shared_leg);
-  const expectAe = await fareOf(fae.shared_leg, t.A.booking_id, t.B.booking_id);
-  check('...and pays what the allocation gives for those legs, never above its Solo fare', Number(aE.actual_fare) === Math.min(expectAe.fare, await soloFare(aE)) && Number(aE.actual_fare) <= await soloFare(aE), { paid: aE.actual_fare, exp: expectAe.fare });
+  const expectAe = await fareOf(Number(fae.billed_distance_km), fae.shared_leg.passenger_count, fae.shared_leg.partner_passenger_count);
+  check('A, the remaining leg, still pays P30 + its OWN excess km: B\'s early end neither raises nor lowers it', r.ok && Number(aE.actual_fare) === Math.min(expectAe.fare, await soloFare(aE)) && Number(fae.shared_leg.base_share) === 30, { paid: aE.actual_fare, exp: expectAe.fare });
   await s.reset();
   // a PERSONAL end keeps Rule 13.4: the GREATER of the accepted estimate and the fare of the distance travelled
   t = await twoOnBoard({ endFix: 50 });

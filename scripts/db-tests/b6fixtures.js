@@ -47,7 +47,9 @@ async function setup(until = null) {
     return t.rpc(DRIVERS[key].uid, 'driver_heartbeat', [p.lat, p.lng, acc]);
   };
 
-  const quoteFor = async (km = 3.3) => ({ km, qt: await t.quote(ID.P_AUTH, km, 1) });
+  // 3.25 km = exactly P65.00 Solo (P60 + 1.25 km x P4). Since 20261110000001 fares keep their centavos; the workflow suites keep a whole-peso test trip so their
+  // amounts (P65, a reduction to P50 ...) mean what they always meant. The fare precision itself is proven in batch5/fare-formula and fieldtest/shared-fare-per-booking.
+  const quoteFor = async (km = 3.25) => ({ km, qt: await t.quote(ID.P_AUTH, km, 1) });
   let fareQuote;
   // A passenger books exactly as the app does (the insert); the database starts the search by itself.
   const bookAs = async (pax = 'P1', o = {}) => {

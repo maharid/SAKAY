@@ -16,12 +16,13 @@ const { setup, ID, DRIVERS, attempt, check, summary, PICKUP } = require('../b6fi
   let b = await s.bookAs('P1');
   const offer1 = await s.pendingOffer(b.booking_id);
   check('the booking is searching and D1 has the offer', b.booking_status === 'Pending' && !!offer1 && offer1.driver_id === ID.D1, offer1);
-  const fare33 = Number((await s.quote(s.PAX.P1.uid, 3.3, 1)).solo_fare);
+  // the booking is made at the fixture trip, 3.25 km (P65.00); since 20261110000001 a 3.3 km quote is P65.20, so the "old figure" is quoted at 3.25 km
+  const fare325 = Number((await s.quote(s.PAX.P1.uid, 3.25, 1)).solo_fare);
   const fare45 = Number((await s.quote(s.PAX.P1.uid, 4.5, 1)).solo_fare);
-  check('(the two quotes differ, so a changed pickup really changes the fare)', fare45 > fare33, { fare33, fare45 });
+  check('(the two quotes differ, so a changed pickup really changes the fare)', fare45 > fare325, { fare325, fare45 });
 
-  let r = await change('P1', b.booking_id, north(120), PICKUP.lng, 'Corner of Rizal St', 4.5, fare33);
-  check('the fare of the old figure is refused: ERR_FARE_MISMATCH, with the fare the database quotes for the new pickup', r.success === false && r.error_code === 'ERR_FARE_MISMATCH' && Number(r.expected_fare) === fare45 && Number(r.current_fare) === fare33, r);
+  let r = await change('P1', b.booking_id, north(120), PICKUP.lng, 'Corner of Rizal St', 4.5, fare325);
+  check('the fare of the old figure is refused: ERR_FARE_MISMATCH, with the fare the database quotes for the new pickup', r.success === false && r.error_code === 'ERR_FARE_MISMATCH' && Number(r.expected_fare) === fare45 && Number(r.current_fare) === fare325, r);
   let cur = await s.booking(b.booking_id);
   check('...and nothing changed (same pickup, same search cycle, the offer is still out)', Number(cur.pickup_latitude) === PICKUP.lat && cur.dispatch_cycle === b.dispatch_cycle && !!(await s.pendingOffer(b.booking_id)), cur);
 
@@ -39,8 +40,8 @@ const { setup, ID, DRIVERS, attempt, check, summary, PICKUP } = require('../b6fi
   check('the change is audited with the before and the after', audit.length === 1 && audit[0].before_state.pickup_address === 'A' && audit[0].after_state.pickup_address === 'Corner of Rizal St' && Number(audit[0].after_state.estimated_fare) === fare45, audit);
   check('the Priority TODA was worked out again for the new place', cur.priority_toda_id !== null);
 
-  r = await change('P1', b.booking_id, north(60), PICKUP.lng, 'Rizal St near the church', 3.3, fare33);
-  check('it can be changed again (back to the first fare)', r.success === true && Number((await s.booking(b.booking_id)).estimated_fare) === fare33 && (await s.booking(b.booking_id)).dispatch_cycle === b.dispatch_cycle + 2, r);
+  r = await change('P1', b.booking_id, north(60), PICKUP.lng, 'Rizal St near the church', 3.25, fare325);
+  check('it can be changed again (back to the first fare)', r.success === true && Number((await s.booking(b.booking_id)).estimated_fare) === fare325 && (await s.booking(b.booking_id)).dispatch_cycle === b.dispatch_cycle + 2, r);
 
   console.log('\nS2 what it refuses');
   r = await change('P1', b.booking_id, 13.5, 120.95, 'Puerto Galera', 4.5, fare45);
@@ -49,15 +50,15 @@ const { setup, ID, DRIVERS, attempt, check, summary, PICKUP } = require('../b6fi
   check('a route distance that does not fit the new pickup and the destination: ERR_DISTANCE_IMPLAUSIBLE', r.success === false && r.error_code === 'ERR_DISTANCE_IMPLAUSIBLE', r);
   r = await change('P1', b.booking_id, north(50), PICKUP.lng, 'Somewhere', 0, fare45);
   check('no route distance: ERR_DISTANCE_REQUIRED', r.success === false && r.error_code === 'ERR_DISTANCE_REQUIRED', r);
-  r = await change('P1', b.booking_id, north(50), PICKUP.lng, '   ', 3.3, fare33);
+  r = await change('P1', b.booking_id, north(50), PICKUP.lng, '   ', 3.25, fare325);
   check('no address: ERR_PICKUP_INVALID', r.success === false && r.error_code === 'ERR_PICKUP_INVALID', r);
-  r = await change('P1', b.booking_id, 95, PICKUP.lng, 'Nowhere', 3.3, fare33);
+  r = await change('P1', b.booking_id, 95, PICKUP.lng, 'Nowhere', 3.25, fare325);
   check('a latitude that does not exist: ERR_PICKUP_INVALID', r.success === false && r.error_code === 'ERR_PICKUP_INVALID', r);
-  r = await change('P2', b.booking_id, north(50), PICKUP.lng, 'Mine now', 3.3, fare33);
+  r = await change('P2', b.booking_id, north(50), PICKUP.lng, 'Mine now', 3.25, fare325);
   check('another passenger cannot change it', r.success === false && r.error_code === 'ERR_NOT_YOUR_BOOKING', r);
-  r = await s.rpcAs(DRIVERS.D1.uid, 'public.passenger_update_pickup($1, $2, $3, $4, $5, $6)', [b.booking_id, north(50), PICKUP.lng, 'Driver\'s idea', 3.3, fare33]);
+  r = await s.rpcAs(DRIVERS.D1.uid, 'public.passenger_update_pickup($1, $2, $3, $4, $5, $6)', [b.booking_id, north(50), PICKUP.lng, 'Driver\'s idea', 3.25, fare325]);
   check('a driver cannot', r.success === false && r.error_code === 'ERR_NOT_A_PASSENGER', r);
-  const anon = await attempt(() => s.anon((tx) => tx.query(`SELECT public.passenger_update_pickup('${b.booking_id}', ${north(50)}, ${PICKUP.lng}, 'Anon', 3.3, ${fare33})`)));
+  const anon = await attempt(() => s.anon((tx) => tx.query(`SELECT public.passenger_update_pickup('${b.booking_id}', ${north(50)}, ${PICKUP.lng}, 'Anon', 3.25, ${fare325})`)));
   check('nor an anonymous caller', !anon.ok && /permission denied/.test(anon.error), anon);
   cur = await s.booking(b.booking_id);
   check('none of that changed the booking', cur.pickup_address === 'Rizal St near the church' && cur.dispatch_cycle === b.dispatch_cycle + 2, cur);
@@ -71,7 +72,7 @@ const { setup, ID, DRIVERS, attempt, check, summary, PICKUP } = require('../b6fi
 
   const acc = await s.accept('D1', (await s.pendingOffer(b.booking_id)).attempt_id);
   check('D1 accepts the booking', acc.success === true, acc);
-  r = await change('P1', b.booking_id, north(40), PICKUP.lng, 'Too late', 3.3, fare33);
+  r = await change('P1', b.booking_id, north(40), PICKUP.lng, 'Too late', 3.25, fare325);
   check('after acceptance the RPC refuses (ERR_PICKUP_LOCKED), in both languages', r.success === false && r.error_code === 'ERR_PICKUP_LOCKED' && /Hindi na mababago ang pickup/.test(r.error) && /before a driver accepts/.test(r.error), r);
   x = await direct(s.PAX.P1.uid, b.booking_id);
   check('and a plain UPDATE by the passenger is refused (T6, API level)', !x.ok && /ERR_BOOKING_LOCKED/.test(x.error), x);
@@ -80,16 +81,16 @@ const { setup, ID, DRIVERS, attempt, check, summary, PICKUP } = require('../b6fi
   cur = await s.booking(b.booking_id);
   check('the pickup is exactly what it was', cur.pickup_address === 'Rizal St near the church' && Math.abs(Number(cur.pickup_latitude) - north(60)) < 1e-9, cur);
   await s.driverSets('D1', b.booking_id, 'In Transit'); await s.driverSets('D1', b.booking_id, 'Driver Arrived');
-  r = await change('P1', b.booking_id, north(40), PICKUP.lng, 'Too late', 3.3, fare33);
+  r = await change('P1', b.booking_id, north(40), PICKUP.lng, 'Too late', 3.25, fare325);
   check('after the driver has arrived: still refused', r.success === false && r.error_code === 'ERR_PICKUP_LOCKED', r);
   await s.finish(b.booking_id); await s.goOffline(DRIVERS.D1.uid);
-  r = await change('P1', b.booking_id, north(40), PICKUP.lng, 'Too late', 3.3, fare33);
+  r = await change('P1', b.booking_id, north(40), PICKUP.lng, 'Too late', 3.25, fare325);
   check('after the booking has ended: refused', r.success === false && r.error_code === 'ERR_PICKUP_LOCKED', r);
 
   await s.online('D1', 300);
   b = await s.bookAs('P1');
   await internal(`UPDATE booking SET booking_status = 'No Driver Found', dispatch_ended_reason = 'no_driver_found' WHERE booking_id = '${b.booking_id}'`);
-  r = await change('P1', b.booking_id, north(40), PICKUP.lng, 'After the search ended', 3.3, fare33);
+  r = await change('P1', b.booking_id, north(40), PICKUP.lng, 'After the search ended', 3.25, fare325);
   check('a search that ended with No Driver Found is not "searching": the passenger retries or cancels (free), he does not edit', r.success === false && r.error_code === 'ERR_PICKUP_LOCKED', r);
   await s.finish(b.booking_id);
 

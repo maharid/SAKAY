@@ -24,7 +24,9 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
 import { DialogCloseButton } from './DialogCloseButton';
+import { placeLabelsShown, terminalIconSpec } from '../utils/mapMarkers';
 import { offRoadMessage, snapToRoad } from '../utils/roadSnap';
+import { OSM_TILE_OPTIONS, OSM_TILE_URL } from '../utils/mapTiles';
 import { searchCalapanPlaces, type PlaceResult } from '../utils/placeSearch';
 import { serviceAreaContains, type ServiceAreaShape } from '../utils/serviceAreaUtils';
 
@@ -190,47 +192,22 @@ export const TerminalMapPicker: React.FC<TerminalMapPickerProps> = ({
     });
     mapInstanceRef.current = map;
 
-    // Real OpenStreetMap Tiles (Official standard tiles)
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      subdomains: ['a', 'b', 'c'],
-    }).addTo(map);
+    // The shared base map (utils/mapTiles.ts): OpenStreetMap's single host, and the site's origin as the Referer its tile policy requires (no "Access blocked" tiles)
+    L.tileLayer(OSM_TILE_URL, OSM_TILE_OPTIONS).addTo(map);
 
-    // Custom Styled Orange Marker Pin
-    const pinIcon = L.divIcon({
-      className: 'custom-terminal-marker',
-      html: `
-        <div style="
-          width: 36px;
-          height: 36px;
-          border-radius: 50% 50% 50% 0;
-          background: #FF6600;
-          transform: rotate(-45deg);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          border: 3px solid #FFFFFF;
-          box-shadow: 0 4px 14px rgba(255, 102, 0, 0.45);
-          cursor: grab;
-        ">
-          <div style="
-            width: 10px;
-            height: 10px;
-            border-radius: 50%;
-            background: #FFFFFF;
-            transform: rotate(45deg);
-          "></div>
-        </div>
-      `,
-      iconSize: [36, 36],
-      iconAnchor: [18, 36],
-    });
+    // The terminal in the Pickup / Destination marker system (2026-11-29): "T" from afar, the word "Terminal" at street level; the tip of the stem is the coordinate
+    const pinIconFor = (labelled: boolean) => {
+      const spec = terminalIconSpec(labelled);
+      return L.divIcon({ className: 'sakay-terminal-pin', html: spec.html, iconSize: spec.size, iconAnchor: spec.anchor, popupAnchor: spec.popupAnchor });
+    };
+    const pinIcon = pinIconFor(placeLabelsShown(map.getZoom(), null));
 
     const marker = L.marker([startLat, startLng], {
       icon: pinIcon,
       draggable: true,
     }).addTo(map);
     markerRef.current = marker;
+    map.on('zoomend', () => marker.setIcon(pinIconFor(placeLabelsShown(map.getZoom(), null))));
 
     const circle = L.circle([startLat, startLng], {
       color: '#FF6600',

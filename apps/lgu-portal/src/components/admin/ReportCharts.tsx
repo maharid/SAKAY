@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Box, Button, Typography } from '@mui/material';
+import { formatPesoTotal } from '@sakay/shared';
 import type { Hotspot, ReportTable, VolumeRow } from '@sakay/shared';
 
 import { BarChart } from '../common/BarChart';
@@ -70,7 +71,7 @@ const trendPoints = (rows: VolumeRow[]): BarPoint[] =>
       { value: Math.max(0, r.total - r.completed - r.cancelled - r.noDriverFound), color: OUTCOME.open },
     ],
     tooltipTitle: r.label,
-    tooltipLines: [`${r.total} ${plural(r.total, 'booking', 'bookings')}`, `${r.completed} completed (${r.completionRate}%)`, `${r.cancelled} cancelled · ${r.noDriverFound} no driver found`, `₱${r.grossFare.toLocaleString('en-PH', { maximumFractionDigits: 2 })} estimated gross fare`],
+    tooltipLines: [`${r.total} ${plural(r.total, 'booking', 'bookings')}`, `${r.completed} completed (${r.completionRate}%)`, `${r.cancelled} cancelled · ${r.noDriverFound} no driver found`, `${formatPesoTotal(r.grossFare)} estimated gross fare`],
   }));
 
 // ---- peak hours ---------------------------------------------------------------------------------------------------------------------------------------------------------------

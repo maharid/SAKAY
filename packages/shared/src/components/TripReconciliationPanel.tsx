@@ -14,6 +14,7 @@ import Typography from '@mui/material/Typography';
 
 import { useInFlight } from '../hooks/useInFlight';
 import { SakayDialogTitle } from './SakayDialogTitle';
+import { PhoneContact } from './PhoneContact';
 
 /** A trip whose driver has been silent for 30 minutes (Rule 9.5), as get_trips_needing_reconciliation() answers. */
 export interface ReconciliationTrip {
@@ -83,15 +84,7 @@ const Phone: React.FC<{ label: string; name: string | null; phone: string | null
   <Box sx={{ minWidth: 170 }}>
     <Typography sx={{ fontSize: '11px', color: '#64748B', fontWeight: 700, textTransform: 'uppercase' }}>{label}</Typography>
     <Typography sx={{ fontSize: '14px', fontWeight: 600, color: '#0F172A' }}>{name || '—'}</Typography>
-    {phone ? (
-      <Typography sx={{ fontSize: '13px' }}>
-        <a href={`tel:${phone}`} style={{ color: '#2563EB', fontWeight: 600 }}>{phone}</a>
-        {' · '}
-        <a href={`sms:${phone}`} style={{ color: '#2563EB' }}>SMS</a>
-      </Typography>
-    ) : (
-      <Typography sx={{ fontSize: '13px', color: '#94A3B8' }}>no number on record</Typography>
-    )}
+    <PhoneContact phone={phone} who={name ? `${name}, the ${label.toLowerCase()}` : `the ${label.toLowerCase()}`} />
   </Box>
 );
 

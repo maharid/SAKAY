@@ -24,6 +24,7 @@ import { AccountManagementPage } from '../pages/AccountManagementPage';
 import { AuditLogPage } from '../pages/AuditLogPage';
 import { SettingsPage } from '../pages/SettingsPage';
 import { HelpSupportPage } from '../pages/HelpSupportPage';
+import { SupportTicketsPage } from '../pages/SupportTicketsPage';
 
 export const AdminRoutes: React.FC = () => {
   return (
@@ -268,10 +269,21 @@ export const AdminRoutes: React.FC = () => {
       />
 
       <Route
+        path="/support-tickets"
+        element={
+          <ProtectedRoute>
+            <AdminLayout pageTitle="Support Tickets" pageSubtitle="Help requests from passengers, drivers and TODAs">
+              <SupportTicketsPage />
+            </AdminLayout>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
         path="/tulong"
         element={
           <ProtectedRoute>
-            <AdminLayout pageTitle="Help & Support" pageSubtitle="What each page is for, the rules it applies, and who to write to">
+            <AdminLayout pageTitle="Help & Support" pageSubtitle="User guides, answers to common questions, and a ticket to the SAKAY team">
               <HelpSupportPage />
             </AdminLayout>
           </ProtectedRoute>

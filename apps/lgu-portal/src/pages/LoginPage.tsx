@@ -23,6 +23,7 @@ import splashBg from '@sakay/shared/assets/images/webp/splash-bg.webp';
 import { useAuth } from '../contexts/AuthContext';
 import { TodaRegistrationFlow } from '../components/auth/TodaRegistrationFlow';
 import { SakayToast } from '../components/common/SakayToast';
+import { consumeSessionExpiredFlag } from '@sakay/shared';
 
 // A TODA administrator who signs in here is sent on to the TODA portal. It is its own site in production: VITE_TODA_PORTAL_URL is its address (the '/toda/' fallback only fits a host that serves both).
 const TODA_PORTAL_URL: string = (import.meta as any).env?.VITE_TODA_PORTAL_URL || '/toda/';
@@ -124,6 +125,11 @@ export const LoginPage: React.FC = () => {
   };
 
   const [activeAuthError, setActiveAuthError] = useState<string | null>(null);
+  // Shown once after the 1-hour inactivity sign-out (the flag is set by AuthContext and removed when read)
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (consumeSessionExpiredFlag('lgu')) setSessionNotice('You were signed out after 1 hour of inactivity. Please sign in again.');
+  }, []);
 
   useEffect(() => {
     if (authError) setActiveAuthError(authError);
@@ -466,6 +472,7 @@ export const LoginPage: React.FC = () => {
 
       {/* Global Snackbar for Form-Level Warnings */}
       <SakayToast message={displayError || localSuccess || null} severity={displayError ? 'error' : 'success'} autoHideDuration={5000} onClose={handleCloseSnackbar} anchorOrigin={{ vertical: 'top', horizontal: 'center' }} />
+      <SakayToast message={displayError || localSuccess ? null : sessionNotice} severity="info" autoHideDuration={8000} onClose={() => setSessionNotice(null)} anchorOrigin={{ vertical: 'top', horizontal: 'center' }} />
     </Box>
   );
 };

@@ -17,6 +17,7 @@ import GavelIcon from "@mui/icons-material/Gavel";
 import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
 import SecurityIcon from "@mui/icons-material/Security";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
+import MenuBookOutlinedIcon from "@mui/icons-material/MenuBookOutlined";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import LogoutIcon from "@mui/icons-material/Logout";
 import PersonOffOutlinedIcon from "@mui/icons-material/PersonOffOutlined";
@@ -187,6 +188,15 @@ const SettingsPage: React.FC = () => {
             </ListItem>
           </SectionCard>
         </Box>
+
+        <SettingsSection title={text("Tulong", "Help")}>
+          <SettingsRow
+            divider={false}
+            icon={<MenuBookOutlinedIcon sx={{ fontSize: 20 }} />}
+            label={text("Mga Gabay", "User Guides")}
+            onClick={() => navigate("/guides")}
+          />
+        </SettingsSection>
 
         <SettingsSection title={text("Mga Kaso at Apela", "Cases & Appeals")}>
           <SettingsRow

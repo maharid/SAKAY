@@ -11,7 +11,7 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import ReportProblemIcon from '@mui/icons-material/ReportProblem';
 import ScheduleIcon from '@mui/icons-material/Schedule';
 import TimelineIcon from '@mui/icons-material/Timeline';
-import { ExportToolbar, compareWithPrevious, scopeSeries } from '@sakay/shared';
+import { ExportToolbar, compareWithPrevious, formatPesoTotal, scopeSeries } from '@sakay/shared';
 import type { VolumePeriod } from '@sakay/shared';
 
 import { AnalyticsFilterBar } from '../components/admin/AnalyticsFilterBar';
@@ -150,7 +150,7 @@ export const ReportsPage: React.FC = () => {
         minCellWidth={200}
         stats={[
           { key: 'completed', label: 'Completed trips', value: summary.completedTrips, note: `Out of ${summary.totalBookings} total bookings`, tone: 'success' },
-          { key: 'gross', label: 'Estimated gross fare value', value: `₱${summary.totalRevenue.toLocaleString()}`, note: `Average ₱${summary.averageFare.toFixed(2)} / completed trip` },
+          { key: 'gross', label: 'Estimated gross fare value', value: formatPesoTotal(summary.totalRevenue), note: `Average ${formatPesoTotal(summary.averageFare)} / completed trip` },
           { key: 'drivers', label: 'Verified driver workforce', value: summary.activeDrivers, note: 'Verified drivers in this selection' },
           { key: 'todas', label: 'Accredited TODAs', value: summary.accreditedTodas, note: 'Authorized transport associations in this selection' },
         ]}

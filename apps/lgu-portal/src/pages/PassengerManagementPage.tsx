@@ -398,7 +398,7 @@ export const PassengerManagementPage: React.FC = () => {
           {/* Strikes and policy compliance */}
           <DetailSection title="Strikes" note="Last 90 days">
             <Box sx={{ backgroundColor: '#FAFAF8', border: `1px solid ${PAGE_BORDER}`, padding: '14px 16px', borderRadius: '12px' }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px 12px', mb: strikeItems.length > 0 ? '12px' : 0 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px 12px', mb: '8px' }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                   <Typography sx={{ fontSize: FONT.body, fontWeight: 600, color: PAGE_TEXT.primary }}>
                     Active strikes:{' '}
@@ -415,6 +415,8 @@ export const PassengerManagementPage: React.FC = () => {
                   {strikeIssued ? 'Violation recorded' : 'Record a violation'}
                 </Button>
               </Box>
+              {/* the next threshold by name and number, from the same helper as the passenger's own strike page (never "n / 10": 10 is the deactivation review) */}
+              <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.secondary, mt: '-4px', mb: strikeItems.length > 0 ? '12px' : 0 }}>{strikeLevel.next}</Typography>
 
               {strikeItems.length > 0 ? (
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>

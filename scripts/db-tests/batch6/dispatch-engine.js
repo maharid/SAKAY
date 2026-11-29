@@ -65,18 +65,18 @@ const { setup, ID, DRIVERS, attempt, check, summary } = require('../b6fixtures')
   await reset(b);
 
   // ------------------------------------------------------------------------------------------------------------------------------
-  console.log('\nS4 TEST 4: Tier 2 - 2 km, any accredited TODA');
+  console.log('\nS4 TEST 4: Tier 2 - 2 km, any accredited TODA, the Priority TODA first (TODA-first search, 20261108000001)');
   await s.online('D1', 300); await s.online('D2', 1500); await s.online('D3', 1200);
   b = await s.bookAs('P1');
   o = await s.offers(b.booking_id);
   check('Tier 1 first: only D1 (Priority TODA, inside 600 m)', o.length === 1 && ids(o)[0] === 'D1' && o[0].tier === 1, o);
   await s.decline('D1', o[0].attempt_id, 'other');
   o = await s.offers(b.booking_id);
-  check('Tier 1 has nobody else (D2 is a Priority TODA driver but 1.5 km away): Tier 2 begins and the nearer D3 (TODA Two, 1.2 km) is offered - the TODA restriction is gone',
-    o.length === 2 && ids(o)[1] === 'D3' && o[1].tier === 2, o);
-  await s.decline('D3', o[1].attempt_id, 'other');
+  check("Tier 1 has nobody else: Tier 2 begins with D2, the Priority TODA's driver 1.5 km away, BEFORE the nearer D3 of TODA Two (1.2 km): the pickup's own TODA first",
+    o.length === 2 && ids(o)[1] === 'D2' && o[1].tier === 2, o);
+  await s.decline('D2', o[1].attempt_id, 'other');
   o = await s.offers(b.booking_id);
-  check('then D2 (1.5 km), still Tier 2', o.length === 3 && ids(o)[2] === 'D2' && o[2].tier === 2, o);
+  check('only when no driver of the Priority TODA is left in the radius is another TODA asked: D3, still Tier 2', o.length === 3 && ids(o)[2] === 'D3' && o[2].tier === 2, o);
   await reset(b);
 
   // ------------------------------------------------------------------------------------------------------------------------------

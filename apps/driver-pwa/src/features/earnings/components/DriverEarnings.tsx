@@ -19,9 +19,9 @@ import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 
 import PageHeader from '../../../common/components/PageHeader';
-import { fetchDriverTrips } from '../../../services/driverApiService';
+import { fetchDriverTrips, fetchDriverEarningsSummary, type DriverEarningsSummary } from '../../../services/driverApiService';
 import { useLanguage } from '../../../utils/LanguageContext';
-import { activateWithKeyboard, RouteTimeline } from '@sakay/shared';
+import { activateWithKeyboard, RouteTimeline, formatPeso } from '@sakay/shared';
 
 interface TripItem {
   id: string;
@@ -36,6 +36,9 @@ interface TripItem {
   time: string;
   pairedPassenger?: string | null;
   createdAt?: string;
+  /** What the database says about the money: only Completed + Paid is collected (Rule 18) */
+  paymentStatus?: string;
+  collected?: boolean;
 }
 
 export const DriverEarnings: React.FC = () => {
@@ -50,12 +53,29 @@ export const DriverEarnings: React.FC = () => {
       dropoff: string;
       fareAmount: number;
       pairedPassenger?: string | null;
+      /** The fare was actually collected (the trip is Paid); anything else is not an earning */
+      collected?: boolean;
     };
   } | undefined;
 
   const justCompleted = state?.completedTrip;
   const [trips, setTrips] = useState<TripItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  // The earnings are the DATABASE's (Completed + Paid, by Philippine day / week / month / overall); this screen adds nothing up itself
+  const [summary, setSummary] = useState<DriverEarningsSummary | null>(null);
+  const [summaryFailed, setSummaryFailed] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    fetchDriverEarningsSummary().then((s) => {
+      if (!alive) return;
+      setSummary(s);
+      setSummaryFailed(s === null);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [justCompleted]);
 
   useEffect(() => {
     const driverId = localStorage.getItem('sakay_driver_id') || undefined;
@@ -74,6 +94,8 @@ export const DriverEarnings: React.FC = () => {
           time: t.time || 'Just now',
           pairedPassenger: t.pairedPassenger || null,
           createdAt: t.createdAt,
+          paymentStatus: t.paymentStatus,
+          collected: Boolean(t.collected),
         }));
 
         if (justCompleted) {
@@ -90,6 +112,8 @@ export const DriverEarnings: React.FC = () => {
             time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
             pairedPassenger: justCompleted.pairedPassenger,
             createdAt: new Date().toISOString(),
+            paymentStatus: justCompleted.collected ? 'Paid' : 'Unpaid',
+            collected: Boolean(justCompleted.collected),
           };
           list = [freshItem, ...list.filter((x) => x.bookingCode !== justCompleted.bookingCode)];
         }
@@ -100,23 +124,8 @@ export const DriverEarnings: React.FC = () => {
       .finally(() => setIsLoading(false));
   }, [justCompleted]);
 
-  // Compute live aggregates from database records
+  // The trips listed here: the completed ones, each marked by what the database says about its payment
   const completedList = trips.filter((t) => t.status === 'Completed');
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const sevenDaysAgo = startOfToday - 6 * 24 * 60 * 60 * 1000;
-
-  const todayList = completedList.filter((t: any) => {
-    const time = t.createdAt ? new Date(t.createdAt).getTime() : startOfToday;
-    return time >= startOfToday;
-  });
-  const todayTotal = todayList.reduce((acc, t) => acc + (t.fareAmount || 0), 0);
-
-  const weekList = completedList.filter((t: any) => {
-    const time = t.createdAt ? new Date(t.createdAt).getTime() : startOfToday;
-    return time >= sevenDaysAgo;
-  });
-  const weekTotal = weekList.reduce((acc, t) => acc + (t.fareAmount || 0), 0);
 
   return (
     <Box sx={{ width: '100%', height: '100%', backgroundColor: '#F8FAFC', display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
@@ -133,7 +142,9 @@ export const DriverEarnings: React.FC = () => {
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: '#1E8E3E', mb: 1 }}>
               <CheckCircleIcon />
               <Typography sx={{ fontWeight: 700, fontSize: '15px' }}>
-                {language === 'tl' ? 'Matagumpay na Nakumpleto ang Biyahe!' : 'Trip Successfully Completed!'}
+                {justCompleted.collected === false
+                  ? (language === 'tl' ? 'Natapos ang biyahe. Hindi pa nabayaran ang pamasahe.' : 'Trip completed. The fare was not paid.')
+                  : (language === 'tl' ? 'Matagumpay na Nakumpleto ang Biyahe!' : 'Trip Successfully Completed!')}
               </Typography>
             </Box>
             <Typography sx={{ fontSize: '13px', color: '#334155' }}>
@@ -147,50 +158,78 @@ export const DriverEarnings: React.FC = () => {
             <Divider sx={{ my: 1.5, borderColor: '#A7F3D0' }} />
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <Typography sx={{ fontSize: '14px', fontWeight: 700, color: '#0F172A' }}>
-                {language === 'tl' ? 'Kabuuang Nakolekta (Gross):' : 'Total Collected (Gross):'}
+                {justCompleted.collected === false
+                  ? (language === 'tl' ? 'Hindi nakolekta:' : 'Not collected:')
+                  : (language === 'tl' ? 'Kabuuang Nakolekta (Gross):' : 'Total Collected (Gross):')}
               </Typography>
               <Typography sx={{ fontSize: '24px', fontWeight: 700, color: '#1E8E3E' }}>₱{justCompleted.fareAmount.toFixed(2)}</Typography>
             </Box>
           </Paper>
         )}
 
-        {/* Daily & Weekly Gross Totals Card */}
+        {/* The driver's COLLECTED earnings (Completed trips whose payment is Paid), by Philippine day, week (Monday to Sunday), month and overall: from the database */}
         <Paper elevation={0} sx={{ p: 2.5, borderRadius: '24px', background: 'linear-gradient(135deg, #1F1F1F 0%, #0A0A0A 100%)', color: '#FFFFFF', boxShadow: '0 12px 24px rgba(0,0,0,0.15)' }}>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
               <AccountBalanceWalletIcon sx={{ color: '#FF6600' }} />
-              <Typography sx={{ fontSize: '12px', fontWeight: 700, color: '#64748B' }}>
-                {language === 'tl' ? 'Kabuuang kita ngayong araw' : "Today's total earnings"}
+              <Typography sx={{ fontSize: '12px', fontWeight: 700, color: '#94A3B8' }}>
+                {language === 'tl' ? 'Kabuuang kita ngayong araw' : "Today's earnings"}
               </Typography>
             </Box>
-            <Chip label="Live Total" size="small" sx={{ backgroundColor: 'rgba(255, 102, 0, 0.2)', color: '#FF8533', fontWeight: 700, fontSize: '12px' }} />
+            <Chip label={language === 'tl' ? 'Nakolekta' : 'Collected'} size="small" sx={{ backgroundColor: 'rgba(255, 102, 0, 0.2)', color: '#FF8533', fontWeight: 700, fontSize: '12px' }} />
           </Box>
 
-          <Typography sx={{ fontSize: '28px', fontWeight: 700, color: '#FFFFFF', lineHeight: 1.1, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
-            ₱{todayTotal.toFixed(2)}
-          </Typography>
-          <Typography sx={{ fontSize: '12px', color: '#64748B', mt: 0.5 }}>
-            {todayList.length} {language === 'tl' ? 'nakumpletong biyahe ngayong araw' : 'completed trips today'}
-          </Typography>
+          {summaryFailed ? (
+            <Typography role="alert" sx={{ fontSize: '13px', color: '#FCA5A5', lineHeight: 1.5 }}>
+              {language === 'tl' ? 'Hindi makuha ang iyong kita ngayon. Pakisubukang muli mamaya.' : 'Your earnings could not be loaded right now. Please try again in a moment.'}
+            </Typography>
+          ) : (
+            <>
+              <Typography sx={{ fontSize: '28px', fontWeight: 700, color: '#FFFFFF', lineHeight: 1.1, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                {summary ? formatPeso(summary.today.amount) : '...'}
+              </Typography>
+              <Typography sx={{ fontSize: '12px', color: '#94A3B8', mt: 0.5 }}>
+                {summary ? summary.today.trips : 0} {language === 'tl' ? 'nabayarang biyahe ngayong araw' : 'paid trips today'}
+              </Typography>
 
-          <Divider sx={{ my: 2, borderColor: 'rgba(255, 255, 255, 0.1)' }} />
+              <Divider sx={{ my: 2, borderColor: 'rgba(255, 255, 255, 0.1)' }} />
 
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Box>
-              <Typography sx={{ fontSize: '12px', color: '#64748B' }}>
-                {language === 'tl' ? 'Kita sa Linggong Ito' : "This Week's Earnings"}
-              </Typography>
-              <Typography sx={{ fontSize: '16px', fontWeight: 700, color: '#FFFFFF' }}>₱{weekTotal.toFixed(2)}</Typography>
-            </Box>
-            <Box sx={{ textAlign: 'right' }}>
-              <Typography sx={{ fontSize: '12px', color: '#64748B' }}>
-                {language === 'tl' ? 'Kabuuang Biyahe (Linggo)' : 'Total Trips (Week)'}
-              </Typography>
-              <Typography sx={{ fontSize: '16px', fontWeight: 700, color: '#34D399' }}>
-                {weekList.length} {language === 'tl' ? 'biyahe' : 'trips'}
-              </Typography>
-            </Box>
-          </Box>
+              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 1.5 }}>
+                {([
+                  [language === 'tl' ? 'Linggong Ito' : 'This week', summary?.week],
+                  [language === 'tl' ? 'Buwang Ito' : 'This month', summary?.month],
+                  [language === 'tl' ? 'Kabuuan' : 'Overall', summary?.overall],
+                ] as const).map(([label, period]) => (
+                  <Box key={label} sx={{ minWidth: 0 }}>
+                    <Typography noWrap sx={{ fontSize: '12px', color: '#94A3B8' }}>{label}</Typography>
+                    <Typography noWrap sx={{ fontSize: '15px', fontWeight: 700, color: '#FFFFFF', fontVariantNumeric: 'tabular-nums' }}>{period ? formatPeso(period.amount) : '...'}</Typography>
+                    <Typography noWrap sx={{ fontSize: '12px', color: '#34D399' }}>
+                      {period ? period.trips : 0} {language === 'tl' ? 'biyahe' : period && period.trips === 1 ? 'trip' : 'trips'}
+                    </Typography>
+                  </Box>
+                ))}
+              </Box>
+
+              {summary && (summary.unpaid.trips > 0 || summary.underReview.trips > 0) && (
+                <Box sx={{ mt: 2, pt: 1.5, borderTop: '1px solid rgba(255, 255, 255, 0.1)', display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+                  {summary.unpaid.trips > 0 && (
+                    <Typography sx={{ fontSize: '12px', color: '#FCD34D', lineHeight: 1.45 }}>
+                      {language === 'tl'
+                        ? `Hindi nabayarang pamasahe: ${formatPeso(summary.unpaid.amount)} (${summary.unpaid.trips} biyahe). Hindi ito kasama sa kita sa itaas.`
+                        : `Unpaid fares: ${formatPeso(summary.unpaid.amount)} (${summary.unpaid.trips} ${summary.unpaid.trips === 1 ? 'trip' : 'trips'}). Not counted in the earnings above.`}
+                    </Typography>
+                  )}
+                  {summary.underReview.trips > 0 && (
+                    <Typography sx={{ fontSize: '12px', color: '#CBD5E1', lineHeight: 1.45 }}>
+                      {language === 'tl'
+                        ? `Sinusuri ang pamasahe: ${formatPeso(summary.underReview.amount)} (${summary.underReview.trips} biyahe). Idadagdag kapag napagpasyahan na.`
+                        : `Fare under review: ${formatPeso(summary.underReview.amount)} (${summary.underReview.trips} ${summary.underReview.trips === 1 ? 'trip' : 'trips'}). Counted once it is decided.`}
+                    </Typography>
+                  )}
+                </Box>
+              )}
+            </>
+          )}
         </Paper>
 
         {/* Recent Completed Trips Breakdown List */}
@@ -293,9 +332,20 @@ export const DriverEarnings: React.FC = () => {
                     <Typography noWrap title={trip.passengerName} sx={{ flex: 1, minWidth: 0, fontSize: '15px', fontWeight: 700, color: '#0F172A', lineHeight: 1.3 }}>
                       {trip.passengerName}
                     </Typography>
-                    <Typography sx={{ flexShrink: 0, fontSize: '17px', fontWeight: 700, color: '#047857', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                      +₱{trip.fareAmount.toFixed(2)}
-                    </Typography>
+                    <Box sx={{ flexShrink: 0, textAlign: 'right' }}>
+                      <Typography sx={{ fontSize: '17px', fontWeight: 700, color: trip.collected ? '#047857' : '#B45309', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                        {trip.collected ? '+' : ''}₱{trip.fareAmount.toFixed(2)}
+                      </Typography>
+                      {!trip.collected && (
+                        <Typography sx={{ fontSize: '12px', fontWeight: 700, color: '#B45309', lineHeight: 1.2 }}>
+                          {trip.paymentStatus === 'Waived'
+                            ? (language === 'tl' ? 'Waived' : 'Waived')
+                            : trip.paymentStatus === 'Payment Disputed'
+                            ? (language === 'tl' ? 'Hindi nabayaran / sinusuri' : 'Unpaid / in review')
+                            : (language === 'tl' ? 'Hindi nabayaran' : 'Not collected')}
+                        </Typography>
+                      )}
+                    </Box>
                   </Box>
 
                   {/* The route */}

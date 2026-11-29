@@ -41,15 +41,15 @@ export const DriverLocationNotice: React.FC<{ issue: LocationIssue | null }> = (
   const detail = issue.detail ? ` (${issue.detail})` : '';
   const text = issue.reason === 'no_connection'
     ? (tl
-        ? `Hindi maipadala ng SAKAY ang lokasyon mo sa server${detail}. Hindi ka makikita ng sistema kaya hindi ka makakatanggap ng booking. Suriin ang internet o i-reload ang page.`
-        : `SAKAY cannot send your position to the server${detail}. The system cannot see you, so you will not receive bookings. Check your internet connection or reload the page.`)
+        ? `Hindi maipadala ng SAKAY ang lokasyon mo sa server${detail}. Suriin ang internet o i-reload ang page.`
+        : `SAKAY cannot send your position to the server${detail}. Check your internet connection or reload the page.`)
     : issue.reason === 'low_accuracy'
     ? (tl
-        ? `Hindi sapat ang linaw ng lokasyon ng device mo${accuracy}. Hindi ka makikita ng sistema kaya hindi ka makakatanggap ng booking. Humanap ng mas malinaw na GPS signal.`
-        : `Your location is not accurate enough${accuracy}. The system cannot see you, so you will not receive bookings. Move to a place with a clearer GPS signal.`)
+        ? `Hindi sapat ang linaw ng lokasyon ng device mo${accuracy}. Humanap ng mas malinaw na GPS signal.`
+        : `Your location is not accurate enough${accuracy}. Move to a place with a clearer GPS signal.`)
     : (tl
-        ? 'Walang kasalukuyang lokasyon mula sa device mo. Hindi ka makikita ng sistema kaya hindi ka makakatanggap ng booking. I-on ang Location at hintaying makakuha ng signal.'
-        : 'No current location is coming from your device. The system cannot see you, so you will not receive bookings. Turn Location on and wait for a signal.');
+        ? 'Walang kasalukuyang lokasyon mula sa device mo. I-on ang Location at hintaying makakuha ng signal.'
+        : 'No current location is coming from your device. Turn Location on and wait for a signal.');
   return (
     <Alert
       severity="warning"
@@ -57,7 +57,11 @@ export const DriverLocationNotice: React.FC<{ issue: LocationIssue | null }> = (
       icon={<LocationDisabledIcon fontSize="small" />}
       sx={{ borderRadius: '12px', fontSize: '12px', alignItems: 'center', py: 0.25 }}
     >
-      <Typography sx={{ fontSize: '12px', fontWeight: 600, lineHeight: 1.35 }}>{text}</Typography>
+      {/* the consequence first, as a short title; then the cause and the one thing to do */}
+      <Typography sx={{ fontSize: '12px', fontWeight: 700, lineHeight: 1.35 }}>
+        {tl ? 'Hindi ka makakatanggap ng booking ngayon' : 'You cannot receive bookings right now'}
+      </Typography>
+      <Typography sx={{ fontSize: '12px', fontWeight: 500, lineHeight: 1.35 }}>{text}</Typography>
     </Alert>
   );
 };

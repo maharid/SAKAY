@@ -39,8 +39,8 @@ const TEXT = {
     waitingFirstTitle: 'Waiting for the passenger on board',
     waitingFirstBody: 'A driver can take you. The passenger already riding must agree to share first.',
     matchedTitle: 'Shared ride confirmed',
-    matchedFirstBody: 'Another passenger will share this ride. The driver picks them up on the way.',
-    matchedSecondBody: 'You are sharing this ride. The driver is on the way.',
+    matchedFirstBody: 'You are sharing this ride with another passenger. Your driver picks them up along the way.',
+    matchedSecondBody: 'You are sharing this ride with another passenger. Your driver picks you up on this same trip.',
     otherLabel: 'The other passenger',
     driverLabel: 'Driver',
     vehicleLabel: 'Tricycle',
@@ -60,8 +60,8 @@ const TEXT = {
     waitingFirstTitle: 'Hinihintay ang pasaherong nakasakay',
     waitingFirstBody: 'May drayber na puwedeng kumuha sa iyo. Kailangang pumayag muna ang pasaherong nakasakay na.',
     matchedTitle: 'Kumpirmado ang shared ride',
-    matchedFirstBody: 'May isa pang pasaherong sasabay sa biyaheng ito. Susunduin sila ng drayber sa daan.',
-    matchedSecondBody: 'Kasabay mo ang ibang pasahero sa biyaheng ito. Papunta na ang drayber.',
+    matchedFirstBody: 'Kasabay mo ang isa pang pasahero sa biyaheng ito. Susunduin siya ng drayber sa daan.',
+    matchedSecondBody: 'Kasabay mo ang isa pang pasahero sa biyaheng ito. Susunduin ka ng drayber sa parehong biyahe.',
     otherLabel: 'Ang kasabay',
     driverLabel: 'Drayber',
     vehicleLabel: 'Tricycle',
@@ -154,7 +154,9 @@ const SharedMatchPanel: React.FC<SharedMatchPanelProps> = ({ view, language, sec
   );
   if (view.state === 'proposed') return card(t.proposedTitle, t.proposedBody, false, false);
   if (view.state === 'awaiting_first_passenger') return card(t.waitingFirstTitle, t.waitingFirstBody, true, true);
-  if (view.state === 'matched') return card(t.matchedTitle, view.role === 'first' ? t.matchedFirstBody : t.matchedSecondBody, true, view.role === 'second');
+  // Matched: the SAME card for both passengers (title, one line for their role, the other passenger's facts). The driver is not repeated here: both trip screens
+  // already show the driver, the tricycle and the plate (field test: passenger A's card had no driver line and B's had one).
+  if (view.state === 'matched') return card(t.matchedTitle, view.role === 'first' ? t.matchedFirstBody : t.matchedSecondBody, true, false);
   return null;
 };
 

@@ -1,21 +1,20 @@
 import React, { useState, useEffect } from 'react';
-import { Box, Button, CircularProgress } from '@mui/material';
-import { Link as RouterLink } from 'react-router-dom';
+import { Box, CircularProgress } from '@mui/material';
+import { fetchAllSupportTickets } from '@sakay/shared';
 
 import { WelcomeHeader } from '../components/layout/WelcomeHeader';
-import { PageNotice } from '../components/common/PageNotice';
+import { AttentionList } from '../components/dashboard/AttentionList';
+import type { AttentionItem } from '../components/dashboard/AttentionList';
 import { StatStrip } from '../components/common/StatStrip';
 import type { StatItem } from '../components/common/StatStrip';
 import { ReviewFlagsPanel } from '../components/dashboard/ReviewFlagsPanel';
 import { BookingTrendCard } from '../components/dashboard/BookingTrendCard';
-import { DriverVerificationCard } from '../components/dashboard/DriverVerificationCard';
-import { LiveTripsMapCard } from '../components/dashboard/LiveTripsMapCard';
 import { RecentIncidentReportsCard } from '../components/dashboard/RecentIncidentReportsCard';
 import { RecentTodaApplicationsCard } from '../components/dashboard/RecentTodaApplicationsCard';
 import { fetchDashboardStats, DashboardStats, fetchFareDisputes, fetchBookingTrend } from '../services/adminApiService';
 import type { BookingTrend } from '../services/adminApiService';
+import { supabase } from '../services/supabaseClient';
 import { SPACE } from '../styles/density';
-import { rowActionSx } from '../styles/pageTheme';
 
 export const DashboardPage: React.FC = () => {
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -23,9 +22,8 @@ export const DashboardPage: React.FC = () => {
   const [trend, setTrend] = useState<BookingTrend | null>(null);
   const [trendLoading, setTrendLoading] = useState<boolean>(true);
 
-  // Dismissible alert states
-  const [showTodaAlert, setShowTodaAlert] = useState(true);
-  const [showOverdueAlert, setShowOverdueAlert] = useState(true);
+  // support tickets waiting for a reply (migration 20261109000002; 0 on a database without it)
+  const [openTickets, setOpenTickets] = useState(0);
 
   // Rules 13.5 / 18.4 / 18.6: fare disputes waiting for an administrator (the panel is on Live Trips)
   const [disputeCount, setDisputeCount] = useState<{ waiting: number; overdue: number }>({ waiting: 0, overdue: 0 });
@@ -61,6 +59,12 @@ export const DashboardPage: React.FC = () => {
       })
       .catch((err) => console.warn('[DashboardPage] Failed to fetch fare disputes:', err));
 
+    fetchAllSupportTickets(supabase, 'Open')
+      .then((rows) => {
+        if (isMounted) setOpenTickets(rows.length);
+      })
+      .catch(() => {});
+
     return () => {
       isMounted = false;
     };
@@ -81,38 +85,12 @@ export const DashboardPage: React.FC = () => {
   // the number while the page is still reading it, then the figure
   const figure = (n: number) => (isLoading ? <CircularProgress size={24} aria-label="Loading" sx={{ color: 'var(--sakay-orange)' }} /> : n.toLocaleString());
 
+  // Four numbers, the ones that ask for work first. Totals that are only counts (passengers, accredited TODAs) are on their own pages; the driver breakdown is
+  // on Drivers. Each number opens the screen that lists those records.
   const statItems: StatItem[] = [
     {
-      key: 'passengers',
-      label: 'Passengers',
-      value: figure(kpis.passengers.total),
-      note: isLoading ? undefined : `${kpis.passengers.active} active, ${kpis.passengers.inactive} inactive`,
-      to: '/passengers',
-    },
-    {
-      key: 'drivers',
-      label: 'Drivers',
-      value: figure(kpis.drivers.total),
-      note: isLoading ? undefined : `${kpis.drivers.active} verified, ${kpis.drivers.inactive} not verified`,
-      to: '/drivers',
-    },
-    {
-      key: 'todas',
-      label: 'Accredited TODAs',
-      value: figure(kpis.todas.total),
-      note: isLoading ? undefined : `${kpis.todas.pendingReview} pending review`,
-      to: '/accredited-todas',
-    },
-    {
-      key: 'trips',
-      label: 'Completed trips',
-      value: figure(kpis.trips.total),
-      note: isLoading ? undefined : `${kpis.trips.ongoing} in transit, ${kpis.trips.cancelled} cancelled, ${kpis.trips.allBookings} bookings in all`,
-      to: '/live-trips',
-    },
-    {
       key: 'verifications',
-      label: 'Pending verifications',
+      label: 'Waiting for verification',
       value: figure(kpis.verifications.pending),
       tone: kpis.verifications.pending > 0 ? 'brand' : 'neutral',
       note: isLoading ? undefined : `${kpis.todas.pendingReview} TODA, ${kpis.verifications.pending - kpis.todas.pendingReview} drivers`,
@@ -123,62 +101,83 @@ export const DashboardPage: React.FC = () => {
       label: 'Open incidents',
       value: figure(kpis.incidents.open),
       tone: kpis.incidents.open > 0 ? 'danger' : 'neutral',
-      note: isLoading ? undefined : `${kpis.incidents.resolved} resolved, ${kpis.incidents.total} reports in all`,
+      note: isLoading ? undefined : `${kpis.incidents.total} reports in all`,
       to: '/incident-reports',
     },
+    {
+      key: 'trips',
+      label: 'Trips in transit',
+      value: figure(kpis.trips.ongoing),
+      note: isLoading ? undefined : `${kpis.trips.total.toLocaleString()} completed in all`,
+      to: '/live-trips',
+    },
+    {
+      key: 'drivers',
+      label: 'Verified drivers',
+      value: figure(kpis.drivers.active),
+      note: isLoading ? undefined : `${kpis.drivers.total} registered`,
+      to: '/drivers',
+    },
   ];
+
+  const attention: AttentionItem[] = [];
+  if (kpis.verifications.overdue5Days > 0) {
+    attention.push({
+      key: 'overdue',
+      tone: 'danger',
+      text: `${kpis.verifications.overdue5Days} verification ${plural(kpis.verifications.overdue5Days, 'request is', 'requests are')} more than 5 days old.`,
+      actionLabel: 'View pending',
+      to: '/toda-applications',
+    });
+  }
+  if (flaggedTodas.length > 0) {
+    attention.push({
+      key: 'todas',
+      tone: 'warning',
+      text: `${flaggedTodas.map((t) => t.name).join(', ')}: 3 or more confirmed incidents, supervisory review needed.`,
+      actionLabel: 'Review TODAs',
+      to: '/accredited-todas',
+    });
+  }
+  if (disputeCount.waiting > 0) {
+    attention.push({
+      key: 'disputes',
+      tone: disputeCount.overdue > 0 ? 'danger' : 'warning',
+      text: `${disputeCount.waiting} fare ${plural(disputeCount.waiting, 'dispute', 'disputes')} waiting${disputeCount.overdue > 0 ? ` (${disputeCount.overdue} overdue)` : ''}.`,
+      actionLabel: 'Open Live Trips',
+      to: '/live-trips',
+    });
+  }
+  if (openTickets > 0) {
+    attention.push({
+      key: 'tickets',
+      tone: 'warning',
+      text: `${openTickets} support ${plural(openTickets, 'ticket', 'tickets')} waiting for a reply.`,
+      actionLabel: 'Open tickets',
+      to: '/support-tickets',
+    });
+  }
 
   return (
     <Box sx={{ maxWidth: 1600, margin: '0 auto', pb: 4.8 }}>
       <WelcomeHeader />
 
-      {/* Alerts: the same quiet look for each; the button opens the screen that handles it */}
-      {showTodaAlert && flaggedTodas.length > 0 && (
-        <PageNotice
-          tone="warning"
-          title={`${flaggedTodas.length} ${plural(flaggedTodas.length, 'TODA needs', 'TODAs need')} a supervisory review`}
-          action={<Button component={RouterLink} to="/accredited-todas" sx={rowActionSx('neutral')}>Review TODAs</Button>}
-          onDismiss={() => setShowTodaAlert(false)}
-        >
-          {flaggedTodas.map((t) => t.name).join(', ')} {plural(flaggedTodas.length, 'has', 'have')} 3 or more confirmed incident reports.
-        </PageNotice>
-      )}
-
-      {showOverdueAlert && kpis.verifications.overdue5Days > 0 && (
-        <PageNotice
-          tone="danger"
-          title="Verification requests are overdue"
-          action={<Button component={RouterLink} to="/toda-applications" sx={rowActionSx('danger')}>View pending</Button>}
-          onDismiss={() => setShowOverdueAlert(false)}
-        >
-          {kpis.verifications.overdue5Days} verification {plural(kpis.verifications.overdue5Days, 'request has', 'requests have')} been pending for more than 5 days and {plural(kpis.verifications.overdue5Days, 'needs', 'need')} review now.
-        </PageNotice>
-      )}
-
-      {disputeCount.waiting > 0 && (
-        <PageNotice tone="warning" action={<Button component={RouterLink} to="/live-trips" sx={rowActionSx('neutral')}>Open Live Trips</Button>}>
-          {disputeCount.waiting} fare {plural(disputeCount.waiting, 'dispute', 'disputes')} waiting for an administrator
-          {disputeCount.overdue > 0 ? ' (' + disputeCount.overdue + ' overdue)' : ''}.
-        </PageNotice>
-      )}
+      {/* What waits for the LGU, most urgent first (one card instead of a stack of banners) */}
+      <AttentionList items={attention} />
 
       {/* The key numbers: each one opens the screen that lists those records */}
       <StatStrip stats={statItems} />
 
-      {/* Administrative review flags (Rules 2.4, 2.5, 3.7): the first five; "See more" opens the Review Flags page with all of them */}
-      <ReviewFlagsPanel limit={5} />
-
-      {/* Booking trend and driver verification */}
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '7fr 5fr' }, gap: SPACE.gapLarge, mb: SPACE.gapLarge }}>
-        <BookingTrendCard days={trend?.days} previousTotal={trend?.previousTotal} loading={trendLoading} />
-        <DriverVerificationCard data={stats?.driverBreakdown} />
+      {/* What waits for a decision, and what just happened: previews of three, each card with ONE way to its full page */}
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' }, gap: SPACE.gapLarge, mb: SPACE.gapLarge, alignItems: 'stretch' }}>
+        <ReviewFlagsPanel limit={3} showWhenEmpty />
+        <RecentIncidentReportsCard reports={stats?.recentIncidents?.slice(0, 3)} />
       </Box>
 
-      {/* The live map and the two most recent lists */}
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr', lg: '1fr 1fr 1fr' }, gap: SPACE.gapLarge }}>
-        <LiveTripsMapCard ongoingTripsCount={kpis.trips.ongoing} />
-        <RecentTodaApplicationsCard applications={stats?.recentApplications} />
-        <RecentIncidentReportsCard reports={stats?.recentIncidents} />
+      {/* The week at a glance beside the latest accreditation work (the live map has its own page: the "Trips in transit" number opens it) */}
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '7fr 5fr' }, gap: SPACE.gapLarge }}>
+        <BookingTrendCard days={trend?.days} previousTotal={trend?.previousTotal} loading={trendLoading} />
+        <RecentTodaApplicationsCard applications={stats?.recentApplications?.slice(0, 3)} />
       </Box>
     </Box>
   );

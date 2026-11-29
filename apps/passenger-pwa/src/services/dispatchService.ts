@@ -6,6 +6,12 @@ import { supabase } from './supabaseClient';
 
 /** nearby = the area around the pickup, widening = the live search has grown past it, ended = the search is over (accepted, cancelled or nobody found). */
 export type DispatchPhase = 'nearby' | 'widening' | 'ended';
+/**
+ * Whose drivers the search is asking right now (20261108000001): own_toda = the TODA of the pickup area (the Priority TODA), asked first in every tier;
+ * all_todas = the search has gone to other TODAs too (none of the pickup TODA's drivers is free nearby, or it is widening). Null when not searching, and
+ * from a database before that migration (the screen then says only that it is looking).
+ */
+export type SearchScope = 'own_toda' | 'all_todas';
 
 export interface DispatchStatus {
   bookingStatus: string;
@@ -21,6 +27,10 @@ export interface DispatchStatus {
    * report it). The map draws exactly this and nothing else.
    */
   radiusM: number | null;
+  /** Whose drivers are being asked right now (see SearchScope); null when not known */
+  scope: SearchScope | null;
+  /** The name of the pickup area's TODA, while searching (null when not known) */
+  priorityTodaName: string | null;
   /** Why the search ended: accepted | cancelled | no_driver_found | accepted_drivers_cancelled */
   endedReason: string | null;
   driverAssigned: boolean;
@@ -36,6 +46,8 @@ interface DispatchStatusRow {
   search_seconds?: number;
   widening_seconds?: number | null;
   radius_m?: number | null;
+  search_scope?: string | null;
+  priority_toda_name?: string | null;
   ended_reason?: string | null;
   driver_assigned?: boolean;
   accepted_driver_cancel_count?: number;
@@ -53,6 +65,8 @@ export const getDispatchStatus = async (bookingId: string): Promise<DispatchStat
     searchSeconds: Number(row.search_seconds ?? 0),
     wideningSeconds: row.widening_seconds === null || row.widening_seconds === undefined ? null : Number(row.widening_seconds),
     radiusM: row.radius_m === null || row.radius_m === undefined ? null : Number(row.radius_m),
+    scope: row.search_scope === 'own_toda' || row.search_scope === 'all_todas' ? row.search_scope : null,
+    priorityTodaName: typeof row.priority_toda_name === 'string' && row.priority_toda_name.trim() ? row.priority_toda_name.trim() : null,
     endedReason: row.ended_reason ?? null,
     driverAssigned: Boolean(row.driver_assigned),
     acceptedDriverCancelCount: Number(row.accepted_driver_cancel_count ?? 0),

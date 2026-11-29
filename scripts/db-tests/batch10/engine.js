@@ -1,6 +1,7 @@
 // Batch 10 / the engine: a Shared booking that is searching is tried against the Shared Trips under way (Rules 14.1, 14.2, 6.5).
 //   S1  a proposal: who gets it, what holds the booking, what is audited
-//   S2  T1  capacity: 2+3 cannot match (total 5); 1+3 and 2+2 can; a booking of 4 never matches; the pairing table refuses it for every writer
+//   S2  T1  capacity: a Shared booking carries at most 2 passengers (3 or 4 are refused when booked, 20261107000001); 1+1, 1+2, 2+1 and 2+2 match; the pairing
+//           table still refuses an overload for every writer (a 3-passenger booking made before the cap)
 //   S3  F10.3 - F10.5  pickup separation, bearing, added detour (boundaries on both sides)
 //   S4  Rule 14.1 / decision N5  at most two bookings, never the same passenger, one open pairing per booking
 //   S5  deterministic ranking, and a driver is not asked about the same booking twice in a search cycle
@@ -23,10 +24,10 @@ const { setup, ID, check, summary } = require('../b10fixtures');
   check('the second booking is HELD: still searching, no standard offer to anybody (D2 is Online and eligible)', ['Pending', 'Searching Driver'].includes(held.booking_status) && (await s.offers(B.booking_id)).length === 0, await s.offers(B.booking_id));
   check('...its next search step waits for the proposal to end (the driver\'s window)', Math.abs(new Date(held.dispatch_next_action_at) - new Date(M.driver_expires_at)) < 1000, { next: held.dispatch_next_action_at, exp: M.driver_expires_at });
   const win = (new Date(M.driver_expires_at) - new Date(M.created_at)) / 1000;
-  check('the driver\'s window is the dispatch offer window + grace (15 s + 5 s): one source', win >= 19.5 && win <= 20.5, win);
+  check('the driver\'s window is the dispatch offer window + grace (the shared request window 20 s + the 5 s grace, 20261108000001): longer than a standard offer', win >= 24.5 && win <= 25.5, win);
   const req = await s.myRequest('D1');
   check('the host driver sees the Additional Shared Passenger Request: first name only, the party size, the pickup and destination he must drive to',
-    req && req.match_id === M.match_id && req.passenger_first_name === 'Pax' && req.passenger_count === 1 && req.pickup_address === B.pickup_address && req.current_party_size === 1 && req.window_seconds === 15, req);
+    req && req.match_id === M.match_id && req.passenger_first_name === 'Pax' && req.passenger_count === 1 && req.pickup_address === B.pickup_address && req.current_party_size === 1 && req.window_seconds === 20 && req.seat_capacity === 4 && req.seconds_remaining <= 25, req);
   check('nobody else sees it (another driver, a passenger)', (await s.myRequest('D2')) === null && (await s.rpc(ID.P2_AUTH, 'get_my_shared_request()')) === null);
   const aud = await q(`SELECT * FROM audit_log WHERE action_type = 'SHARED_MATCH_PROPOSED' AND target_id = '${M.match_id}'`);
   check('the proposal is audited (who, which trips, the figures)', aud.length === 1, aud.length);
@@ -34,7 +35,15 @@ const { setup, ID, check, summary } = require('../b10fixtures');
   await s.reset();
 
   console.log('\nS2 T1 capacity: the combined head-count is at most 4, validated by the database, not by the screen');
-  const pairs = [[1, 1, true], [2, 2, true], [1, 3, true], [3, 1, true], [2, 3, false], [3, 2, false], [3, 3, false], [4, 1, false], [1, 4, false]];
+  for (const n of [3, 4]) {
+    const refused = await s.attempt(() => s.sharedBook('P1', { pax: n }));
+    check(`a Shared booking of ${n} passengers is refused by the database (ERR_SHARED_PARTY_TOO_LARGE: at most 2 per booking, a party of ${n} books Solo)`, !refused.ok && /ERR_SHARED_PARTY_TOO_LARGE/.test(refused.error), refused);
+    await s.reset();
+  }
+  const solo4 = await s.attempt(() => s.soloBook('P1', { pax: 4 }));
+  check('...while a Solo booking of 4 is still accepted (the whole tricycle)', solo4.ok, solo4);
+  await s.reset();
+  const pairs = [[1, 1, true], [2, 2, true], [1, 2, true], [2, 1, true]];
   for (const [a, b, ok] of pairs) {
     await s.reset();
     const h = await s.host({ count: a });
@@ -43,9 +52,11 @@ const { setup, ID, check, summary } = require('../b10fixtures');
     if (!ok) check(`   (the unmatched booking of ${b} carries on with the standard search)`, ['Pending', 'Searching Driver', 'No Driver Found'].includes((await s.bk(p.b.booking_id)).booking_status));
   }
   await s.reset();
-  // the pairing table itself refuses an overload, whoever writes it
+  // the pairing table itself refuses an overload, whoever writes it (y3 stands for a 3-passenger Shared booking made before the 2-passenger cap existed)
   const x2 = await s.sharedBook('P1', { pax: 2 });
+  await internal(`ALTER TABLE booking DISABLE TRIGGER trg_shared_booking_party_guard`);
   const y3 = await s.sharedBook('P2', { pax: 3 });
+  await internal(`ALTER TABLE booking ENABLE TRIGGER trg_shared_booking_party_guard`);
   let w = await s.attempt(() => internal(`INSERT INTO shared_trip_match (primary_booking_id, additional_booking_id, match_status) VALUES ('${x2.booking_id}', '${y3.booking_id}', 'Matched')`));
   check('a direct write of 2 + 3 passengers is refused by the pairing table (ERR_SHARED_CAPACITY_EXCEEDED), even for the server', !w.ok && /ERR_SHARED_CAPACITY_EXCEEDED/.test(w.error), w);
   const y2 = await s.sharedBook('P3', { pax: 2 });

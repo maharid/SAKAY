@@ -5,7 +5,7 @@ import { SakayDialogTitle, closeProblem, isAvailabilityFlag } from '@sakay/share
 
 import { FlagTag } from '../common/DataTable';
 import { DashboardCard } from './DashboardCard';
-import { fetchAdminReviewFlags, resolveAdminReviewFlag, confirmDeliberateOffline, confirmFlaggedViolation, confirmIntegrityFlag, sendConductWarning, closeUnfinishedTrip, confirmAvailabilityViolation } from '../../services/adminApiService';
+import { fetchFlagSubjectNames, fetchAdminReviewFlags, resolveAdminReviewFlag, confirmDeliberateOffline, confirmFlaggedViolation, confirmIntegrityFlag, sendConductWarning, closeUnfinishedTrip, confirmAvailabilityViolation } from '../../services/adminApiService';
 import { INTEGRITY_FLAG_TYPES, describeFlagDetails, isOpenFlag } from '../../utils/reviewFlagDetails';
 import { flagTypeLabel } from '../../utils/flagTypeLabel';
 import { FONT } from '../../styles/density';
@@ -35,12 +35,17 @@ export const ReviewFlagsPanel: React.FC<ReviewFlagsPanelProps> = ({ limit, seeMo
   const [flagResolutionText, setFlagResolutionText] = useState('');
   const [flagDialogOpen, setFlagDialogOpen] = useState(false);
   const [flagError, setFlagError] = useState<string | null>(null);
+  const [names, setNames] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let isMounted = true;
     fetchAdminReviewFlags()
       .then((flags) => {
-        if (isMounted) setAdminFlags(flags || []);
+        if (!isMounted) return;
+        setAdminFlags(flags || []);
+        void fetchFlagSubjectNames(flags || []).then((n) => {
+          if (isMounted) setNames(n);
+        });
       })
       .catch((err) => {
         console.warn('[ReviewFlagsPanel] Failed to fetch admin flags:', err);
@@ -175,12 +180,20 @@ export const ReviewFlagsPanel: React.FC<ReviewFlagsPanelProps> = ({ limit, seeMo
 
   if (listed.length === 0 && !showWhenEmpty) return <>{null}</>;
 
+  // "Driver Juan Dela Cruz" instead of "driver: d9086699-..."; a subject whose name could not be read keeps a short id
+  const subjectLine = (flag: { subject_type?: string | null; subject_id?: string | null }) => {
+    const kind = String(flag.subject_type ?? '').toLowerCase();
+    const label = kind === 'toda' ? 'TODA' : kind ? kind.charAt(0).toUpperCase() + kind.slice(1) : 'Record';
+    const name = flag.subject_id ? names[String(flag.subject_id)] : undefined;
+    return name ? `${label} ${name}` : `${label} ${String(flag.subject_id ?? '').slice(0, 8)}`;
+  };
+
   return (
-    <Box sx={limit ? { mb: '19px' } : undefined}>
+    <Box sx={limit ? { height: '100%' } : undefined}>
       <DashboardCard
         title={view === 'open' ? 'Review flags' : 'Resolved review flags'}
         description={view === 'open' ? "Items that need an administrator's decision." : 'Flags an administrator has already decided.'}
-        action={limit ? { label: 'See all', to: seeMoreTo, ariaLabel: 'See all review flags, waiting and resolved' } : undefined}
+        action={limit ? { label: hidden > 0 ? `See all (${listed.length})` : 'See all', to: seeMoreTo, ariaLabel: `See all ${listed.length} review flags` } : undefined}
         titleAdornment={listed.length > 0 ? <FlagTag label={view === 'open' ? `${listed.length} pending` : `${listed.length} resolved`} tone={view === 'open' ? 'warning' : 'neutral'} /> : undefined}
       >
         {listed.length === 0 ? (
@@ -194,7 +207,7 @@ export const ReviewFlagsPanel: React.FC<ReviewFlagsPanelProps> = ({ limit, seeMo
                 <Box sx={{ minWidth: 0 }}>
                   <Typography sx={{ fontSize: FONT.body, fontWeight: 600, color: PAGE_TEXT.primary }}>{flagTypeLabel(flag.flag_type)}</Typography>
                   <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.secondary, mt: '1px', overflowWrap: 'anywhere' }}>
-                    {flag.subject_type}: <Box component="span" sx={{ fontFamily: 'monospace' }}>{flag.subject_id}</Box>
+                    {subjectLine(flag)}
                     {' · '}
                     {new Date(flag.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                   </Typography>
@@ -218,13 +231,6 @@ export const ReviewFlagsPanel: React.FC<ReviewFlagsPanelProps> = ({ limit, seeMo
             ))}
           </Box>
         )}
-        {hidden > 0 && (
-          <Box sx={{ display: 'flex', justifyContent: 'center', pt: '12px', mt: '4px', borderTop: `1px solid ${PAGE_DIVIDER}` }}>
-            <Button component={RouterLink} to={seeMoreTo} aria-label={`See more: ${hidden} more review flag${hidden === 1 ? '' : 's'}`} sx={rowActionSx('neutral')}>
-              See more ({hidden} more)
-            </Button>
-          </Box>
-        )}
       </DashboardCard>
 
       {/* Flag Resolution Dialog */}
@@ -234,7 +240,7 @@ export const ReviewFlagsPanel: React.FC<ReviewFlagsPanelProps> = ({ limit, seeMo
         </SakayDialogTitle>
         <DialogContent>
           <Typography sx={{ fontSize: FONT.body, color: PAGE_TEXT.secondary, mb: 1.6 }}>
-            Provide resolution notes for {selectedFlag?.subject_type} {selectedFlag?.subject_id} ({selectedFlag?.source_rule}).
+            Provide resolution notes for {selectedFlag ? subjectLine(selectedFlag) : ''} ({selectedFlag?.source_rule}).
           </Typography>
           {describeFlagDetails(selectedFlag).length > 0 && (
             <Box sx={{ mb: 1.6, p: 1.2, borderRadius: '8px', backgroundColor: '#F8FAFC', border: '1px solid #E2E8F0' }}>

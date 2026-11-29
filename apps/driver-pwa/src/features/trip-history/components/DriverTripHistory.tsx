@@ -30,6 +30,8 @@ export interface TripRecord {
   status: string;
   date: string;
   time: string;
+  /** Completed and Paid: the fare was collected (Rule 18); a trip the passenger did not pay is completed but earns nothing */
+  collected?: boolean;
 }
 
 export const DriverTripHistory: React.FC = () => {
@@ -69,6 +71,7 @@ export const DriverTripHistory: React.FC = () => {
           status: b.status || 'Completed',
           date: b.date || 'Recent',
           time: b.time || '',
+          collected: Boolean(b.collected),
         }));
         setTrips(mapped);
         const ids = mapped.map((t) => t.id).filter((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id));
@@ -203,9 +206,16 @@ export const DriverTripHistory: React.FC = () => {
                   </Typography>
                 </Box>
 
-                <Typography sx={{ fontSize: '18px', fontWeight: 700, color: '#FF6600', fontFamily: 'Poppins, sans-serif', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
-                  {formatPeso(trip.fareAmount)}
-                </Typography>
+                <Box sx={{ flexShrink: 0, textAlign: 'right' }}>
+                  <Typography sx={{ fontSize: '18px', fontWeight: 700, color: trip.status === 'Cancelled' ? '#94A3B8' : trip.status === 'Completed' && !trip.collected ? '#B45309' : '#FF6600', fontFamily: 'Poppins, sans-serif', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', textDecoration: trip.status === 'Cancelled' ? 'line-through' : 'none' }}>
+                    {formatPeso(trip.fareAmount)}
+                  </Typography>
+                  {trip.status === 'Completed' && !trip.collected && (
+                    <Typography sx={{ fontSize: '12px', fontWeight: 700, color: '#B45309', lineHeight: 1.2, fontFamily: 'Poppins, sans-serif' }}>
+                      {language === 'tl' ? 'Hindi nakolekta' : 'Not collected'}
+                    </Typography>
+                  )}
+                </Box>
               </Box>
 
               {/* 2. Route Section: Vertical timeline with natural wrapping without truncation */}
@@ -242,7 +252,12 @@ export const DriverTripHistory: React.FC = () => {
                 <Typography noWrap sx={{ fontSize: '12px', color: '#475569', fontFamily: 'Poppins, sans-serif', minWidth: 0 }}>
                   {trip.bookingCode} • {trip.passengerName}
                 </Typography>
-                {ratedStars !== null ? (
+                {trip.status !== 'Completed' ? (
+                  /* Rule 23: a cancelled or unfinished trip cannot be rated, so it offers no rating action */
+                  <Typography sx={{ flexShrink: 0, fontSize: '12px', fontWeight: 600, color: '#64748B', fontFamily: 'Poppins, sans-serif' }}>
+                    {trip.status === 'Cancelled' ? (language === 'tl' ? 'Kinansela' : 'Cancelled') : (language === 'tl' ? 'Hindi pa tapos' : 'Not completed')}
+                  </Typography>
+                ) : ratedStars !== null ? (
                   <Chip
                     icon={<StarIcon sx={{ fontSize: '14px !important', color: '#64748B !important' }} />}
                     label={language === 'tl' ? 'Na-rate 5' : 'Rated 5'}

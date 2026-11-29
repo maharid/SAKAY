@@ -3,6 +3,7 @@ import { Box, Typography } from '@mui/material';
 
 import type { BookingRecordItem } from '../../services/adminApiService';
 import { formatManilaDateTime } from '@sakay/shared/utils/restrictionUtils';
+import { localizeCancellationReason } from '@sakay/shared';
 import { MacCenterModal } from './MacCenterModal';
 import { StatusBadge } from '../common/StatusBadge';
 import { FlagTag } from '../common/DataTable';
@@ -174,7 +175,7 @@ export const TripDetailModal: React.FC<TripDetailModalProps> = ({ open, onClose,
                   Cancelled by {trip.cancelledBy ?? 'unknown'}{trip.cancelledAt ? ` on ${fmt(trip.cancelledAt)}` : ''}
                 </Typography>
                 <Typography sx={{ fontSize: FONT.body, color: '#7F1D1D', mt: '3px' }}>
-                  Reason: {trip.cancellationReason ?? 'none was recorded'}
+                  Reason: {localizeCancellationReason(trip.cancellationReason, 'en') || 'none was recorded'}
                 </Typography>
               </>
             )}

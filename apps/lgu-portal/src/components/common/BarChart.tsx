@@ -1,6 +1,6 @@
 import React from 'react';
 import { Box, Typography } from '@mui/material';
-import { useMeasuredSize } from '@sakay/shared';
+import { chartIndexStyle, chartRevealSx, useChartReveal, useMeasuredSize } from '@sakay/shared';
 
 import { ChartTooltip } from './ChartTooltip';
 import { FONT } from '../../styles/density';
@@ -43,6 +43,8 @@ const CHAR_PX = 6.4;
  */
 export const BarChart: React.FC<BarChartProps> = ({ points, ariaLabel, height = 140, empty }) => {
   const [ref, size] = useMeasuredSize<HTMLDivElement>();
+  // the bars grow from the baseline the first time the chart is seen (styles/chartMotion.ts); a data refresh does not replay it
+  const reveal = useChartReveal<HTMLDivElement>();
   const count = points.length;
   const totals = points.map((p) => p.segments.reduce((sum, s) => sum + s.value, 0));
   const max = Math.max(1, ...totals);
@@ -58,7 +60,7 @@ export const BarChart: React.FC<BarChartProps> = ({ points, ariaLabel, height = 
   const barArea = height - TOTAL_ROOM;
 
   return (
-    <Box role="group" aria-label={ariaLabel}>
+    <Box role="group" aria-label={ariaLabel} ref={reveal.ref} sx={chartRevealSx(reveal.state)}>
       <Box ref={ref} sx={{ display: 'flex', alignItems: 'stretch', gap: `${GAP}px`, height, borderBottom: `1px solid ${PAGE_BORDER}` }}>
         {points.map((p, i) => {
           const total = totals[i];
@@ -86,7 +88,11 @@ export const BarChart: React.FC<BarChartProps> = ({ points, ariaLabel, height = 
                     {total > 0 ? total : ''}
                   </Typography>
                 )}
-                <Box sx={{ width: '100%', maxWidth: 34, height: `${(total / max) * barArea}px`, display: 'flex', flexDirection: 'column-reverse', borderRadius: '4px 4px 0 0', overflow: 'hidden' }}>
+                <Box
+                  data-chart-bar=""
+                  style={chartIndexStyle(i)}
+                  sx={{ width: '100%', maxWidth: 34, height: `${(total / max) * barArea}px`, display: 'flex', flexDirection: 'column-reverse', borderRadius: '4px 4px 0 0', overflow: 'hidden' }}
+                >
                   {p.segments.map((s, k) => (
                     <Box key={k} sx={{ height: total > 0 ? `${(s.value / total) * 100}%` : 0, backgroundColor: s.color }} />
                   ))}

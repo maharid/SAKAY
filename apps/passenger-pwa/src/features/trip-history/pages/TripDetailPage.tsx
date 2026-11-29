@@ -12,7 +12,7 @@ import PaidOutlinedIcon from "@mui/icons-material/PaidOutlined";
 import PaymentsOutlinedIcon from "@mui/icons-material/PaymentsOutlined";
 
 import appIconImg from "@sakay/shared/src/assets/icons/app-icon-toto.webp";
-import { ContactCard, ReportIssueButton, TripRoute, TripStatusChip, formatTripWhen, formatShortBookingId, type FareBreakdown, activateWithKeyboard, FareLine, formatPeso, earlyEndReasonLabel } from "@sakay/shared";
+import { ContactCard, ReportIssueButton, TripRoute, TripStatusChip, formatTripWhen, formatShortBookingId, type FareBreakdown, activateWithKeyboard, FareLine, SharedFareBreakdown, sharedFareLinesFromFinal, formatPeso, formatFareKm, earlyEndReasonLabel } from "@sakay/shared";
 import PageHeader from "../../../common/components/PageHeader";
 import SakayToast from "../../../common/components/SakayToast";
 import { useLanguage } from "../../../utils/LanguageContext";
@@ -333,35 +333,50 @@ export const TripDetailPage: React.FC = () => {
                   // The lines come from the fare breakdown the database stored when the trip arrived (Rule 6.2);
                   // nothing is derived here. Demo and older records have no breakdown, so only the total is shown.
                   const money = formatPeso;
-                  const matched = fin.basis === "matched_estimate_pending_segments";
+                  // a matched Shared fare is a share of the P60 base plus the passenger's OWN distance: never the Solo seats line
+                  const matched = fin.basis === "matched_estimate_pending_segments" || fin.basis === "shared_allocated";
+                  // settled since 20261107000001: the stored leg states the split (P60 / 2 bookings), so the full breakdown is printed from it
+                  const sharedLines = sharedFareLinesFromFinal(fb);
                   const noteSx = { fontSize: "12px", color: "#64748B", fontFamily: "Poppins, sans-serif" } as const;
                   return (
                     <>
-                      <FareLine label={language === "tl" ? "Distansyang siningil" : "Distance billed"} amount={`${fin.billed_distance_km.toFixed(1)} km`} />
+                      {sharedLines ? (
+                        <SharedFareBreakdown lines={sharedLines} total={fin.actual_fare} language={language === "tl" ? "tl" : "en"} />
+                      ) : (
+                        <>
+                          <FareLine label={language === "tl" ? "Distansyang siningil" : "Distance billed"} amount={formatFareKm(fin.billed_distance_km)} />
 
-                      <FareLine
-                        label={
-                          language === "tl"
-                            ? `Unang ${fb.rule.base_distance_km.toFixed(1)} km (base fare)`
-                            : `Base fare (first ${fb.rule.base_distance_km.toFixed(1)} km)`
-                        }
-                        detail={
-                          matched
-                            ? language === "tl" ? "Hati mo sa buong tricycle" : "Your share of the whole tricycle"
-                            : `${money(fb.rule.base_fare)} × ${fin.seat_capacity} ${language === "tl" ? "upuan (Solo)" : "seats (Solo)"}`
-                        }
-                        amount={money(fin.components.base)}
-                      />
+                          <FareLine
+                            label={
+                              language === "tl"
+                                ? `Unang ${fb.rule.base_distance_km.toFixed(1)} km (base fare)`
+                                : `Base fare (first ${fb.rule.base_distance_km.toFixed(1)} km)`
+                            }
+                            detail={
+                              matched
+                                ? language === "tl" ? "Ang hati mo sa base fare ng Shared Trip" : "Your share of the Shared Trip base fare"
+                                : `${money(fb.rule.base_fare)} × ${fin.seat_capacity} ${language === "tl" ? "upuan (Solo)" : "seats (Solo)"}`
+                            }
+                            amount={money(fin.components.base)}
+                          />
 
-                      <FareLine
-                        label={
-                          language === "tl"
-                            ? `Dagdag na distansya (${fin.excess_km.toFixed(1)} km)`
-                            : `Distance charge (${fin.excess_km.toFixed(1)} km)`
-                        }
-                        detail={!matched && fin.excess_km > 0 ? `${fin.excess_km.toFixed(1)} km × ${money(fb.rule.succeeding_rate)} × ${fin.seat_capacity}` : undefined}
-                        amount={money(fin.components.distance)}
-                      />
+                          <FareLine
+                            label={
+                              language === "tl"
+                                ? `Dagdag na distansya (${formatFareKm(fin.excess_km)})`
+                                : `Distance charge (${formatFareKm(fin.excess_km)})`
+                            }
+                            detail={
+                              fin.excess_km > 0
+                                ? matched
+                                  ? language === "tl" ? "Sarili mong distansya lamang" : "Your own distance only"
+                                  : `${formatFareKm(fin.excess_km)} × ${money(fb.rule.succeeding_rate)} × ${fin.seat_capacity}`
+                                : undefined
+                            }
+                            amount={money(fin.components.distance)}
+                          />
+                        </>
+                      )}
 
                       {fin.basis === "unmatched_solo" && (
                         <Typography sx={noteSx}>
@@ -409,6 +424,8 @@ export const TripDetailPage: React.FC = () => {
             )}
 
             {/* 5. Bi-directional Ratings & Feedback Section */}
+            {/* Rule 23: only a completed trip has ratings; a cancelled or unfinished one has nothing to show (and nothing to give) */}
+            {trip.status === "Completed" && (
             <Paper elevation={0} sx={{ ...cardSx, p: 2.5, display: "flex", flexDirection: "column", gap: 2 }}>
               <Typography component="h2" sx={{ fontSize: "14px", fontWeight: 700, color: "#0F172A", fontFamily: "Poppins, sans-serif" }}>
                 {language === "tl" ? "Mga Rating at Feedback" : "Ratings & Feedback"}
@@ -484,6 +501,7 @@ export const TripDetailPage: React.FC = () => {
                 )}
               </Box>
             </Paper>
+            )}
           </>
         )}
       </Box>

@@ -9,7 +9,7 @@
  * ============================================================================
  */
 
-import { mapVerificationHistoryRows } from '@sakay/shared';
+import { mapVerificationHistoryRows, violationTitle } from '@sakay/shared';
 import type { VerificationHistoryEvent } from '@sakay/shared';
 import { supabase } from './supabaseClient';
 import type { TodaChangeRequest } from '../types/toda';
@@ -1991,7 +1991,7 @@ export async function fetchTodaExemptionRequests(): Promise<DriverExemptionReque
       driverId: String(r.subject_id),
       driverName: driverName.get(String(r.subject_id)) ?? 'Driver',
       strikeId: String(r.strike_id),
-      incidentCategory: (strike ? described.get(String(strike.violation_code)) ?? String(strike.violation_code) : 'Strike') + (strike ? ' (' + strike.source_rule + ')' : ''),
+      incidentCategory: (strike ? violationTitle(String(strike.violation_code), described.get(String(strike.violation_code)) ?? null, 'en') : 'Strike') + (strike ? ' (' + strike.source_rule + ')' : ''),
       reason: String(r.justification),
       evidenceFiles,
       submittedAt: manilaStamp(String(r.requested_at)),

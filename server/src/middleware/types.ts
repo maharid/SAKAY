@@ -6,6 +6,8 @@ export interface AuthContext {
   /** auth.users.id of the signed-in account (from a token Supabase Auth has just verified) */
   userId: string;
   email: string | null;
+  /** The Supabase Auth session the token belongs to (its session_id claim), when it has one: the LGU / TODA inactivity timeout is judged per session */
+  sessionId?: string | null;
 }
 
 export interface PassengerActor {

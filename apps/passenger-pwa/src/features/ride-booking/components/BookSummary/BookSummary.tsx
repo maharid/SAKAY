@@ -5,7 +5,6 @@ import Typography from "@mui/material/Typography";
 import Button from "@mui/material/Button";
 import IconButton from "@mui/material/IconButton";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
-import InfoIcon from "@mui/icons-material/Info";
 import LocalTaxiIcon from "@mui/icons-material/LocalTaxi";
 import AccountBalanceWalletIcon from "@mui/icons-material/AccountBalanceWallet";
 import RouteIcon from "@mui/icons-material/Route";
@@ -29,6 +28,10 @@ import {
   parseFareError,
   describeFareError,
   type FareQuote,
+  sharedFareLinesFromQuote,
+  FareLine,
+  formatPeso,
+  formatFareKm,
   messageForLanguage,
   RouteTimeline,
 } from "@sakay/shared";
@@ -148,8 +151,8 @@ const BookSummary: React.FC = () => {
   };
 
   const fare = quote ? estimatedFareFor(quote, tripType) : null;
-  const quoteComps = quote ? componentsFor(quote, tripType) : null;
-  const exactFare = quote && quoteComps ? Math.max(quote.minimum_fare, Number((quoteComps.base + quoteComps.distance).toFixed(2))) : null;
+  // the fare shown is the fare stored and charged, to the centavo (20261110000001); the breakdown lines below add up to it, with no rounding line
+  const exactFare = fare;
 
   const [createdBookingId, setCreatedBookingId] = useState<string>("");
 
@@ -480,26 +483,35 @@ const BookSummary: React.FC = () => {
 
             {/* Fare conditions, straight from the database quote */}
             <Box sx={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-              {quote && tripType === "Solo" && (
-                <>
-                  <Box sx={{ display: "flex", justifyContent: "space-between", fontSize: "12px", color: "#64748B" }}>
-                    <Typography>{language === "tl" ? "Bawat Upuan (Seat Fare):" : "Fare per seat:"}</Typography>
-                    <Typography>₱{quote.seat_fare.toFixed(2)}</Typography>
-                  </Box>
-                  <Box sx={{ display: "flex", justifyContent: "space-between", fontSize: "12px", color: "#64748B" }}>
-                    <Typography>{language === "tl" ? "Solo Trip multiplier (Buong Kapasidad):" : "Full capacity multiplier:"}</Typography>
-                    <Typography>× {quote.seat_capacity}</Typography>
-                  </Box>
-                  <Box sx={{ display: "flex", gap: "6px", alignItems: "flex-start", marginTop: "4px", backgroundColor: "rgba(255, 102, 0, 0.08)", padding: "10px", borderRadius: "12px" }}>
-                    <InfoIcon sx={{ color: "#FF6600", fontSize: "16px", marginTop: "2px" }} />
-                    <Typography sx={{ fontSize: "12px", color: "#FF8533", lineHeight: 1.4 }}>
-                      {language === "tl"
-                        ? "Dahil ito ay Solo Trip, sisingilin ang kabuuang pamasahe para sa buong kapasidad ng tricycle (" + quote.seat_capacity + " na upuan), kahit ilan pa ang sumakay."
-                        : "As a Solo Trip, the total fare represents the exclusive capacity of the tricycle (" + quote.seat_capacity + " seats multiplied), regardless of passenger headcount entered."}
+              {quote && tripType === "Solo" && (() => {
+                const comps = componentsFor(quote, "Solo");
+                const perKm = quote.rule.succeeding_rate * quote.seat_capacity;
+                return (
+                  <>
+                    <FareLine
+                      tone="dark"
+                      label={language === "tl" ? `Base fare (unang ${quote.rule.base_distance_km.toFixed(1)} km)` : `Base fare (first ${quote.rule.base_distance_km.toFixed(1)} km)`}
+                      amount={formatPeso(comps.base)}
+                    />
+                    <FareLine
+                      tone="dark"
+                      label={
+                        quote.excess_km > 0
+                          ? language === "tl"
+                            ? `Dagdag na distansya (${formatFareKm(quote.excess_km)} × ${formatPeso(perKm)}/km)`
+                            : `Excess distance (${formatFareKm(quote.excess_km)} × ${formatPeso(perKm)}/km)`
+                          : language === "tl"
+                          ? "Dagdag na distansya"
+                          : "Excess distance"
+                      }
+                      amount={formatPeso(comps.distance)}
+                    />
+                    <Typography sx={{ fontSize: "12px", color: "#94A3B8", lineHeight: 1.4 }}>
+                      {language === "tl" ? "Sa inyo ang buong tricycle, ilan man kayo." : "The whole tricycle is yours, whatever your headcount."}
                     </Typography>
-                  </Box>
-                </>
-              )}
+                  </>
+                );
+              })()}
               {quote && tripType === "Shared" && (
                 <SharedFareNotice
                   language={language}
@@ -507,6 +519,7 @@ const BookSummary: React.FC = () => {
                   matchedEstimate={quote.shared_matched_estimate}
                   maxUnmatchedFare={quote.max_unmatched_fare}
                   partnerAssumptionPassengers={quote.partner_assumption_passengers}
+                  lines={sharedFareLinesFromQuote(quote)}
                 />
               )}
             </Box>

@@ -38,6 +38,7 @@ import { DriverProfileEditor } from './features/account-management/components/Dr
 import { DriverSettingsPage } from './features/account-management/pages/DriverSettingsPage';
 import { DriverChangePasswordPage } from './features/account-management/pages/DriverChangePasswordPage';
 import { DriverSupportPage } from './features/account-management/pages/DriverSupportPage';
+import { DriverUserGuidesPage } from './features/account-management/pages/DriverUserGuidesPage';
 import DriverStrikesPage from './features/account-management/pages/DriverStrikesPage';
 import DriverFareDisputesPage from './features/account-management/pages/DriverFareDisputesPage';
 import DriverVehicleSubstitutionPage from './features/account-management/pages/DriverVehicleSubstitutionPage';
@@ -146,6 +147,7 @@ export const App: React.FC = () => {
             <Route path="/driver/change-password" element={<DriverChangePasswordPage />} />
             <Route path="/change-password" element={<DriverChangePasswordPage />} />
             <Route path="/driver/support" element={<DriverSupportPage />} />
+            <Route path="/driver/guides" element={<DriverUserGuidesPage />} />
             <Route path="/driver/strikes" element={<DriverStrikesPage />} />
             <Route path="/driver/fare-disputes" element={<DriverFareDisputesPage />} />
             <Route path="/driver/vehicle-substitution" element={<DriverVehicleSubstitutionPage />} />

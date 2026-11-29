@@ -28,6 +28,7 @@ import type { RosterApprovalStatus, RosterMemberState } from '@sakay/shared';
 import { TodaDriverMember, DriverExemptionRequest } from '../types/toda';
 import { FilterToolbar, FilterOption } from '../components/admin/FilterToolbar';
 import { STRIKE_LADDER } from '@sakay/shared/config/policyConfig';
+import { strikeLevel, strikeLevelName } from '@sakay/shared/utils/strikeLevel';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { SakayToast } from '../components/common/SakayToast';
 import { MacCenterModal } from '../components/admin/MacCenterModal';
@@ -72,6 +73,13 @@ const FIGURE_TONES: Record<FigureTone, { backgroundColor: string; borderColor: s
   warning: { backgroundColor: '#FFFBEB', borderColor: '#FDE68A', color: '#92400E' },
   danger: { backgroundColor: '#FEF2F2', borderColor: '#FECACA', color: '#991B1B' },
 };
+
+/** "7-day suspension · next at 8" for a roster row: the level a count is on and the next threshold, from the shared ladder */
+function strikeLevelCaption(activeStrikes: number): string {
+  const level = strikeLevel(activeStrikes);
+  const name = strikeLevelName(level.tier, 'en');
+  return level.next ? `${name} · next at ${level.next.at}` : name;
+}
 
 const STATE_BADGE: Record<RosterMemberState, string> = { verified: 'Verified', registered: 'Endorsed', not_registered: 'Not Registered' };
 const APPROVAL_BADGE: Record<RosterApprovalStatus, string> = { Pending: 'Pending', Approved: 'Approved', Rejected: 'Rejected' };
@@ -553,7 +561,7 @@ export const TodaDriverMembershipPage: React.FC = () => {
                         {/* the icon and the red colour both mark a driver who has reached the review level; the numbers say it in words */}
                         <Chip
                           icon={highStrikes ? <WarningAmberIcon sx={{ fontSize: '14px !important', color: '#B91C1C !important' }} /> : undefined}
-                          label={`${drv.strikesCount} / ${STRIKE_LADDER.DEACTIVATION_AT} Strikes`}
+                          label={`${drv.strikesCount} ${drv.strikesCount === 1 ? 'strike' : 'strikes'}`}
                           size="small"
                           sx={{
                             height: 24,
@@ -563,6 +571,12 @@ export const TodaDriverMembershipPage: React.FC = () => {
                             color: highStrikes ? '#B91C1C' : OPS_TEXT.secondary,
                           }}
                         />
+                        {/* the level and the next threshold in words, from the shared ladder (never "n / 10": 10 is the deactivation review, not the next step) */}
+                        {drv.strikesCount > 0 && (
+                          <Typography sx={{ fontSize: FONT.caption, color: OPS_TEXT.secondary, mt: '3px', whiteSpace: 'nowrap' }}>
+                            {strikeLevelCaption(drv.strikesCount)}
+                          </Typography>
+                        )}
                       </TableCell>
 
                       <TableCell>

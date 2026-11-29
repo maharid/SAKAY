@@ -219,3 +219,21 @@ node scripts/relinkDriverLogin.js <mobile number>         # repairs one driver's
 node scripts/todaAdminLogin.js <ACRONYM>                  # creates / resets a TODA administrator login; preview, then add --apply
 node scripts/applyPerimeterLockdown.js selftest           # local only: what perimeter-apply-script.js runs
 ```
+
+## Field-test fixes (`fieldtest/field-test-fixes.js`, migration `20261105000001`)
+The cancellation timer (`get_passenger_cancel_status`, `_passenger_cancel_state`: the unlock moment comes from the booking's own timestamps and the driver's last good fix; a refresh,
+a reconnect or repeated refused taps never move it; a moving driver never unlocks it), the pickup arrival (25 m zone, fresh and accurate fix, once), the road-condition cancellation
+(heavy traffic, closure, obstruction, other: every stage before boarding, no strike, the passenger told, redispatched, nothing duplicated), the shared fare (P30 + own km: P33 / P31,
+at most two bookings), ratings (Completed trips only), the driver's earnings (Completed + Paid, Manila day / week / month / overall; "Passenger Did Not Pay" is never collected) and the
+decline-is-no-strike rule. The old shared-fare, rating and cancel-reason expectations in `batch5`, `batch10/settlement.js`, `batch11/config-drift.js` and `batch12/ratings.js` were rewritten
+to the new rules. See `docs/field-test-fixes-2026-11.md` for the decisions that need review.
+
+## Shared fare per booking (`fieldtest/shared-fare-per-booking.js`, migration `20261107000001`)
+The P60 Shared base is split per BOOKING (P30 each whatever the headcount, the distances or the stop order) and each booking adds the excess charge of its own km beyond
+2 km at the tricycle rate (P4/km = P1 per 250 m, the same charge as its Solo fare), once: 5.5 km = P44 matched / P74 Solo; 2.0 km and below = P30 / P60; A (2 passengers,
+5 km) = P42 and B (1 passenger, 3 km) = P34, each paying only its own excess; the 250 m steps and the one rounding per booking (2.124 km = P30, 2.125 km = P31; Shared = Solo
+- P30 at every 25 m from 2 to 8 km); where the field test's P37 came from (the engine before 20261105 halves the Solo fare, excess included); a Shared booking of 3 or 4 is
+refused (`ERR_SHARED_PARTY_TOO_LARGE`) while a Solo booking of 4 is not; the figures the Passenger app prints (`shared_base_fare` / `shared_base_split` / `shared_excess_rate`);
+and `calculate_fare` still runs for a signed-in caller. The shared-fare expectations in `batch5/fare-formula.js`, `batch5/client-contract.js`, `batch5/booking-guards.js`,
+`batch5/fare-rules.js`, `batch10/count-report.js`, `batch10/settlement.js`, `batch10/engine.js`, `fieldtest/field-test-fixes.js` and the two `config-drift.js` suites were
+rewritten to this rule. See `docs/shared-fare-per-booking.md`.

@@ -138,7 +138,7 @@ export const AppealDetailModal: React.FC<AppealDetailModalProps> = ({ open, onCl
         {!pending && (
           <Alert severity={appeal.status === 'Denied' ? 'error' : 'success'} sx={{ borderRadius: '10px', mb: '20px' }}>
             <strong>{appeal.status}</strong>
-            {appeal.pointsWaived !== null && appeal.status !== 'Denied' ? ` (${appeal.pointsWaived} point(s) removed)` : ''}
+            {appeal.pointsWaived !== null && appeal.status !== 'Denied' ? ` (${appeal.pointsWaived} ${appeal.pointsWaived === 1 ? 'strike' : 'strikes'} removed)` : ''}
             {appeal.autoDenied ? ' - denied by the system: the same cause was used three times in 30 days' : ''}
             {appeal.decisionReason ? `: ${appeal.decisionReason}` : ''}
           </Alert>

@@ -1380,9 +1380,13 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
 
           <Box sx={{ backgroundColor: '#F5F5F7', padding: '16px', borderRadius: '12px', mb: 1.6 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Typography sx={{ fontSize: FONT.small, fontWeight: 600, color: 'var(--mac-text-primary)' }}>
-                Active Strikes: <span style={{ color: activeStrikes > 0 ? '#DC2626' : '#1E8E3E', fontWeight: 700 }}>{activeStrikes} Strike(s)</span>
-              </Typography>
+              <Box sx={{ minWidth: 0 }}>
+                <Typography sx={{ fontSize: FONT.small, fontWeight: 600, color: 'var(--mac-text-primary)' }}>
+                  Active strikes: <span style={{ color: activeStrikes > 0 ? '#DC2626' : '#1E8E3E', fontWeight: 700 }}>{activeStrikes}</span>
+                </Typography>
+                {/* the next threshold by name and number, from the same helper as the driver's own strike page (never "n / 10": 10 is the deactivation review) */}
+                <Typography sx={{ fontSize: FONT.caption, color: PAGE_TEXT.secondary, mt: '2px' }}>{strikeLevel.next}</Typography>
+              </Box>
               <Box sx={{ display: 'flex', gap: 0.8 }}>
                 <ActionButton
                   label="Booking offers"

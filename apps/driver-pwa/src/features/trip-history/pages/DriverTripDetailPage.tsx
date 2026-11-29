@@ -283,6 +283,8 @@ export const DriverTripDetailPage: React.FC = () => {
             )}
 
         {/* Driver & Passenger Ratings Section */}
+        {/* Rule 23: only a completed trip can be rated; a cancelled or unfinished trip has no ratings and offers none */}
+        {trip?.status === "Completed" && (
         <Paper
           elevation={0}
           sx={{
@@ -385,6 +387,7 @@ export const DriverTripDetailPage: React.FC = () => {
             )}
           </Box>
         </Paper>
+        )}
 
           </>
         )}

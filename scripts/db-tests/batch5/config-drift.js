@@ -7,6 +7,7 @@ const { freshDb, check, summary } = require('../tlib');
 
 const PAIRS = {
   seat_capacity: 'FARE_SEAT_CAPACITY',
+  shared_bookings: 'FARE_SHARED_BOOKINGS',
   partner_assumption_pax: 'FARE_PARTNER_ASSUMPTION_PASSENGERS',
   deviation_tolerance_m: 'FARE_DEVIATION_TOLERANCE_METERS',
   deviation_tolerance_pct: 'FARE_DEVIATION_TOLERANCE_PERCENT',

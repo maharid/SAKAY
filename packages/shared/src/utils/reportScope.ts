@@ -1,4 +1,4 @@
-import { addDaysToKey, isCancelledBooking, isCompletedBooking, isNoDriverBooking, isSharedBooking, keyToUtc, manilaDateKey, manilaHour, pct } from './transportAnalytics';
+import { addDaysToKey, isCancelledBooking, isCompletedBooking, isFareCollected, isNoDriverBooking, isSharedBooking, keyToUtc, manilaDateKey, manilaHour, pct } from './transportAnalytics';
 import type { BookingLike, VolumeRow } from './transportAnalytics';
 
 /**
@@ -67,7 +67,10 @@ function tally(row: VolumeRow, b: BookingLike): void {
   if (isSharedBooking(b)) row.sharedTrips += 1;
   if (isCompletedBooking(b)) {
     row.completed += 1;
-    row.grossFare += fareOf(b);
+    if (isFareCollected(b)) {                       // Rule 18: only a collected (Paid) fare counts; "Passenger did not pay" is a completed trip with no fare value
+      row.grossFare += fareOf(b);
+      row.collectedTrips = (row.collectedTrips ?? 0) + 1;
+    }
   } else if (isCancelledBooking(b)) row.cancelled += 1;
   else if (isNoDriverBooking(b)) row.noDriverFound += 1;
 }
@@ -75,7 +78,7 @@ function tally(row: VolumeRow, b: BookingLike): void {
 function finish(rows: VolumeRow[]): VolumeRow[] {
   rows.forEach((r) => {
     r.grossFare = Math.round(r.grossFare * 100) / 100;
-    r.averageFare = r.completed > 0 ? Math.round((r.grossFare / r.completed) * 100) / 100 : 0;
+    r.averageFare = (r.collectedTrips ?? 0) > 0 ? Math.round((r.grossFare / (r.collectedTrips as number)) * 100) / 100 : 0;
     r.completionRate = pct(r.completed, r.total);
   });
   return rows;

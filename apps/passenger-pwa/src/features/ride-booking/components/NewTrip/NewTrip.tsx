@@ -32,7 +32,10 @@ import {
   useInFlight,
   type FareQuote,
   FareLine,
+  SharedFareBreakdown,
+  sharedFareLinesFromQuote,
   formatPeso,
+  formatFareKm,
   searchRadiusFromStatus,
   useSafeAreaInsets,
   SHARED_BOOKING_MAX_PASSENGERS,
@@ -127,7 +130,11 @@ const NewTrip: React.FC = () => {
   });
   const [passengers, setPassengers] = useState<number>(() => {
     const raw = sessionStorage.getItem("trip_passengers");
-    return raw ? parseInt(raw, 10) : 1;
+    const stored = raw ? parseInt(raw, 10) : 1;
+    // A Shared booking carries at most SHARED_BOOKING_MAX_PASSENGERS (the database refuses more): a headcount kept from an earlier session is brought down here,
+    // on screen, instead of being cut silently when the booking is sent.
+    const shared = sessionStorage.getItem("trip_type") === "Shared";
+    return Math.min(Math.max(Number.isFinite(stored) ? stored : 1, 1), shared ? SHARED_BOOKING_MAX_PASSENGERS : FARE_SEAT_CAPACITY);
   });
 
   // Pickup Location State
@@ -195,8 +202,9 @@ const NewTrip: React.FC = () => {
   // A quote is only good for the headcount it was priced for: while the new one is on its way there is no fare to confirm.
   const quote = fetchedQuote && fetchedQuote.passenger_count === passengers ? fetchedQuote : null;
   const estimatedFare = quote ? estimatedFareFor(quote, tripType) : null;
-  const quoteComps = quote ? componentsFor(quote, tripType) : null;
-  const exactFare = quote && quoteComps ? Math.max(quote.minimum_fare, Number((quoteComps.base + quoteComps.distance).toFixed(2))) : null;
+  // The fare shown is the fare the database stores and charges, to the centavo (20261110000001: never rounded to the peso). The breakdown's base and distance
+  // lines add up to this figure exactly (2026-11-29: displayed = confirmed = stored = settled).
+  const exactFare = estimatedFare;
   const routeErrorText =
     language === "tl"
       ? "Hindi makuha ang ruta sa mapa ngayon. Pakisubukang muli."
@@ -621,6 +629,7 @@ const NewTrip: React.FC = () => {
         recenterTrigger={recenterTrigger}
         insets={mapInsets}
         searchRadiusMeters={searchRadiusMeters}
+        searchScope={searching ? searchStatus?.scope ?? null : null}
         stageKey={searching ? "searching" : "booking"}
       />
 
@@ -724,6 +733,9 @@ const NewTrip: React.FC = () => {
               language={language}
               outcome={searchOutcome}
               widening={searchStatus?.phase === "widening"}
+              scope={searchStatus?.scope ?? null}
+              todaName={searchStatus?.priorityTodaName ?? null}
+              redispatched={(searchStatus?.acceptedDriverCancelCount ?? 0) > 0}
               startedAt={searchStatus?.startedAt}
               errorMessage={searchError}
               details={buildTripDetails({
@@ -965,6 +977,7 @@ const NewTrip: React.FC = () => {
                   matchedEstimate={quote.shared_matched_estimate}
                   maxUnmatchedFare={quote.max_unmatched_fare}
                   partnerAssumptionPassengers={quote.partner_assumption_passengers}
+                  lines={sharedFareLinesFromQuote(quote)}
                 />
               )}
 
@@ -1241,10 +1254,14 @@ const NewTrip: React.FC = () => {
         {/* Receipt Container Body: every figure below comes from the database quote */}
         {quote ? (() => {
           const comps = componentsFor(quote, tripType);
-          const displayedTotal = Math.max(quote.minimum_fare, Number((comps.base + comps.distance).toFixed(2)));
+          // the stored, charged fare, to the centavo: base + distance below add up to it
+          const displayedTotal = estimatedFareFor(quote, tripType);
           const rule = quote.rule;
           const money = formatPeso;
-          const shareSeats = Math.min(passengers + quote.partner_assumption_passengers, quote.seat_capacity);
+          // Shared: the P60 base / 2 bookings + the passenger's own excess, exactly as the database priced it (null when the database predates that split),
+          // and beside it the Maximum Unmatched (Solo) fare with the same excess charge, shown the way this screen shows a Solo total (with its centavos)
+          const sharedLines = tripType === "Shared" ? sharedFareLinesFromQuote(quote) : null;
+          const soloShown = quote.max_unmatched_fare;
 
           return (
             <Box sx={{ p: 3, display: "flex", flexDirection: "column", gap: 2 }}>
@@ -1259,44 +1276,50 @@ const NewTrip: React.FC = () => {
                   gap: 1.25,
                 }}
               >
-                <FareLine label={language === "tl" ? "Kabuuang distansya" : "Total distance"} amount={`${quote.distance_km.toFixed(1)}\u00A0km`} />
+                {sharedLines ? (
+                  <SharedFareBreakdown lines={sharedLines} total={displayedTotal} soloTotal={soloShown} language={language} />
+                ) : (
+                  <>
+                    <FareLine label={language === "tl" ? "Kabuuang distansya" : "Total distance"} amount={formatFareKm(quote.distance_km)} />
 
-                <FareLine
-                  label={
-                    language === "tl"
-                      ? `Unang ${rule.base_distance_km.toFixed(1)} km (base fare)`
-                      : `Base fare (first ${rule.base_distance_km.toFixed(1)} km)`
-                  }
-                  detail={
-                    tripType === "Solo"
-                      ? `${money(rule.base_fare)} × ${quote.seat_capacity} ${language === "tl" ? "upuan (Solo)" : "seats (Solo)"}`
-                      : language === "tl"
-                      ? `Hati mo sa buong tricycle (${passengers} sa ${shareSeats} upuan)`
-                      : `Your share of the whole tricycle (${passengers} of ${shareSeats} seats)`
-                  }
-                  amount={money(comps.base)}
-                />
+                    <FareLine
+                      label={
+                        language === "tl"
+                          ? `Unang ${rule.base_distance_km.toFixed(1)} km (base fare)`
+                          : `Base fare (first ${rule.base_distance_km.toFixed(1)} km)`
+                      }
+                      detail={
+                        tripType === "Solo"
+                          ? `${money(rule.base_fare)} × ${quote.seat_capacity} ${language === "tl" ? "upuan (Solo)" : "seats (Solo)"}`
+                          : language === "tl"
+                          ? "Ang hati mo sa base fare ng Shared Trip"
+                          : "Your share of the Shared Trip base fare"
+                      }
+                      amount={money(comps.base)}
+                    />
 
-                <FareLine
-                  label={
-                    language === "tl"
-                      ? `Dagdag na distansya (${quote.excess_km.toFixed(1)} km)`
-                      : `Distance charge (${quote.excess_km.toFixed(1)} km)`
-                  }
-                  detail={
-                    tripType === "Solo" && quote.excess_km > 0
-                      ? `${quote.excess_km.toFixed(1)} km × ${money(rule.succeeding_rate)} × ${quote.seat_capacity}`
-                      : undefined
-                  }
-                  amount={money(comps.distance)}
-                />
+                    <FareLine
+                      label={
+                        language === "tl"
+                          ? `Dagdag na distansya (${formatFareKm(quote.excess_km)})`
+                          : `Distance charge (${formatFareKm(quote.excess_km)})`
+                      }
+                      detail={
+                        tripType === "Solo" && quote.excess_km > 0
+                          ? `${formatFareKm(quote.excess_km)} × ${money(rule.succeeding_rate)} × ${quote.seat_capacity}`
+                          : undefined
+                      }
+                      amount={money(comps.distance)}
+                    />
 
-                <Divider sx={{ borderColor: "#CBD5E1", borderStyle: "dashed", my: 0.5 }} />
+                    <Divider sx={{ borderColor: "#CBD5E1", borderStyle: "dashed", my: 0.5 }} />
 
-                <FareLine emphasis="total" label={language === "tl" ? "Kabuuan" : "Total fare"} amount={money(displayedTotal)} />
+                    <FareLine emphasis="total" label={language === "tl" ? "Kabuuan" : "Total fare"} amount={money(displayedTotal)} />
+                  </>
+                )}
               </Box>
 
-              {/* Payment Method Badge */}
+              {/* Payment Method Badge: white text (and icon) on the brand orange, set on the label slot itself so no inherited theme colour can override it */}
               <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", px: 0.5 }}>
                 <Typography sx={{ fontSize: "13px", fontWeight: 700, color: "#64748B", fontFamily: "Poppins, sans-serif" }}>
                   {language === "tl" ? "Paraan ng Pagbayad" : "Pay Using"}
@@ -1304,7 +1327,16 @@ const NewTrip: React.FC = () => {
                 <Chip
                   label="₱ Cash"
                   size="small"
-                  sx={{ backgroundColor: "#FF6600", color: "#1A1A1A", fontWeight: 700, fontSize: "12px", height: "26px" }}
+                  sx={{
+                    backgroundColor: "#FF6600",
+                    color: "#FFFFFF",
+                    fontWeight: 700,
+                    fontSize: "12px",
+                    height: "26px",
+                    fontFamily: "Poppins, sans-serif",
+                    "& .MuiChip-label": { color: "#FFFFFF" },
+                    "& .MuiChip-icon": { color: "#FFFFFF" },
+                  }}
                 />
               </Box>
             </Box>
@@ -1383,8 +1415,8 @@ const NewTrip: React.FC = () => {
               </Typography>
               <Typography sx={{ fontSize: TYPOGRAPHY_TOKENS.fontSize.secondary, color: "#64748B", mt: 0.5 }}>
                 {language === "tl"
-                  ? `Makatipid ng pamasahe sa pamamagitan ng pag-share ng tricycle sa ibang pasaherong pareho ang ruta (hanggang ${SHARED_BOOKING_MAX_PASSENGERS} pasahero bawat booking; 4 pasahero, mag-Solo).`
-                  : `Save on fare by carpooling with passengers heading the same way (up to ${SHARED_BOOKING_MAX_PASSENGERS} passengers per booking; a party of 4 books Solo).`}
+                  ? `Makatipid ng pamasahe sa pamamagitan ng pag-share ng tricycle sa ibang pasaherong pareho ang ruta (hanggang ${SHARED_BOOKING_MAX_PASSENGERS} pasahero bawat booking; kung ${SHARED_BOOKING_MAX_PASSENGERS + 1} o higit pa kayo, mag-Solo).`
+                  : `Save on fare by carpooling with passengers heading the same way (up to ${SHARED_BOOKING_MAX_PASSENGERS} passengers per booking; a party of ${SHARED_BOOKING_MAX_PASSENGERS + 1} or more books Solo).`}
               </Typography>
             </Paper>
           </Box>

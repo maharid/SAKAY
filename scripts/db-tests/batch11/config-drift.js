@@ -119,7 +119,7 @@ const PAIRS = {
   const policy = loadTs(path.join(SHARED, 'config', 'policyConfig.ts'));
   const listIn = (text, marker) => { const m = text.match(new RegExp(`${marker}[^(]*\\(([^)]*)\\)`)); return m ? [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]) : []; };
   const defOf = async (sig) => (await one(`SELECT pg_get_functiondef('${sig}'::regprocedure) AS d`)).d;
-  check('the database accepts exactly the cancellation reasons the screens offer (10: three are new)', same(listIn(await defOf('public.driver_cancel_booking(uuid,text,text)'), 'NOT IN'), policy.DRIVER_CANCEL_REASONS) && policy.DRIVER_CANCEL_REASONS.length === 10);
+  check('the database accepts exactly the cancellation reasons the screens offer (13: three road reasons were added on 2026-11-23)', same(listIn(await defOf('public.driver_cancel_booking(uuid,text,text)'), 'NOT IN'), policy.DRIVER_CANCEL_REASONS) && policy.DRIVER_CANCEL_REASONS.length === 13 && policy.DRIVER_ROAD_CANCEL_REASONS.every((r) => policy.DRIVER_CANCEL_REASONS.includes(r) && policy.DRIVER_CANCEL_SAFE_REASONS.includes(r)));
   check('the database accepts exactly the early-stop reasons the screens offer (two are new: accident, medical_emergency)', same(listIn(await defOf('public.driver_stop_trip_early(uuid,text,text)'), 'NOT IN'), trip.DRIVER_EARLY_STOP_REASONS.map((r) => r.code)));
   const validDb = [...(await defOf('public._early_stop_reason_is_valid(text)')).matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).filter((v) => !['public', 'pg_temp'].includes(v));
   check('the valid early-stop reasons (never struck) are the same on both sides', same(validDb, trip.DRIVER_EARLY_STOP_REASONS.filter((r) => r.valid).map((r) => r.code)), validDb);
@@ -129,7 +129,7 @@ const PAIRS = {
   for (const r of policy.DRIVER_CANCEL_REASONS) if ((await one(`SELECT public._safe_reason_exempt($1) AS v`, [r])).v) safeDb.push(r);
   check('the cancellation reasons that are not struck (PI-11B) are the same on both sides', same(safeDb, policy.DRIVER_CANCEL_SAFE_REASONS), safeDb);
   check('a breakdown, an accident, an emergency, a safety concern, a road closure, an unsafe or illegal request and a prohibited item are waived; an unreachable passenger, a wrong pickup and "other" are not',
-    ['vehicle_breakdown', 'accident', 'personal_emergency', 'safety_concern', 'road_closure_or_traffic', 'unsafe_or_illegal_request', 'prohibited_item'].every((r) => safeDb.includes(r))
+    ['vehicle_breakdown', 'accident', 'personal_emergency', 'safety_concern', 'road_closure_or_traffic', 'heavy_traffic', 'road_obstruction', 'other_road_condition', 'unsafe_or_illegal_request', 'prohibited_item'].every((r) => safeDb.includes(r))
     && !['passenger_unreachable', 'wrong_pickup_location', 'other'].some((r) => safeDb.includes(r)));
   for (const r of trip.DRIVER_EARLY_STOP_REASONS.filter((x) => x.valid)) {
     check(`the valid early stop "${r.code}" has an exempt reason`, (await one(`SELECT public._safe_reason_exempt($1) AS v`, [r.code])).v !== null);

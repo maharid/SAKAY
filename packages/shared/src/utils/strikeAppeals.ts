@@ -27,6 +27,8 @@ export interface StrikeRow {
    * that could not be read: the strike is then offered as before and the database decides.
    */
   appealable?: boolean;
+  /** false once the strike is older than the counting window (90 days): it stays in the history but no longer counts. Left out when the database did not say. */
+  inWindow?: boolean;
 }
 
 export interface AppealRow {
@@ -100,6 +102,7 @@ export async function fetchStrikeHistory(client: StrikeAppealClient, subjectType
       issuedAt: String(s.issued_at),
       provisionalUntil: (s.provisional_until as string | null) ?? null,
       reason: (s.reason as string | null) ?? null,
+      ...(typeof s.in_window === 'boolean' ? { inWindow: s.in_window } : {}),
       ...(notAppealable ? { appealable: !notAppealable.has(String(s.violation_code)) } : {}),
     })),
   };
@@ -214,6 +217,24 @@ export function strikeAppealEligibility(strike: StrikeRow, newestAppeal: AppealR
   if (newestAppeal && OPEN_APPEAL_STATUSES.has(newestAppeal.status)) return { can: false, why: 'pending', until };
   if (until === null || nowMs > until) return { can: false, why: 'window-passed', until };
   return { can: true, until };
+}
+
+/**
+ * What one strike adds to the active count, in words, instead of "1/1 point(s)": "Counts as 1 strike", "Counts as 1 of 2 strikes" (partly waived), "No longer counts" (older than
+ * the window, waived, exempt, only recorded). The count of the summary is the sum of the strikes that count (get_active_strike_count: active points, last 90 days).
+ */
+export function strikeCountLabel(strike: StrikeRow, windowDays: number, lang: 'en' | 'tl'): { text: string; counts: boolean } {
+  const tl = lang === 'tl';
+  const counts = APPEALABLE_STATUSES.has(strike.status) && strike.pointsActive > 0 && strike.inWindow !== false;
+  if (counts) {
+    const n = strike.pointsActive;
+    if (strike.pointsIssued > n) return { counts, text: tl ? `${n} sa ${strike.pointsIssued} strike ang bilang` : `Counts as ${n} of ${strike.pointsIssued} strikes` };
+    return { counts, text: tl ? `Bilang na ${n} strike` : `Counts as ${n} strike${n === 1 ? '' : 's'}` };
+  }
+  if (strike.inWindow === false && APPEALABLE_STATUSES.has(strike.status) && strike.pointsActive > 0) {
+    return { counts, text: tl ? `Hindi na bilang (lampas ${windowDays} araw)` : `No longer counts (over ${windowDays} days old)` };
+  }
+  return { counts, text: tl ? 'Hindi bilang' : 'Does not count' };
 }
 
 /** Whether the "Appeal" button is offered (Rule 25.1). */

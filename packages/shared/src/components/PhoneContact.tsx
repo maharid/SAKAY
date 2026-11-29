@@ -25,7 +25,9 @@ const buttonSx = {
   backgroundColor: '#FFFFFF',
   whiteSpace: 'nowrap',
   '@media (pointer: coarse)': { height: 40 },
-  '&:hover': { backgroundColor: '#F1F5F9', borderColor: '#64748B' },
+  textDecoration: 'none',
+  '&:hover': { backgroundColor: '#F1F5F9', borderColor: '#64748B', textDecoration: 'none' },
+  '&:active': { backgroundColor: '#E2E8F0' },
   '&:focus-visible': { outline: '2px solid #B34700', outlineOffset: 2 },
 } as const;
 

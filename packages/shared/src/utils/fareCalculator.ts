@@ -24,11 +24,27 @@ export interface FareRuleSnapshot {
   ordinance_reference: string | null;
 }
 
-/** How a fare is made up, ready to print: base + distance + (rounding / minimum fare). */
+/**
+ * How a fare is made up, ready to print: base + distance. Since 20261110000001 the fare keeps its centavos, so base + distance IS the fare and `adjustment`
+ * is 0 (the database still sends it). A non-zero adjustment means the database that answered still rounds to the peso (20261110000001 not applied); the
+ * apps never print it as a line.
+ */
 export interface FareComponents {
   base: number;
   distance: number;
   adjustment: number;
+}
+
+/**
+ * A fare distance written at the precision it was priced at, so "km x rate" on a breakdown line equals the charge beside it: one decimal when that is exact,
+ * otherwise up to three (the database keeps a distance to the metre). 3.9 -> "3.9 km", 3.44 -> "3.44 km", 2.926 -> "2.926 km". Never rounds a fare.
+ */
+export function formatFareKm(km: number): string {
+  if (!Number.isFinite(km)) return '—';
+  const metres = Math.round(km * 1000);
+  const exact = metres / 1000;
+  const decimals = metres % 100 === 0 ? 1 : metres % 10 === 0 ? 2 : 3;
+  return `${exact.toFixed(decimals)} km`;
 }
 
 /** The figures calculate_fare() returns for a distance and a headcount. */
@@ -41,7 +57,7 @@ export interface FareFigures {
   seat_fare: number;
   /** No booking is charged less than this (Rule 6.1.5 d) */
   minimum_fare: number;
-  /** Solo Trip Fare = seat fare x seat capacity, whole pesos (Rule 6.1.2) */
+  /** Solo Trip Fare = seat fare x seat capacity, to the centavo (Rule 6.1.2; whole-peso rounding removed by 20261110000001) */
   solo_fare: number;
   /** Rule 6.5: what a Shared booking pays if nobody is matched = the Solo fare */
   max_unmatched_fare: number;
@@ -50,6 +66,12 @@ export interface FareFigures {
   partner_assumption_passengers: number;
   solo_components: FareComponents;
   shared_components: FareComponents;
+  /** The Shared Trip base fare for the included km (P60), split equally between the bookings (migration 20261107000001; absent before it) */
+  shared_base_fare?: number;
+  /** How many bookings share that base fare (2): a booking's base share = shared_base_fare / this, whatever its headcount */
+  shared_base_split?: number;
+  /** The rate of a booking's own excess distance, per km: the tricycle rate (P1/km per seat x 4 = P4/km = P1 per 250 m), the same as the Solo fare's */
+  shared_excess_rate?: number;
 }
 
 /** What public.quote_fare() returns: the figures plus the rule in force right now. */
@@ -113,6 +135,88 @@ export interface SharedLegBreakdown {
   other_projected: boolean;
   segments: Array<{ from_km: number; to_km: number; length_km: number; passengers_on_board: number; type: 'common' | 'exclusive'; cost: number }>;
   components: FareComponents;
+  /** 'own_distance': settled as P30 base share + its own excess (field-test rule); 'rode_alone': the partner never boarded, Solo fare */
+  method?: 'own_distance' | 'rode_alone';
+  own_distance_km?: number;
+  excess_km?: number;
+  base_share?: number;
+  distance_share?: number;
+  /** Since 20261107000001: the Shared Trip base fare (P60), the bookings that split it (2) and the per-km rate of the excess (the tricycle rate, P4/km) */
+  base_fare_total?: number;
+  base_split?: number;
+  excess_rate?: number;
+}
+
+/**
+ * How a Shared booking's fare is made up, ready to print as "P60 base / 2 bookings = P30 share, + own excess". Every figure is one the DATABASE returned
+ * (a quote, or the breakdown stored when the trip arrived); nothing here prices anything.
+ */
+export interface SharedFareLines {
+  /** The Shared Trip base fare for the first `includedKm` (P60) */
+  baseFareTotal: number;
+  /** How many passenger bookings share it equally (2) */
+  bookingsSharing: number;
+  /** This booking's share of it (P30), whatever its number of passengers */
+  baseShare: number;
+  /** The distance the base fare covers (2.0 km) */
+  includedKm: number;
+  /** This booking's own trip distance */
+  tripKm: number;
+  /** This booking's own distance beyond `includedKm` (0 at or under it) */
+  excessKm: number;
+  /** The per-km rate of the excess: the tricycle rate, P4/km (P1 per 250 m), the same as the Solo fare's */
+  ratePerKm: number;
+  /** This booking's own excess charge (P14 for 5.5 km), never divided */
+  excessCharge: number;
+  /**
+   * Before a booking is matched: what it pays if nobody is (the Maximum Unmatched Fare = the Solo fare): the full base and the SAME excess charge. Absent on a
+   * settled trip.
+   */
+  solo?: { baseFare: number; excessCharge: number; total: number };
+}
+
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/**
+ * The lines of the Matched Shared Fare Estimate in a quote, or null when the database that answered predates the per-booking split (it does not state the
+ * split, so the screen must not claim one) or the party fills the tricycle (it cannot share).
+ */
+export function sharedFareLinesFromQuote(quote: FareQuote): SharedFareLines | null {
+  // shared_excess_rate arrived with the corrected migration: without it the database may still divide the excess (the pooled engine) or charge the seat rate
+  if (!isNum(quote.shared_base_fare) || !isNum(quote.shared_base_split) || quote.shared_base_split < 1 || !isNum(quote.shared_excess_rate)) return null;
+  if (quote.passenger_count >= quote.seat_capacity) return null;
+  return {
+    baseFareTotal: quote.shared_base_fare,
+    bookingsSharing: quote.shared_base_split,
+    baseShare: quote.shared_components.base,
+    includedKm: quote.rule.base_distance_km,
+    tripKm: quote.distance_km,
+    excessKm: quote.excess_km,
+    ratePerKm: quote.shared_excess_rate,
+    excessCharge: quote.shared_components.distance,
+    solo: { baseFare: quote.solo_components.base, excessCharge: quote.solo_components.distance, total: quote.max_unmatched_fare },
+  };
+}
+
+/**
+ * The lines of a matched Shared booking's FINAL fare, from the breakdown the database stored when the trip arrived; null for anything else (a Solo trip, a
+ * Shared booking billed as Solo, a booking settled before 20261107000001 that does not record the split).
+ */
+export function sharedFareLinesFromFinal(breakdown: FareBreakdown | null | undefined): SharedFareLines | null {
+  const fin = breakdown?.final;
+  const leg = fin?.shared_leg;
+  if (!breakdown || !fin || fin.basis !== 'shared_allocated' || !leg || leg.method !== 'own_distance') return null;
+  if (!isNum(leg.base_fare_total) || !isNum(leg.base_split) || leg.base_split < 1 || !isNum(leg.excess_rate)) return null;
+  return {
+    baseFareTotal: leg.base_fare_total,
+    bookingsSharing: leg.base_split,
+    baseShare: fin.components.base,
+    includedKm: breakdown.rule.base_distance_km,
+    tripKm: fin.billed_distance_km,
+    excessKm: fin.excess_km,
+    ratePerKm: leg.excess_rate,
+    excessCharge: fin.components.distance,
+  };
 }
 
 /** Rules 13.4 / 13.5 / 13.7: how and where the trip ended early, recorded by the database when the driver ended it (booking.fare_breakdown.final.early_end). */

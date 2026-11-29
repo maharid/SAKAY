@@ -1,14 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Box, Button, Typography } from '@mui/material';
+import { Box, Button, ButtonBase, Typography } from '@mui/material';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import CheckIcon from '@mui/icons-material/Check';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import MailOutlinedIcon from '@mui/icons-material/MailOutlined';
 import RateReviewOutlinedIcon from '@mui/icons-material/RateReviewOutlined';
-import { AppFeedbackForm, FeedbackCard } from '@sakay/shared';
+import { AppFeedbackForm, FeedbackCard, HELP_ACCENT_TEXT, HelpHub, TODA_HELP, helpViewTitle, type HelpView } from '@sakay/shared';
 
 import { SettingRow } from '../common/SettingRow';
 import { primaryButtonSx, secondaryButtonSx } from '../common/pageButtons';
-import { OPS_TEXT } from '../operations/operationsTheme';
+import { OPS_DIVIDER, OPS_TEXT } from '../operations/operationsTheme';
 import { ACCREDITATION_HELP, SUPPORT_EMAIL } from '../../utils/appInfo';
 import { copyText, mailtoLink } from '../../utils/mailto';
 import { supabase } from '../../services/supabaseClient';
@@ -20,10 +21,12 @@ const COPIED_FOR_MS = 3000;
 
 const visuallyHidden = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const;
 
-// Help and feedback. Contact goes by e-mail (the button opens the person's own mail program). Feedback is sent in the portal: the form stores it in the database (submit_app_feedback),
-// with the person's name and role written by the database, and says when it is saved.
-export const SupportFeedbackPanel: React.FC = () => {
+// Help and feedback, as a hub: User Guides (their own Settings category), FAQs and Submit a Ticket, one at a time (packages/shared HelpHub). Under the three:
+// contact by e-mail (the button opens the person's own mail program) and feedback, which the form stores in the database (submit_app_feedback) with the person's
+// name and role written by the database.
+export const SupportFeedbackPanel: React.FC<{ onOpenGuides: () => void }> = ({ onOpenGuides }) => {
   const { t } = useLanguage();
+  const [view, setView] = useState<HelpView>('menu');
   // "Copied!" shows on the button itself (no toast); a failed copy is said under the row
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
@@ -48,8 +51,32 @@ export const SupportFeedbackPanel: React.FC = () => {
     if (copiedOk) copiedTimer.current = window.setTimeout(() => setCopied(false), COPIED_FOR_MS);
   };
 
+  if (view !== 'menu') {
+    return (
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px', pt: '16px' }}>
+        <ButtonBase
+          onClick={() => setView('menu')}
+          sx={{ alignSelf: 'flex-start', gap: '6px', px: '8px', py: '6px', ml: '-8px', borderRadius: '8px', color: HELP_ACCENT_TEXT, fontSize: FONT.body, fontWeight: 600, minHeight: 36 }}
+        >
+          <ArrowBackIcon aria-hidden="true" sx={{ fontSize: 18 }} />
+          Support & Feedback
+        </ButtonBase>
+        <Typography component="h3" sx={{ fontSize: FONT.sectionTitle, fontWeight: 700, color: OPS_TEXT.primary }}>
+          {helpViewTitle(view, 'en', '')}
+        </Typography>
+        <Box sx={{ maxWidth: 720 }}>
+          <HelpHub content={TODA_HELP} client={supabase} view={view} onViewChange={setView} onOpenGuides={onOpenGuides} density="portal" />
+        </Box>
+      </Box>
+    );
+  }
+
   return (
-    <>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '20px', pt: '20px' }}>
+      <Box sx={{ maxWidth: 720 }}>
+        <HelpHub content={TODA_HELP} client={supabase} view={view} onViewChange={setView} onOpenGuides={onOpenGuides} density="portal" />
+      </Box>
+      <Box sx={{ '& > * + *': { borderTop: `1px solid ${OPS_DIVIDER}` } }}>
       <SettingRow
         title="Contact the SAKAY team"
         description={
@@ -96,6 +123,7 @@ export const SupportFeedbackPanel: React.FC = () => {
           <AppFeedbackForm app="toda-portal" client={supabase} commentLabel={t('feedback.comments')} commentPlaceholder={t('feedback.placeholder')} />
         </FeedbackCard>
       </Box>
-    </>
+      </Box>
+    </Box>
   );
 };

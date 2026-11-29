@@ -1,5 +1,15 @@
-import React, { createContext, useContext, useEffect, useState, useCallback, ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState, useCallback, ReactNode } from 'react';
 import { User, Session } from '@supabase/supabase-js';
+import {
+  ADMIN_SESSION_EXPIRED_EVENT,
+  AdminIdleWarningDialog,
+  clearActivity,
+  clearSessionExpiredFlag,
+  flagSessionExpired,
+  isIdleExpired,
+  markActivity,
+  useAdminIdleSession,
+} from '@sakay/shared';
 import { supabase } from '../services/supabaseClient';
 import { LguAdminProfile } from '../types/admin';
 
@@ -26,12 +36,36 @@ const clearLegacyLguAuthCache = () => {
   } catch {}
 };
 
+// The 1-hour inactivity sign-out (packages/shared useAdminIdleSession; the database enforces it, migration 20261109000001)
+const PORTAL = 'lgu' as const;
+
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [adminProfile, setAdminProfile] = useState<LguAdminProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const expiringRef = useRef(false);
+
+  // An idle session ends: the screen first (the route guard sends the person to the login page, which says why), then the session itself, in the database
+  // (recorded as ended for inactivity, revoked in Supabase Auth) and in this browser. Never loops: it runs once, and a signed-out page has nothing to expire.
+  const expireSession = useCallback(async () => {
+    if (expiringRef.current) return;
+    expiringRef.current = true;
+    flagSessionExpired(PORTAL);
+    clearActivity(PORTAL);
+    setSession(null);
+    setUser(null);
+    setAdminProfile(null);
+    try {
+      await supabase.rpc('admin_session_end', { p_reason: 'inactivity' });
+    } catch {}
+    try {
+      await supabase.auth.signOut({ scope: 'local' });
+    } catch {}
+    setLoading(false);
+    expiringRef.current = false;
+  }, []);
 
   // The signed-in user's own row in public.lgu_admin, or null when they are not an LGU administrator.
   // There is NO fallback profile: being signed in is not enough, an administrator needs an Active lgu_admin record.
@@ -93,6 +127,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         const { data: { session: initialSession } } = await supabase.auth.getSession();
 
         if (!isMounted) return;
+        // Back after an hour away (or a refresh after it): sign out before anything protected is shown
+        if (initialSession && isIdleExpired(PORTAL)) {
+          await expireSession();
+          return;
+        }
         await applySession(initialSession);
       } catch (err: any) {
         console.error('Auth initialization error:', err);
@@ -134,13 +173,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       isMounted = false;
       subscription.unsubscribe();
     };
-  }, [fetchAdminProfile]);
+  }, [fetchAdminProfile, expireSession]);
 
   // Sign In with email and password
   const signIn = async (email: string, password: string): Promise<{ success: boolean; error?: string; role?: 'lgu_admin' | 'toda_admin' }> => {
     try {
       setLoading(true);
       setError(null);
+      clearActivity(PORTAL);
 
       // Exactly what was typed: no other e-mail address and no other password is ever tried.
       const cleanEmail = email.trim();
@@ -198,6 +238,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         return { success: false, error: msg };
       }
 
+      clearSessionExpiredFlag(PORTAL);
+      markActivity(PORTAL);
       setSession(data.session);
       setUser(data.user);
       setAdminProfile(profile);
@@ -233,10 +275,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const signOut = async (): Promise<void> => {
     try {
       setLoading(true);
+      try {
+        await supabase.rpc('admin_session_end', { p_reason: 'signed_out' });
+      } catch {}
       await supabase.auth.signOut();
     } catch (err) {
       console.error('Error signing out:', err);
     } finally {
+      clearActivity(PORTAL);
       clearLegacyLguAuthCache();
       setSession(null);
       setUser(null);
@@ -254,6 +300,25 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
+  // Any request refused by the database for inactivity (401 SAKAY_SESSION_EXPIRED, raised by the session-aware fetch) signs out at once
+  useEffect(() => {
+    if (!session) return;
+    const onExpired = () => {
+      void expireSession();
+    };
+    window.addEventListener(ADMIN_SESSION_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(ADMIN_SESSION_EXPIRED_EVENT, onExpired);
+  }, [session, expireSession]);
+
+  const idle = useAdminIdleSession({
+    client: supabase,
+    portal: PORTAL,
+    enabled: Boolean(session && adminProfile),
+    onExpired: () => {
+      void expireSession();
+    },
+  });
+
   return (
     <AuthContext.Provider
       value={{
@@ -268,6 +333,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       }}
     >
       {children}
+      <AdminIdleWarningDialog
+        open={idle.warningOpen}
+        secondsLeft={idle.secondsLeft}
+        onStay={idle.staySignedIn}
+        onSignOut={() => {
+          void signOut();
+        }}
+      />
     </AuthContext.Provider>
   );
 };

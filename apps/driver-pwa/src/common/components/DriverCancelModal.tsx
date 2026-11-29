@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import IconButton from "@mui/material/IconButton";
@@ -16,6 +16,8 @@ export interface DriverCancelModalProps {
   onConfirmCancel: (reasonCode: DriverCancelReason, reasonText: string) => void | Promise<void>;
   language?: "tl" | "en";
   loading?: boolean;
+  /** The reason selected when the sheet opens (the road-condition button of the trip screens opens it on "Heavy traffic") */
+  initialReason?: DriverCancelReason;
 }
 
 // The choices are exactly the reasons the database accepts (the drift test checks the list).
@@ -31,11 +33,17 @@ export const DriverCancelModal: React.FC<DriverCancelModalProps> = ({
   onConfirmCancel,
   language: propLanguage,
   loading = false,
+  initialReason,
 }) => {
   const { language: contextLanguage } = useLanguage();
   const effectiveLanguage = propLanguage || contextLanguage || "en";
 
-  const [selectedOptionId, setSelectedOptionId] = useState<DriverCancelReason>(DRIVER_CANCEL_REASONS[0]);
+  const [selectedOptionId, setSelectedOptionId] = useState<DriverCancelReason>(initialReason ?? DRIVER_CANCEL_REASONS[0]);
+  // the full strike rules are one tap away; the one line that decides is always shown
+  const [rulesOpen, setRulesOpen] = useState(false);
+  useEffect(() => {
+    if (open) setSelectedOptionId(initialReason ?? DRIVER_CANCEL_REASONS[0]);
+  }, [open, initialReason]);
 
   if (!open) return null;
 
@@ -228,7 +236,7 @@ export const DriverCancelModal: React.FC<DriverCancelModalProps> = ({
         <Box
           sx={{
             display: "flex",
-            alignItems: "center",
+            alignItems: "flex-start",
             gap: 1.25,
             p: "10px 12px",
             borderRadius: "12px",
@@ -246,12 +254,25 @@ export const DriverCancelModal: React.FC<DriverCancelModalProps> = ({
               fontFamily: "Poppins, sans-serif",
             }}
           >
-            <Box component="span" sx={{ fontWeight: 700, color: "#475569" }}>
-              {effectiveLanguage === "tl" ? "PAALALA:" : "REMINDER:"}
-            </Box>{" "}
             {effectiveLanguage === "tl"
-              ? "Ang pag-cancel pagkatapos tumanggap ay may strike: 1 kung wala ka pang 50 m na naibiyahe papunta sa pasahero, 2 kung mayroon na. Ibabalik ang booking sa paghahanap ng ibang drayber. Nasa pickup ka na at wala pa ang pasahero? Huwag magkansela: hintayin ang oras, saka pindutin ang \"Hindi sumakay ang pasahero\". Walang strike kung ang dahilan ay: nasiraan ng sasakyan, aksidente, emergency, alalahanin sa kaligtasan, sarado ang daan o sakuna, o hiniling ng pasahero ang mapanganib, ilegal o bawal na bagahe. Itatala ito at titingnan ng TODA Administrator mo; kung mali ang dahilan, maaari itong magkaroon ng strike."
-              : "Cancelling after you accepted adds a strike: 1 if you have not yet travelled 50 m toward the passenger, 2 if you have. The booking goes back to the search for another driver. Already at the pickup and the passenger has not come? Do not cancel: wait for the timer, then tap \"Passenger did not board\". No strike when the reason is a breakdown, an accident, an emergency, a safety concern, a road closure or calamity, or a passenger who asked for something unsafe, illegal or a prohibited item: it is recorded and your TODA Administrator verifies it; a reason that was misused can still be struck."}
+              ? "May strike ang pag-cancel pagkatapos tumanggap, maliban kung problema sa sasakyan, daan o kaligtasan ang dahilan."
+              : "Cancelling after you accept adds a strike, unless the reason is a vehicle, road or safety problem."}{" "}
+            <Box
+              component="button"
+              type="button"
+              onClick={() => setRulesOpen((v) => !v)}
+              aria-expanded={rulesOpen}
+              sx={{ display: "inline-block", minHeight: 24, px: 0.5, py: 0.25, mx: -0.5, border: 0, background: "none", font: "inherit", fontWeight: 700, color: "#475569", textDecoration: "underline", textUnderlineOffset: "2px", cursor: "pointer" }}
+            >
+              {rulesOpen ? (effectiveLanguage === "tl" ? "Itago" : "Hide details") : (effectiveLanguage === "tl" ? "Detalye" : "Details")}
+            </Box>
+            {rulesOpen && (
+              <Box component="span" sx={{ display: "block", mt: 0.75 }}>
+                {effectiveLanguage === "tl"
+                  ? "Ang pag-cancel pagkatapos tumanggap ay may strike: 1 kung wala ka pang 50 m na naibiyahe papunta sa pasahero, 2 kung mayroon na. Ibabalik ang booking sa paghahanap ng ibang drayber. Nasa pickup ka na at wala pa ang pasahero? Huwag magkansela: hintayin ang oras, saka pindutin ang \"Hindi sumakay ang pasahero\". Walang strike kung ang dahilan ay: nasiraan ng sasakyan, aksidente, emergency, alalahanin sa kaligtasan, matinding trapiko, sarado o may nakaharang sa daan, sakuna, o hiniling ng pasahero ang mapanganib, ilegal o bawal na bagahe. Itatala ito at titingnan ng TODA Administrator mo; kung mali ang dahilan, maaari itong magkaroon ng strike."
+                  : "Cancelling after you accepted adds a strike: 1 if you have not yet travelled 50 m toward the passenger, 2 if you have. The booking goes back to the search for another driver. Already at the pickup and the passenger has not come? Do not cancel: wait for the timer, then tap \"Passenger did not board\". No strike when the reason is a breakdown, an accident, an emergency, a safety concern, heavy traffic, a road closure or obstruction, a calamity, or a passenger who asked for something unsafe, illegal or a prohibited item: it is recorded and your TODA Administrator verifies it; a reason that was misused can still be struck."}
+              </Box>
+            )}
           </Typography>
         </Box>
 

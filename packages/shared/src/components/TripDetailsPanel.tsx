@@ -20,6 +20,8 @@ interface TripDetailsPanelProps {
   onExpandedChange?: (expanded: boolean) => void;
   /** 'card' draws its own border and background; 'plain' sits inside a card that already has them */
   variant?: 'card' | 'plain';
+  /** The heading of the header (default: "Trip details"). The Driver app names each passenger's panel on a Shared Trip, where there are two. */
+  title?: string;
 }
 
 const INK = '#0F172A';
@@ -112,7 +114,7 @@ const Row: React.FC<{ label: string; children: React.ReactNode }> = ({ label, ch
  * The compact Trip Details panel shared by the Passenger and Driver apps: the same pickup, destination, ride type, fare and stage for both
  * sides of one trip, collapsed by default, reachable at every stage from the finding of a driver to the end of the trip.
  */
-const TripDetailsPanel: React.FC<TripDetailsPanelProps> = ({ view, language, defaultExpanded = false, onExpandedChange, variant = 'card' }) => {
+const TripDetailsPanel: React.FC<TripDetailsPanelProps> = ({ view, language, defaultExpanded = false, onExpandedChange, variant = 'card', title }) => {
   const [expanded, setExpanded] = useState<boolean>(defaultExpanded);
   const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const baseId = useId();
@@ -175,7 +177,7 @@ const TripDetailsPanel: React.FC<TripDetailsPanelProps> = ({ view, language, def
         }}
       >
         <Box sx={{ minWidth: 0, flex: 1 }}>
-          <Typography sx={{ fontSize: '14px', fontWeight: 700, color: INK, lineHeight: 1.3 }}>{t.title}</Typography>
+          <Typography sx={{ fontSize: '14px', fontWeight: 700, color: INK, lineHeight: 1.3 }}>{title ?? t.title}</Typography>
           <Typography sx={{ fontSize: '12px', fontWeight: 500, color: MUTED, lineHeight: 1.3 }}>
             {view.rideType === 'Shared' ? t.shared : t.solo}
             {view.passengerCount > 1 ? ` · ${t.passengers(view.passengerCount)}` : ''}

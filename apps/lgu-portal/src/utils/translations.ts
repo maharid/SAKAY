@@ -10,6 +10,7 @@ import type { PortalLanguage } from './language';
 
 const EN = {
   'nav.preferences': 'Preferences',
+  'nav.guides': 'User Guides',
   'nav.support': 'Help & Support',
   'nav.legal': 'Legal & Privacy',
   'nav.about': 'About SAKAY',

@@ -28,7 +28,7 @@ interface HotlineNumber {
 }
 
 // The Calapan TODA hotline: the two numbers this dialog has always shown, now one tap each.
-const HOTLINE_NUMBERS: HotlineNumber[] = [
+export const HOTLINE_NUMBERS: HotlineNumber[] = [
   { display: "(043) 288-7000", dial: "0432887000", kind: { tl: "Landline", en: "Landline" } },
   { display: "0917-812-3456", dial: "09178123456", kind: { tl: "Mobile", en: "Mobile" } },
 ];

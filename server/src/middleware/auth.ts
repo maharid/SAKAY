@@ -12,7 +12,9 @@ import { isProduction } from './security';
  *                  deleted or banned account is refused at once. Sets req.auth. Fails CLOSED: when Supabase Auth cannot be reached the
  *                  answer is 503, never "let it through".
  *  attachActor     Loads the account's role rows (passenger, driver, TODA administrator, LGU administrator) with the service role.
- *  requireRole     attachActor + at least one of the listed roles, judged on those rows (an administrator must be Active).
+ *  requireRole     attachActor + at least one of the listed roles, judged on those rows (an administrator must be Active). An LGU / TODA administrator's
+ *                  session must also be live: one idle for an hour is refused with 401 SAKAY_SESSION_EXPIRED (public.admin_session_status, migration
+ *                  20261109000001). Passenger and Driver accounts are never checked for inactivity.
  *
  * Nothing in a request body or query string is ever used as an identity. The sign-up metadata is not consulted either: roles are rows in
  * our own tables, created by the registration functions or by an LGU administrator.
@@ -32,6 +34,8 @@ export interface AuthDeps {
   negativeTtlMs?: number;
   /** the cache never holds more than this many entries (default 1000) */
   maxEntries?: number;
+  /** how long an administrator session's "live" answer is reused, in ms (default 15 s) */
+  sessionTtlMs?: number;
   now?: () => number;
 }
 
@@ -75,6 +79,16 @@ export class AuthUnavailableError extends Error {
   }
 }
 
+/** The `session_id` claim of a JWT, WITHOUT verifying anything: read only after Supabase Auth has verified the same token. */
+function unverifiedSessionId(token: string): string | null {
+  try {
+    const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
+    return typeof payload.session_id === 'string' && UUID.test(payload.session_id) ? payload.session_id : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The `exp` claim of a JWT in ms, WITHOUT verifying anything: used only to avoid caching a token past its own expiry. */
 function unverifiedExpiryMs(token: string): number | null {
   try {
@@ -100,8 +114,10 @@ export function createAuth(deps: AuthDeps) {
   const ttl = deps.ttlMs ?? 30_000;
   const negTtl = deps.negativeTtlMs ?? 5_000;
   const max = deps.maxEntries ?? 1000;
+  const sessionTtl = deps.sessionTtlMs ?? 15_000;
   const tokens = new TtlCache<Verdict>(max, now);
   const actors = new TtlCache<Actor>(max, now);
+  const sessions = new TtlCache<boolean>(max, now);
   /** The log line (names only, never values) that says which server/.env variables to fill in. */
   const notConfiguredMessage = () => `Supabase is not configured on the server.${devConfigHint()}`;
 
@@ -116,6 +132,12 @@ export function createAuth(deps: AuthDeps) {
   };
   const forbidden = (res: Response) =>
     res.status(403).json({ success: false, error: 'You do not have access to this resource.' });
+  const sessionExpired = (res: Response) =>
+    res.status(401).set('WWW-Authenticate', 'Bearer').json({
+      success: false,
+      code: 'SAKAY_SESSION_EXPIRED',
+      error: 'Your session ended after 1 hour of inactivity. Please sign in again.',
+    });
 
   async function verify(token: string): Promise<Verdict> {
     const key = createHash('sha256').update(token).digest('hex');
@@ -153,7 +175,7 @@ export function createAuth(deps: AuthDeps) {
       tokens.set(key, v, negTtl);
       return v;
     }
-    const v: Verdict = { ok: true, auth: { userId: user.id, email: user.email ?? null } };
+    const v: Verdict = { ok: true, auth: { userId: user.id, email: user.email ?? null, sessionId: unverifiedSessionId(token) } };
     const remaining = exp === null ? ttl : Math.max(0, exp - now());
     tokens.set(key, v, Math.min(ttl, remaining));
     return v;
@@ -198,6 +220,29 @@ export function createAuth(deps: AuthDeps) {
     return actor;
   }
 
+  /**
+   * Is this administrator's session live (not idle for an hour, not ended)? Asked of the database (public.admin_session_status), cached briefly per session.
+   * Accounts without an administrator row, and tokens without a session id, are not checked. A database without migration 20261109000001 (the function does
+   * not exist) answers "live", so the server keeps working until it is applied; any other failure is "cannot tell" (503), never "let it through".
+   */
+  async function adminSessionLive(auth: AuthContext, actor: Actor): Promise<boolean> {
+    if (!actor.lguAdmin && !actor.todaAdmin) return true;
+    const sid = auth.sessionId;
+    if (!sid) return true;
+    const cached = sessions.get(sid);
+    if (cached !== undefined) return cached;
+    if (!deps.supabase) throw new AuthUnavailableError(notConfiguredMessage());
+    const { data, error } = await deps.supabase.rpc('admin_session_status', { p_session_id: sid, p_auth_user_id: auth.userId });
+    if (error) {
+      const e = error as { code?: string; message?: string };
+      if (e.code === 'PGRST202' || e.code === '42883' || /does not exist|could not find the function/i.test(e.message ?? '')) return true;
+      throw new AuthUnavailableError(`session check failed: ${e.message ?? 'unknown'}`);
+    }
+    const live = (data as { live?: unknown } | null)?.live !== false;
+    sessions.set(sid, live, live ? sessionTtl : negTtl);
+    return live;
+  }
+
   /** Needs requireAuth before it. */
   const attachActor: RequestHandler = async (req: Request, res: Response, next: NextFunction) => {
     if (!req.auth) { unauthorised(res); return; }
@@ -226,6 +271,7 @@ export function createAuth(deps: AuthDeps) {
       const actor = req.actor ?? (await loadActor(req.auth.userId));
       req.actor = actor;
       if (!roles.some((r) => hasRole(actor, r))) { forbidden(res); return; }
+      if (!(await adminSessionLive(req.auth, actor))) { sessionExpired(res); return; }
       next();
     } catch (e) {
       console.error('[Auth] role lookup unavailable:', e instanceof Error ? e.message : e);
@@ -240,7 +286,7 @@ export function createAuth(deps: AuthDeps) {
     loadActor,
     hasRole,
     /** for tests */
-    _caches: { tokens, actors },
+    _caches: { tokens, actors, sessions },
     forgetActor: (userId: string) => actors.delete(userId),
   };
 }

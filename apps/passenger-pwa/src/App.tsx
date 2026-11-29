@@ -17,6 +17,7 @@ import RegistrationSuccess from "./features/account-management/components/Regist
 import ProfileEditor from "./features/account-management/components/ProfileEditor/ProfileEditor";
 import SavedPlacesPage from "./features/account-management/pages/SavedPlacesPage";
 import SupportPage from "./features/account-management/pages/SupportPage";
+import UserGuidesPage from "./features/account-management/pages/UserGuidesPage";
 import AppFeedbackPage from "./features/account-management/pages/AppFeedbackPage";
 import ChangePasswordPage from "./features/account-management/pages/ChangePasswordPage";
 import StrikesAppealsPage from "./features/account-management/pages/StrikesAppealsPage";
@@ -72,6 +73,7 @@ function App() {
               <Route path="/about" element={<AboutPage />} />
               <Route path="/saved-places" element={<SavedPlacesPage />} />
               <Route path="/support" element={<SupportPage />} />
+              <Route path="/guides" element={<UserGuidesPage />} />
               <Route path="/app-feedback" element={<AppFeedbackPage />} />
               <Route path="/change-password" element={<ChangePasswordPage />} />
               <Route path="/strikes" element={<StrikesAppealsPage />} />

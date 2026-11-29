@@ -11,7 +11,7 @@ import FormControlLabel from "@mui/material/FormControlLabel";
 import Typography from "@mui/material/Typography";
 import CloseIcon from "@mui/icons-material/Close";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
-import { RIDE_SHARING_CUTOFF_PERCENT, formatPeso } from "@sakay/shared";
+import { RIDE_SHARING_CUTOFF_PERCENT, SharedFareBreakdown, formatPeso, type SharedFareLines } from "@sakay/shared";
 
 interface SharedFareNoticeProps {
   language: "tl" | "en";
@@ -19,8 +19,10 @@ interface SharedFareNoticeProps {
   matchedEstimate: number;
   /** Maximum Unmatched Fare = the Solo Trip Fare, from the database quote (Rule 6.5) */
   maxUnmatchedFare: number;
-  /** How many more passengers the estimate assumes (from the quote, never typed here) */
+  /** How many more passengers the estimate assumes (from the quote, never typed here). Kept for older callers: the estimate no longer depends on it */
   partnerAssumptionPassengers: number;
+  /** How the matched estimate is made up (P60 base / 2 bookings + own excess), from the quote (sharedFareLinesFromQuote); null on a database that predates it */
+  lines?: SharedFareLines | null;
   /** "light" for the booking sheet, "dark" for the dark fare card */
   tone?: "light" | "dark";
 }
@@ -66,12 +68,17 @@ const SharedFareNotice: React.FC<SharedFareNoticeProps> = ({
   language,
   matchedEstimate,
   maxUnmatchedFare,
-  partnerAssumptionPassengers,
+  lines = null,
   tone = "light",
 }) => {
   const c = PALETTE[tone];
   const tl = language === "tl";
   const [open, setOpen] = useState(false);
+
+  // The split in words, for a quote that does not carry the breakdown figures (a database before 20261107000001); with them, the breakdown below says it in numbers
+  const splitLine = tl
+    ? "Hinahati nang pantay sa dalawang booking ang base fare ng Shared Trip, ilan man ang pasahero ng bawat isa. Ang sarili mong distansya lang na lampas sa unang 2 km ang idinaragdag sa pamasahe mo: hindi mo binabayaran ang distansya ng kasabay mo."
+    : "The Shared Trip base fare is split equally between the two bookings, however many passengers each has. Only your own distance beyond the first 2 km is added to your fare: you never pay for your co-passenger's distance.";
 
   const tiles: Array<{ key: string; caption: string; value: number; color: string }> = [
     { key: "matched", caption: tl ? "Kung may makapares" : "Matched estimate", value: matchedEstimate, color: c.matched },
@@ -86,14 +93,16 @@ const SharedFareNotice: React.FC<SharedFareNoticeProps> = ({
   const details = tl
     ? [
         `Tinatayang Shared Fare (kung may makapares): ${formatPeso(matchedEstimate)}. Pinakamataas na Pamasahe (kung walang makapares, Solo rate): ${formatPeso(maxUnmatchedFare)}.`,
-        `Ang estimasyon ay para sa ${partnerAssumptionPassengers} karagdagang pasaherong kasabay mo.`,
+        "Ang estimasyon ay para sa kapag may isa pang booking na kasabay mo sa tricycle.",
+        ...(lines ? [] : [splitLine]),
         `Tuloy ang paghahanap ng kapares hanggang sa ride-sharing cutoff, habang wala pang ${RIDE_SHARING_CUTOFF_PERCENT}% ng biyahe ang natatapos.`,
         "Kung walang makapares bago ang cutoff, o umalis ang kapares at walang pumalit, awtomatikong magiging Solo Trip ang booking at ang Pinakamataas na Pamasahe ang sisingilin.",
         "Sa pagpindot ng Mag-book, tinatanggap mo ang mga kundisyong ito at ang posibilidad na makasabay ang isa pang Mobile-Verified na pasahero. Magiging may-bisa ito sa inyo ng drayber kapag tinanggap ng drayber ang booking.",
       ]
     : [
         `Matched Shared Fare Estimate: ${formatPeso(matchedEstimate)}. Maximum Unmatched Fare (Solo rate): ${formatPeso(maxUnmatchedFare)}.`,
-        `The estimate assumes ${partnerAssumptionPassengers} more passenger sharing the ride.`,
+        "The estimate applies once another booking shares your tricycle.",
+        ...(lines ? [] : [splitLine]),
         `Matching continues until the ride-sharing cutoff, while less than ${RIDE_SHARING_CUTOFF_PERCENT}% of the trip is completed.`,
         "If no compatible passenger is matched before the cutoff, or a matched passenger cancels and is not replaced, the booking automatically continues as a Solo Trip and the Maximum Unmatched Fare applies.",
         "By tapping Book you accept these fare conditions and the possibility of being matched with another Mobile-Verified passenger. They become binding on you and the driver once a driver accepts the booking.",
@@ -195,6 +204,16 @@ const SharedFareNotice: React.FC<SharedFareNoticeProps> = ({
           <Typography sx={{ fontSize: "12px", color: "#475569", fontFamily: FONT, lineHeight: 1.45, fontStyle: "italic", px: 0.5 }}>
             {summary}
           </Typography>
+
+          {/* How both fares above are worked out: the same breakdown as the fare details, so the two screens can never disagree */}
+          {lines && (
+            <Box sx={{ p: 1.75, borderRadius: "14px", backgroundColor: "#F8FAFC", border: "1px dashed #CBD5E1" }}>
+              <Typography sx={{ fontSize: "12px", fontWeight: 700, color: "#0F172A", fontFamily: FONT, mb: 1.25 }}>
+                {tl ? "Paano kinukuwenta ang dalawang pamasahe" : "How the two fares are worked out"}
+              </Typography>
+              <SharedFareBreakdown lines={lines} total={matchedEstimate} soloTotal={maxUnmatchedFare} language={language} />
+            </Box>
+          )}
 
           <Box component="ul" sx={{ m: 0, pl: 2.5, display: "flex", flexDirection: "column", gap: "8px" }}>
             {details.map((line, i) => (

@@ -4,6 +4,7 @@
 //   run:  cd server && npx tsx --test test/strikeAppeals.test.ts
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import {
   appealOutcome,
   appealReviewer,
@@ -12,12 +13,17 @@ import {
   fetchStrikeHistory,
   newestAppealByStrike,
   strikeAppealEligibility,
+  strikeCountLabel,
   submitStrikeAppeal,
   type AppealRow,
   type StrikeAppealClient,
   type StrikeRow,
 } from '../../packages/shared/src/utils/strikeAppeals';
-import { strikeLevel, strikeLevelName, strikeNextStepText } from '../../packages/shared/src/utils/strikeLevel';
+import { STRIKE_STEPS, strikeCountSummary, strikeLadder, strikeLevel, strikeLevelName, strikeNextStepText } from '../../packages/shared/src/utils/strikeLevel';
+import { getStrikeLadderTier } from '../../packages/shared/src/utils/restrictionUtils';
+import { VIOLATION_LABELS, nameViolationsIn, readableCatalogText, violationTitle } from '../../packages/shared/src/utils/violationLabels';
+import { localizeSystemNotification } from '../../packages/shared/src/utils/notificationLocalization';
+import { STRIKE_LADDER } from '../../packages/shared/src/config/policyConfig';
 
 const HOUR = 3_600_000;
 const NOW = Date.parse('2026-10-18T08:00:00Z');
@@ -236,20 +242,105 @@ describe('the strike ladder for a count of active strikes (Sections 20 and 21)',
     const tiers = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 14].map((n) => strikeLevel(n).tier);
     assert.deepEqual(tiers, [0, 1, 1, 2, 2, 3, 3, 3, 4, 4, 5, 5]);
   });
-  it('says how far the next step is, and that the top has none', () => {
-    assert.deepEqual(strikeLevel(0).next, { remaining: 1, tier: 1 });
-    assert.deepEqual(strikeLevel(3).next, { remaining: 2, tier: 3 });
-    assert.deepEqual(strikeLevel(9).next, { remaining: 1, tier: 5 });
+  it('says how far the next step is and its threshold, and that the top has none', () => {
+    assert.deepEqual(strikeLevel(0).next, { remaining: 1, at: 1, tier: 1 });
+    assert.deepEqual(strikeLevel(3).next, { remaining: 2, at: 5, tier: 3 });
+    assert.deepEqual(strikeLevel(9).next, { remaining: 1, at: 10, tier: 5 });
     assert.equal(strikeLevel(10).next, null);
     assert.equal(strikeLevel(-4).tier, 0);
     assert.equal(strikeLevel(Number.NaN).tier, 0);
   });
-  it('words the level and the next step in both languages', () => {
+  it('words the level and the next step in both languages, naming the threshold it counts toward', () => {
     assert.equal(strikeLevelName(3, 'en'), '7-day suspension');
     assert.equal(strikeLevelName(4, 'tl'), '30-araw na suspensyon');
-    assert.equal(strikeNextStepText(strikeLevel(3), 3, 'en'), '2 more active strikes lead to 7-day suspension.');
-    assert.equal(strikeNextStepText(strikeLevel(4), 4, 'en'), '1 more active strike leads to 7-day suspension.');
+    assert.equal(strikeNextStepText(strikeLevel(3), 3, 'en'), 'Next: 7-day suspension at 5 active strikes (2 more).');
+    assert.equal(strikeNextStepText(strikeLevel(4), 4, 'en'), 'Next: 7-day suspension at 5 active strikes (1 more).');
     assert.equal(strikeNextStepText(strikeLevel(10), 10, 'en'), 'This is the highest level.');
+    assert.equal(strikeNextStepText(strikeLevel(0), 0, 'en'), 'No active strikes. A warning starts at 1.');
     assert.equal(strikeNextStepText(strikeLevel(0), 0, 'tl'), 'Walang aktibong strike. Ang babala ay nasa 1 strike.');
+    assert.equal(strikeNextStepText(strikeLevel(5), 5, 'tl'), 'Susunod: 30-araw na suspensyon sa 8 aktibong strike (3 pa).');
+  });
+  it('the field-test case: 5 active strikes are shown against the 30-day suspension at 8, never against 10', () => {
+    const text = strikeNextStepText(strikeLevel(5), 5, 'en');
+    assert.equal(text, 'Next: 30-day suspension at 8 active strikes (3 more).');
+    assert.doesNotMatch(text, /\b10\b/);
+    assert.equal(strikeCountSummary(5), '5 active strikes · 7-day suspension · next at 8');
+    assert.equal(getStrikeLadderTier(5).label, '7-Day Suspension');
+    for (const n of [0, 1, 5, 7, 8, 10, 12]) assert.doesNotMatch(getStrikeLadderTier(n).label + strikeCountSummary(n), / \/ /, `no "n / 10" for ${n}`);
+  });
+  it('lists the whole ladder with the current and the next step marked (0, 1, 5, 7, 8, 10 active strikes)', () => {
+    const states = (n: number) => strikeLadder(n, 'en').map((r) => r.state).join(',');
+    assert.equal(states(0), 'next,later,later,later,later');
+    assert.equal(states(1), 'current,next,later,later,later');
+    assert.equal(states(5), 'reached,reached,current,next,later');
+    assert.equal(states(7), 'reached,reached,current,next,later');
+    assert.equal(states(8), 'reached,reached,reached,current,next');
+    assert.equal(states(10), 'reached,reached,reached,reached,current');
+    assert.equal(states(14), 'reached,reached,reached,reached,current');
+    assert.deepEqual(strikeLadder(7, 'en').map((r) => `${r.at} ${r.name}`), ['1 Warning', '3 Administrative review', '5 7-day suspension', '8 30-day suspension', '10 Deactivation review']);
+    assert.equal(strikeNextStepText(strikeLevel(7), 7, 'en'), 'Next: 30-day suspension at 8 active strikes (1 more).');
+    assert.equal(strikeNextStepText(strikeLevel(8), 8, 'en'), 'Next: deactivation review at 10 active strikes (2 more).');
+  });
+  it('takes every threshold from STRIKE_LADDER (the database constants), in order', () => {
+    assert.deepEqual(STRIKE_STEPS.map((s) => s.at), [STRIKE_LADDER.WARNING_AT, STRIKE_LADDER.ADMIN_REVIEW_AT, STRIKE_LADDER.SUSPENSION_1_AT, STRIKE_LADDER.SUSPENSION_2_AT, STRIKE_LADDER.DEACTIVATION_AT]);
+    assert.deepEqual(STRIKE_STEPS.map((s) => s.at), [1, 3, 5, 8, 10]);
+  });
+});
+
+describe('a strike is named in plain words, not by the catalog text', () => {
+  it('the field-test case: DRV_STALL is "Did not proceed to the pickup", never "approach phase only"', () => {
+    const catalog = 'Stall / failure to proceed to pickup (approach phase only, PI-05)';
+    assert.equal(violationTitle('DRV_STALL', catalog, 'en'), 'Did not proceed to the pickup');
+    assert.equal(violationTitle('DRV_STALL', catalog, 'tl'), 'Hindi tumuloy sa pickup');
+    assert.doesNotMatch(violationTitle('DRV_STALL', catalog, 'en'), /approach phase|PI-/);
+  });
+  it('has a label for every code of the catalog, starting with a capital letter, in both languages', () => {
+    const dir = new URL('../../supabase/migrations/', import.meta.url);
+    const catalog = new Map<string, string>();
+    for (const f of readdirSync(dir).sort()) for (const m of readFileSync(new URL(f, dir), 'utf8').matchAll(/\('((?:DRV|PAX)_[A-Z_]+)', *'(?:driver|passenger)', *'((?:[^']|'')*)'/g)) catalog.set(m[1], m[2].replace(/''/g, "'"));
+    assert.ok(catalog.size >= 43, `catalog codes found: ${catalog.size}`);
+    for (const [code, description] of catalog) {
+      const label = VIOLATION_LABELS[code];
+      assert.ok(label, `${code} has a label`);
+      assert.equal(label.catalog, description, `${code}: the catalog text kept for the notices is the database's, word for word`);
+      for (const text of [label.en, label.tl]) {
+        assert.match(text, /^[A-Z]/, `${code}: "${text}" starts with a capital`);
+        assert.doesNotMatch(text, /[()_]|PI-|Rule /, `${code}: "${text}" has no internal terms`);
+      }
+    }
+  });
+  it('makes an unknown code readable from its catalog text (no parentheses, rule references or alternatives, a capital letter)', () => {
+    assert.equal(readableCatalogText('stall / failure to proceed (approach phase only, PI-05)'), 'Stall');
+    assert.equal(violationTitle('DRV_NEW_THING', 'unexempted thing (provisional strike)', 'en'), 'Unexempted thing');
+    assert.equal(violationTitle(null, '', 'en'), 'Strike');
+  });
+});
+
+describe('what one strike adds to the count, in words (instead of "1/1 point(s)")', () => {
+  it('says how many strikes it counts as, and when it no longer counts', () => {
+    assert.deepEqual(strikeCountLabel(strike(), 90, 'en'), { counts: true, text: 'Counts as 1 strike' });
+    assert.deepEqual(strikeCountLabel(strike({ pointsIssued: 2, pointsActive: 2 }), 90, 'en'), { counts: true, text: 'Counts as 2 strikes' });
+    assert.deepEqual(strikeCountLabel(strike({ status: 'PARTIALLY_WAIVED', pointsIssued: 2, pointsActive: 1 }), 90, 'en'), { counts: true, text: 'Counts as 1 of 2 strikes' });
+    assert.deepEqual(strikeCountLabel(strike({ status: 'WAIVED', pointsActive: 0 }), 90, 'en'), { counts: false, text: 'Does not count' });
+    assert.deepEqual(strikeCountLabel(strike({ status: 'OBSERVED', pointsActive: 0 }), 90, 'tl'), { counts: false, text: 'Hindi bilang' });
+    assert.deepEqual(strikeCountLabel(strike({ inWindow: false }), 90, 'en'), { counts: false, text: 'No longer counts (over 90 days old)' });
+    assert.equal(strikeCountLabel(strike(), 90, 'tl').text, 'Bilang na 1 strike');
+  });
+});
+
+describe('a strike notice names the violation the same way as the Strikes page', () => {
+  const raw = 'Nakatanggap ka ng 1 strike: Stall / failure to proceed to pickup (approach phase only, PI-05). Aktibong strike: 5. May 48 oras ka para humiling ng exemption. (You received 1 strike(s). Active strikes: 5.)';
+  it("in English, says what the strike was for (the database's English part did not)", () => {
+    const n = localizeSystemNotification('May Bagong Strike sa Iyong Account', raw, 'en', 'STRIKE_ISSUED');
+    assert.equal(n.message, 'You received 1 strike: Did not proceed to the pickup. Active strikes: 5. You have 48 hours to request an exemption.');
+  });
+  it('in Tagalog, without the catalog text or its parenthesis', () => {
+    const n = localizeSystemNotification('May Bagong Strike sa Iyong Account', raw, 'tl', 'STRIKE_ISSUED');
+    assert.equal(n.message, 'Nakatanggap ka ng 1 strike: Hindi tumuloy sa pickup. Aktibong strike: 5. May 48 oras ka para humiling ng exemption.');
+    assert.doesNotMatch(n.message, /approach phase|Stall/);
+  });
+  it('an investigation suspension names it too, and an unknown text is left as it was', () => {
+    assert.equal(nameViolationsIn('Iniimbestigahan ang: Driving under the influence.', 'tl'), 'Iniimbestigahan ang: Nagmaneho nang lasing o lango.');
+    assert.equal(nameViolationsIn('Some other text', 'en'), 'Some other text');
   });
 });

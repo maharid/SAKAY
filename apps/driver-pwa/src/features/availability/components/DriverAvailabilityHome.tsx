@@ -21,6 +21,7 @@ import {
 } from '@mui/material';
 import StarIcon from '@mui/icons-material/Star';
 import ArrowForwardIosIcon from '@mui/icons-material/ArrowForwardIos';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import MyLocationIcon from '@mui/icons-material/MyLocation';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
@@ -103,6 +104,8 @@ export const DriverAvailabilityHome: React.FC = () => {
 
   const [toastOpen, setToastOpen] = useState(false);
   const [earnedAmount, setEarnedAmount] = useState<number | null>(null);
+  // The finished trip's fare was NOT collected (the passenger did not pay): the trip is done but nothing is added to the earnings
+  const [fareNotCollected, setFareNotCollected] = useState(false);
   const [searchingPillVisible, setSearchingPillVisible] = useState(() => !location.state?.showEarningsAnimation);
 
   useEffect(() => {
@@ -110,6 +113,7 @@ export const DriverAvailabilityHome: React.FC = () => {
       // The amount is the fare the database locked for the trip (Rule 6.2); with none, no figure is invented.
       const lockedFare = Number(location.state.completedFare);
       setEarnedAmount(Number.isFinite(lockedFare) && lockedFare > 0 ? lockedFare : null);
+      setFareNotCollected(location.state.earningsCollected === false);
       setToastOpen(true);
       setSearchingPillVisible(false);
     }
@@ -551,12 +555,16 @@ export const DriverAvailabilityHome: React.FC = () => {
         open={toastOpen}
         message={
           earnedAmount
-            ? (language === 'tl'
-                ? `🎉 Kumpleto na ang biyahe! +₱${earnedAmount.toFixed(2)} naidagdag sa kita ngayong araw.`
-                : `🎉 Trip Completed! +₱${earnedAmount.toFixed(2)} added to today's earnings.`)
+            ? fareNotCollected
+              ? (language === 'tl'
+                  ? `Tapos na ang biyahe. Hindi nabayaran ang ₱${earnedAmount.toFixed(2)}, kaya hindi ito idinagdag sa kita mo.`
+                  : `Trip finished. The ₱${earnedAmount.toFixed(2)} fare was not paid, so it is not added to your earnings.`)
+              : (language === 'tl'
+                  ? `🎉 Kumpleto na ang biyahe! +₱${earnedAmount.toFixed(2)} naidagdag sa kita ngayong araw.`
+                  : `🎉 Trip Completed! +₱${earnedAmount.toFixed(2)} added to today's earnings.`)
             : null
         }
-        severity="success"
+        severity={fareNotCollected ? 'warning' : 'success'}
         autoHideDuration={4500}
         onClose={handleToastClose}
         anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
@@ -933,61 +941,52 @@ export const DriverAvailabilityHome: React.FC = () => {
           </Alert>
         )}
 
-        <Box
-          role="button"
-          tabIndex={0}
-          onKeyDown={activateWithKeyboard}
-          onClick={() => setTodaModalOpen(true)}
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '12px 16px',
-            borderRadius: '14px',
-            backgroundColor: '#F8FAFC',
-            border: '1px solid #E2E8F0',
-            cursor: 'pointer',
-            transition: 'all 0.15s ease',
-            '&:hover': { backgroundColor: '#F1F5F9', borderColor: '#CBD5E1' },
-          }}
-        >
-          <Box>
-            <Typography sx={{ fontSize: '12px', fontWeight: 700, color: '#64748B', fontFamily: 'Poppins, sans-serif' }}>
-              {language === 'tl' ? 'Kinabibilangang TODA' : 'Active TODA Affiliation'}
-            </Typography>
-            <Typography sx={{ fontSize: '13px', fontWeight: 700, color: '#0F172A', mt: '2px', fontFamily: 'Poppins, sans-serif' }}>
-              {displayTodaText}
-            </Typography>
+        {/* The TODA and the tricycle this shift runs under: one grouped card, two rows (the TODA row opens the picker; the unit is locked) */}
+        <Box sx={{ borderRadius: '14px', backgroundColor: '#F8FAFC', border: '1px solid #E2E8F0', overflow: 'hidden' }}>
+          <Box
+            role="button"
+            tabIndex={0}
+            onKeyDown={activateWithKeyboard}
+            onClick={() => setTodaModalOpen(true)}
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 1,
+              padding: '12px 16px',
+              cursor: 'pointer',
+              transition: 'background-color 0.15s ease',
+              '&:hover': { backgroundColor: '#F1F5F9' },
+            }}
+          >
+            <Box sx={{ minWidth: 0 }}>
+              <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#64748B', fontFamily: 'Poppins, sans-serif' }}>
+                {language === 'tl' ? 'Kinabibilangang TODA' : 'Active TODA Affiliation'}
+              </Typography>
+              <Typography sx={{ fontSize: '14px', fontWeight: 700, color: '#0F172A', mt: '2px', fontFamily: 'Poppins, sans-serif' }}>
+                {displayTodaText}
+              </Typography>
+            </Box>
+            <ArrowForwardIosIcon aria-hidden sx={{ fontSize: 13, color: '#64748B' }} />
           </Box>
-          <ArrowForwardIosIcon sx={{ fontSize: 13, color: '#64748B' }} />
-        </Box>
-
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '12px 16px',
-            borderRadius: '14px',
-            backgroundColor: '#F8FAFC',
-            border: '1px solid #E2E8F0',
-          }}
-        >
-          <Box>
-            <Typography sx={{ fontSize: '12px', fontWeight: 700, color: '#64748B', fontFamily: 'Poppins, sans-serif' }}>
-              {language === 'tl' ? 'Gamit na Tricycle Unit' : 'Tricycle Unit in Use'}
-            </Typography>
-            <Typography sx={{ fontSize: '13px', fontWeight: 700, color: '#0F172A', mt: '2px', fontFamily: 'Poppins, sans-serif' }}>
-              {selectedVehicle
-                ? `${language === 'tl' ? 'Plaka' : 'Plate'}: ${selectedVehicle.plateNumber} • Franchise: ${selectedVehicle.franchiseNumber}`
-                : (language === 'tl' ? 'Rehistradong Tricycle Unit' : 'Registered Tricycle Unit')}
-            </Typography>
-            {/* Rules 3.10 / 29.18: the verified unit is fixed; substituting needs TODA and LGU approval */}
-            <Typography sx={{ fontSize: '12px', color: '#64748B', mt: '2px', fontFamily: 'Poppins, sans-serif' }}>
-              {language === 'tl'
-                ? 'Naka-lock. TODA at LGU lang ang makakapagpalit.'
-                : 'Locked. Only your TODA and the LGU can change it.'}
-            </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, padding: '12px 16px', borderTop: '1px solid #E2E8F0' }}>
+            <Box sx={{ minWidth: 0 }}>
+              <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#64748B', fontFamily: 'Poppins, sans-serif' }}>
+                {language === 'tl' ? 'Gamit na Tricycle Unit' : 'Tricycle Unit in Use'}
+              </Typography>
+              <Typography sx={{ fontSize: '14px', fontWeight: 700, color: '#0F172A', mt: '2px', fontFamily: 'Poppins, sans-serif' }}>
+                {selectedVehicle
+                  ? `${language === 'tl' ? 'Plaka' : 'Plate'}: ${selectedVehicle.plateNumber} • Franchise: ${selectedVehicle.franchiseNumber}`
+                  : (language === 'tl' ? 'Rehistradong Tricycle Unit' : 'Registered Tricycle Unit')}
+              </Typography>
+            </Box>
+            {/* Rules 3.10 / 29.18: the verified unit is fixed; substituting needs TODA and LGU approval (Settings > Another Vehicle). A lock, not a sentence. */}
+            <LockOutlinedIcon
+              role="img"
+              aria-label={language === 'tl' ? 'Naka-lock. TODA at LGU lang ang makakapagpalit.' : 'Locked. Only your TODA and the LGU can change it.'}
+              titleAccess={language === 'tl' ? 'Naka-lock. TODA at LGU lang ang makakapagpalit.' : 'Locked. Only your TODA and the LGU can change it.'}
+              sx={{ fontSize: 18, color: '#94A3B8', flexShrink: 0 }}
+            />
           </Box>
         </Box>
       </Paper>

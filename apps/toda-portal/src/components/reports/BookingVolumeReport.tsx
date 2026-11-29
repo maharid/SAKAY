@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Box, TableBody, TableCell, TableRow, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 
-import { serviceUtilization, volumeByPeriod } from '@sakay/shared';
+import { formatPesoTotal, serviceUtilization, volumeByPeriod } from '@sakay/shared';
 import type { BookingLike, ReportTable, VolumePeriod } from '@sakay/shared';
 
 import { PILOT_COVERAGE_TEXT } from '../common/PilotCoverageNote';
@@ -27,7 +27,7 @@ interface BookingVolumeReportProps {
 
 const PERIOD_LABEL: Record<VolumePeriod, string> = { day: 'Daily', week: 'Weekly', month: 'Monthly' };
 const PERIOD_COLUMN: Record<VolumePeriod, string> = { day: 'DAY', week: 'WEEK (MON-SUN)', month: 'MONTH' };
-const peso = (n: number): string => `₱${n.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const peso = formatPesoTotal;
 
 export const BookingVolumeReport: React.FC<BookingVolumeReportProps> = ({ trips, todaName, onExported }) => {
   const [period, setPeriod] = useState<VolumePeriod>('day');

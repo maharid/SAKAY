@@ -8,6 +8,8 @@ import {
   createLiveMarker,
   createMapCamera,
   addPlaceMarkers,
+  ensureLocationPane,
+  OWN_MARKER_Z_OFFSET,
   ownPinSpec,
   getOSRMRoute,
   resolveHeading,
@@ -20,6 +22,9 @@ import {
   type MapInsets,
   type OwnMarkerProfile,
   type OwnPinOptions,
+  type PlaceMarkersHandle,
+  OSM_TILE_OPTIONS,
+  OSM_TILE_URL,
 } from "@sakay/shared";
 import { fetchOwnMarkerProfile } from "../../services/profileService";
 
@@ -121,6 +126,8 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
   // The driver's own marker lives in its own layer: the pins and the route are redrawn when they change, the marker is not.
   const userMarkerRef = useRef<LiveMarker | null>(null);
   const userElementRef = useRef<L.Marker | null>(null);
+  // The Pickup / Destination pins: they are told whenever the driver's marker moves, so one the driver stands on is lifted clear of it
+  const placesRef = useRef<PlaceMarkersHandle | null>(null);
   // The arrow: where the vehicle was, which way it was last known to point, and the angle currently drawn
   const prevFixRef = useRef<GeoPoint | null>(null);
   const headingRef = useRef<number | null>(null);
@@ -223,10 +230,8 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
       boxZoom: interactive,
     });
 
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19,
-      subdomains: ["a", "b", "c"],
-    }).addTo(map);
+    // The shared base map (utils/mapTiles.ts): OpenStreetMap's single host, and the site's origin as the Referer its tile policy requires (no "Access blocked" tiles)
+    L.tileLayer(OSM_TILE_URL, OSM_TILE_OPTIONS).addTo(map);
 
     const markersLayer = L.layerGroup().addTo(map);
     markersLayerRef.current = markersLayer;
@@ -234,15 +239,19 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
     const routeLayers = L.layerGroup().addTo(map);
     routeLayersRef.current = routeLayers;
 
-    // The driver's own marker: made once, then moved (never rebuilt)
+    // The driver's own marker: made once, then moved (never rebuilt). It lives in the location pane, above the Pickup and Destination pins, so it is ALWAYS in front
+    // of them whatever their screen rows (see LOCATION_PANE in mapMarkers.ts)
     const liveLayer = L.layerGroup().addTo(map);
+    const locationPane = ensureLocationPane(map);
     userMarkerRef.current = createLiveMarker<L.Marker>({
       create: (p) => {
         const marker = L.marker([p.lat, p.lng], {
           interactive: false,
-          zIndexOffset: 1000,
+          pane: locationPane,
+          zIndexOffset: OWN_MARKER_Z_OFFSET,
           icon: pinIcon(ownPinOptions()),
         }).addTo(liveLayer);
+        marker.on("move", () => placesRef.current?.refresh());
         userElementRef.current = marker;
         return marker;
       },
@@ -469,11 +478,20 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
     // (The driver's own marker is a live marker, moved by its own effect above.)
 
     // 2. The two places of the trip, drawn the same way in the Passenger and the Driver app (shared placeMarkers): a black "P" and "D" circle on a stem that opens into the
-    //    "Pickup" / "Destination" label close up. Pressing either opens a popup that names the place.
-    const stopPlaces = addPlaceMarkers(L, map, markersLayer, {
-      pickup: pickupLocation && pickupLocation.lat !== 0 ? { lat: pickupLocation.lat, lng: pickupLocation.lng, title: pickupLabel?.title || "Pickup", address: pickupLabel?.address } : null,
-      destination: dropoffLocation && dropoffLocation.lat !== 0 ? { lat: dropoffLocation.lat, lng: dropoffLocation.lng, title: dropoffLabel?.title || "Destination", address: dropoffLabel?.address } : null,
-    });
+    //    "Pickup" / "Destination" label close up. Pressing either opens a popup that names the place. The driver's own marker is drawn in front of them; where it would
+    //    cover one (the driver is at the pickup), that pin's stem is drawn longer so its circle shows above the driver; the driver stays in front (LOCATION_PANE).
+    //    The place itself stays on its real coordinate.
+    const stopPlaces = addPlaceMarkers(
+      L,
+      map,
+      markersLayer,
+      {
+        pickup: pickupLocation && pickupLocation.lat !== 0 ? { lat: pickupLocation.lat, lng: pickupLocation.lng, title: pickupLabel?.title || "Pickup", address: pickupLabel?.address } : null,
+        destination: dropoffLocation && dropoffLocation.lat !== 0 ? { lat: dropoffLocation.lat, lng: dropoffLocation.lng, title: dropoffLabel?.title || "Destination", address: dropoffLabel?.address } : null,
+      },
+      { keepClearOf: () => userElementRef.current?.getLatLng() }
+    );
+    placesRef.current = stopPlaces;
 
     // 4. Draw Road-Based Route Polyline (OSRM geometry) & Fit Bounds (No ugly straight line fallback)
     const activeRoutePoints: [number, number][] =
@@ -512,7 +530,10 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
       const last = activeRoutePoints[activeRoutePoints.length - 1];
       cameraRef.current?.fit({ points: tripPoints(), key: `route:${last[0]}_${last[1]}`, kind: "route" });
     }
-    return stopPlaces;
+    return () => {
+      if (placesRef.current === stopPlaces) placesRef.current = null;
+      stopPlaces();
+    };
     // The pins and the route are redrawn only when they change (the driver's marker has its own effect), so the dependencies are their numbers.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pickupLocation?.lat, pickupLocation?.lng, dropoffLocation?.lat, dropoffLocation?.lng, pickupLabel?.title, pickupLabel?.address, dropoffLabel?.title, dropoffLabel?.address, roadCoords, routeCoordinates, stageKey]);

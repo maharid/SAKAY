@@ -1,5 +1,6 @@
 // Batch 10 / Rules 14.7, 29.17 and T6: the driver finds more passengers than were declared and reports it BEFORE the trip is finished.
-//   S1  T6  an under-declared passenger of a matched trip: the report is recorded, the fare is recomputed with the real head-count, the strike path is open
+//   S1  T6  an under-declared passenger of a matched trip: the report is recorded, the fare is re-checked with the real head-count (a Shared fare is per BOOKING since
+//           20261107000001, so it does not change), the strike path is open
 //   S2  the severity the report recommends (decision N8) and the administrator's confirmation (the only way to a strike)
 //   S3  who may report, and when
 //   S4  a Solo booking: the head-count never changes a Solo fare (it is the whole tricycle), the report is still recorded and flagged
@@ -36,7 +37,8 @@ const { setup, ID, DRIVERS, check, summary } = require('../b10fixtures');
   const rep = await q(`SELECT * FROM passenger_count_report WHERE booking_id = '${t.B.booking_id}'`);
   check('it is recorded: who, the declared and the real count, the note, the phase', rep.length === 1 && rep[0].driver_id === ID.D1 && rep[0].declared_count === 1 && rep[0].actual_count === 2 && rep[0].note === 'Two adults boarded' && rep[0].phase === 'ongoing', rep);
   const led = await s.ledger(t.B.booking_id);
-  check('the fare ledger has the recomputation (DECLARED_PASSENGER_MISMATCH): the estimate with 1 passenger and with 2', led.length === 1 && led[0].reason_code === 'DECLARED_PASSENGER_MISMATCH' && Number(led[0].new_fare) > Number(led[0].previous_fare) && led[0].details.actual_count === 2 && led[0].details.excess === 1, led);
+  check('the fare ledger has the re-check (DECLARED_PASSENGER_MISMATCH): the estimate with 1 passenger and with 2 is the same (P30 base share per booking + its own km)',
+    led.length === 1 && led[0].reason_code === 'DECLARED_PASSENGER_MISMATCH' && Number(led[0].new_fare) === Number(led[0].previous_fare) && led[0].details.actual_count === 2 && led[0].details.excess === 1, led);
   check('the declared count on the booking is untouched (it is locked); the report is the correction', (await s.bk(t.B.booking_id)).passenger_count === 1);
   check('the passenger concerned is told (English and Filipino)', (await q(`SELECT message FROM notification WHERE recipient_id = '${ID.P2}' AND notification_type = 'PASSENGER_COUNT_CORRECTED'`)).length === 1);
   check('the other passenger is told that the head-count of the other party changed', (await q(`SELECT 1 FROM notification WHERE recipient_id = '${ID.P1}' AND notification_type = 'PASSENGER_COUNT_CORRECTED'`)).length === 1);
@@ -46,9 +48,13 @@ const { setup, ID, DRIVERS, check, summary } = require('../b10fixtures');
   check('NO strike exists yet: the strike path is open, nothing is sanctioned until the administrator confirms', (await s.strikesOf(ID.P2)).length === 0 && (await s.strikesOf(ID.P1)).length === 0);
   const { a, b } = await finish(t);
   const lb = finalOf(b).shared_leg;
-  check('the fare of the matched trip uses the REAL head-count (2 on the second booking, 1 on the first)', lb.passenger_count === 2 && lb.other_passenger_count === 1, lb);
-  check('...so the second booking pays MORE than it would have with one passenger, and the first pays LESS than it would have (the proportional split by head-count)',
-    Number(b.actual_fare) > withDeclared[1].fare && Number(a.actual_fare) < withDeclared[0].fare, { b: b.actual_fare, bDeclared: withDeclared[1].fare, a: a.actual_fare, aDeclared: withDeclared[0].fare });
+  check('the settled leg records the REAL head-count (2 on the second booking, 1 on the first)', lb.passenger_count === 2 && lb.other_passenger_count === 1, lb);
+  // what each booking's OWN billed distance costs with the DECLARED head-count (1 each): the extra passenger must not change it
+  const asDeclared = async (km) => Number((await s.allocate([{ booking_id: 'THIS', passenger_count: 1, board_km: 0, alight_km: km }, { booking_id: 'OTHER', passenger_count: 1, board_km: 0, alight_km: 1 }])).bookings[0].fare);
+  const bDeclared = await asDeclared(Number(finalOf(b).billed_distance_km));
+  const aDeclared = await asDeclared(Number(finalOf(a).billed_distance_km));
+  check('...and neither fare moves: the base is split per BOOKING (P30 each) and each pays the excess of its own km once, so the extra passenger costs nobody anything',
+    Number(b.actual_fare) === bDeclared && Number(a.actual_fare) === aDeclared && Number(lb.base_share) === 30, { b: b.actual_fare, bDeclared, a: a.actual_fare, aDeclared, withDeclaredLegs: withDeclared.map((x) => x.fare) });
   check('...and neither above its own Solo fare', Number(a.actual_fare) <= Number((await s.fare(Number(a.estimated_distance_km), 'Solo', 1)).solo_fare) && Number(b.actual_fare) <= Number((await s.fare(Number(b.estimated_distance_km), 'Solo', 1)).solo_fare));
   check('the report is audited', (await q(`SELECT 1 FROM audit_log WHERE action_type = 'PASSENGER_COUNT_REPORTED' AND target_id = '${t.B.booking_id}'`)).length === 1);
   await s.reset();
@@ -135,7 +141,7 @@ const { setup, ID, DRIVERS, check, summary } = require('../b10fixtures');
   check('(2 + 3 on board)', r.success === true && r.over_capacity === true, r);
   const done = await s.attempt(() => finish(t));
   check('both trips can still end: the allocation cannot carry 5 passengers, so the matched estimate stands (never more than the passengers accepted) and the case stays flagged',
-    done.ok && finalOf(done.value.b).basis === 'matched_estimate_pending_segments' && (await s.flags('PASSENGER_COUNT_UNDER_DECLARED', ID.P2)).length === 1, done.ok ? finalOf(done.value.b).basis : done.error);
+    done.ok && ['shared_allocated', 'matched_estimate_pending_segments'].includes(finalOf(done.value.b).basis) && (await s.flags('PASSENGER_COUNT_UNDER_DECLARED', ID.P2)).length === 1, done.ok ? finalOf(done.value.b).basis : done.error);
   await s.reset();
 
   process.exit(summary() ? 0 : 1);

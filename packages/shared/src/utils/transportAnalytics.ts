@@ -14,6 +14,8 @@ export interface BookingLike {
   created_at?: string | null;
   actual_fare?: number | string | null;
   estimated_fare?: number | string | null;
+  /** Rule 18: Paid | Unpaid | Payment Disputed | Waived. Only a Paid trip's fare was collected; a row that does not carry it (an older query) is counted as collected. */
+  payment_status?: string | null;
   is_shared_trip?: boolean | null;
   trip_type?: string | null;
   pickup_address?: string | null;
@@ -53,6 +55,14 @@ export const isSharedBooking = (b: BookingLike): boolean => b.is_shared_trip ===
 
 const fare = (b: BookingLike): number => Number(b.actual_fare ?? b.estimated_fare) || 0;
 
+/**
+ * Was the fare of this trip collected? (Rule 18: only payment_status Paid is. A trip closed with "Passenger did not pay" is Completed but its payment is Disputed or Unpaid, and a
+ * waived fare is nothing.) A row without the column is treated as collected so an older query keeps its figures; every report query selects it.
+ */
+export const isFareCollected = (b: BookingLike): boolean => (b.payment_status === undefined || b.payment_status === null ? true : b.payment_status === 'Paid');
+/** The fare a completed trip adds to a report's fare value: its final fare when it was collected, nothing when it was not */
+export const collectedFare = (b: BookingLike): number => (isFareCollected(b) ? fare(b) : 0);
+
 const dateFmt = new Intl.DateTimeFormat('en-CA', { timeZone: MANILA, year: 'numeric', month: '2-digit', day: '2-digit' });
 const hourFmt = new Intl.DateTimeFormat('en-GB', { timeZone: MANILA, hour: '2-digit', hour12: false });
 
@@ -81,8 +91,10 @@ export interface VolumeRow {
   cancelled: number;
   noDriverFound: number;
   sharedTrips: number;
-  /** final fares of the completed trips, in pesos (cash) */
+  /** final fares of the completed trips whose fare was COLLECTED (payment Paid), in pesos (cash): a trip the passenger did not pay is not counted */
   grossFare: number;
+  /** how many completed trips were collected (the average is over these); absent = every completed trip */
+  collectedTrips?: number;
   averageFare: number;
   /** percent of the period's requests that were completed */
   completionRate: number;
@@ -148,14 +160,17 @@ export function volumeByPeriod(
     if (isSharedBooking(b)) row.sharedTrips += 1;
     if (isCompletedBooking(b)) {
       row.completed += 1;
-      row.grossFare += fare(b);
+      if (isFareCollected(b)) {
+        row.grossFare += fare(b);
+        row.collectedTrips = (row.collectedTrips ?? 0) + 1;
+      }
     } else if (isCancelledBooking(b)) row.cancelled += 1;
     else if (isNoDriverBooking(b)) row.noDriverFound += 1;
   }
   return order.map((key) => {
     const row = rows.get(key) as VolumeRow;
     row.grossFare = Math.round(row.grossFare * 100) / 100;
-    row.averageFare = row.completed > 0 ? Math.round((row.grossFare / row.completed) * 100) / 100 : 0;
+    row.averageFare = (row.collectedTrips ?? 0) > 0 ? Math.round((row.grossFare / (row.collectedTrips as number)) * 100) / 100 : 0;
     row.completionRate = pct(row.completed, row.total);
     return row;
   });
@@ -303,7 +318,8 @@ export function serviceUtilization(bookings: BookingLike[]): ServiceUtilization 
   const completed = bookings.filter(isCompletedBooking);
   const cancelled = bookings.filter(isCancelledBooking);
   const noDriver = bookings.filter(isNoDriverBooking);
-  const gross = completed.reduce((sum, b) => sum + fare(b), 0);
+  const collected = completed.filter(isFareCollected);
+  const gross = collected.reduce((sum, b) => sum + fare(b), 0);
   const shared = bookings.filter(isSharedBooking).length;
   return {
     requests: bookings.length,
@@ -317,7 +333,7 @@ export function serviceUtilization(bookings: BookingLike[]): ServiceUtilization 
     soloTrips: bookings.length - shared,
     sharedTrips: shared,
     grossFare: Math.round(gross * 100) / 100,
-    averageFare: completed.length > 0 ? Math.round((gross / completed.length) * 100) / 100 : 0,
+    averageFare: collected.length > 0 ? Math.round((gross / collected.length) * 100) / 100 : 0,
   };
 }
 
@@ -383,7 +399,7 @@ export function driverActivity(
     if (isCompletedBooking(b)) {
       row.completed += 1;
       row.km += Number(b.actual_distance_km ?? b.estimated_distance_km) || 0;
-      row.grossFare += fare(b);
+      row.grossFare += collectedFare(b);                                // a trip the passenger did not pay earns the driver nothing
       if (b.created_at && (!row.lastTripAt || b.created_at > row.lastTripAt)) row.lastTripAt = b.created_at;
       if (b.created_at && new Date(b.created_at).getTime() >= since) row.activeInWindow = true;
     } else if (isCancelledBooking(b)) {

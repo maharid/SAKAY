@@ -3,10 +3,8 @@ import { Box, Typography } from '@mui/material';
 import L from 'leaflet';
 import {
   placePopupElement,
-  terminalPinHtml,
-  TERMINAL_PIN_ANCHOR,
-  TERMINAL_PIN_HEIGHT,
-  TERMINAL_PIN_WIDTH,
+  terminalIconSpec,
+  placeLabelsShown,
   TERMINAL_PIN_COLOR,
   PROPOSED_TERMINAL_PIN_COLOR,
   type ServiceAreaShape,
@@ -27,13 +25,11 @@ interface TodaZoneMapProps {
 const isPoint = (p?: { lat: number; lng: number } | null): p is { lat: number; lng: number } =>
   Boolean(p) && Number.isFinite(p!.lat) && Number.isFinite(p!.lng) && !(p!.lat === 0 && p!.lng === 0);
 
-const pinIcon = (color: string) =>
-  L.divIcon({
-    className: 'sakay-terminal-pin',
-    html: terminalPinHtml(color),
-    iconSize: [TERMINAL_PIN_WIDTH, TERMINAL_PIN_HEIGHT],
-    iconAnchor: TERMINAL_PIN_ANCHOR,
-  });
+// The terminal in the Pickup / Destination marker system: "T" from afar, the word "Terminal" up close (when the two pins are apart enough not to cover each other)
+const pinIcon = (color: string, labelled = false, title = 'Terminal') => {
+  const spec = terminalIconSpec(labelled, color, title);
+  return L.divIcon({ className: 'sakay-terminal-pin', html: spec.html, iconSize: spec.size, iconAnchor: spec.anchor, popupAnchor: spec.popupAnchor });
+};
 
 /**
  * A real map of a TODA's terminal: the pin on the exact place the LGU approved and, drawn on the same map, the boundary of the area SAKAY serves (the active service area,
@@ -69,22 +65,40 @@ export const TodaZoneMap: React.FC<TodaZoneMapProps> = ({ terminal, proposed, he
     }
 
     const points: [number, number][] = [];
+    let terminalMarker: L.Marker | null = null;
+    let proposedMarker: L.Marker | null = null;
     if (hasTerminal) {
       points.push([terminal!.lat, terminal!.lng]);
-      L.marker([terminal!.lat, terminal!.lng], { icon: pinIcon(TERMINAL_PIN_COLOR), title: 'Terminal', alt: 'Terminal', keyboard: true, zIndexOffset: 700 })
-        .bindPopup(placePopupElement('Terminal', terminal!.label), { offset: [0, -(TERMINAL_PIN_HEIGHT - 4)] })
+      terminalMarker = L.marker([terminal!.lat, terminal!.lng], { icon: pinIcon(TERMINAL_PIN_COLOR), title: 'Terminal', alt: 'Terminal', keyboard: true, zIndexOffset: 700 })
+        .bindPopup(placePopupElement('Terminal', terminal!.label))
         .addTo(map);
     }
     if (isPoint(proposed)) {
       points.push([proposed.lat, proposed.lng]);
       if (hasTerminal) L.polyline([[terminal!.lat, terminal!.lng], [proposed.lat, proposed.lng]], { color: '#B45309', weight: 3, dashArray: '6 6' }).addTo(map);
-      L.marker([proposed.lat, proposed.lng], { icon: pinIcon(PROPOSED_TERMINAL_PIN_COLOR), title: 'Requested terminal', alt: 'Requested terminal', keyboard: true, zIndexOffset: 650 })
-        .bindPopup(placePopupElement('Requested terminal (waiting for you)', proposed.label), { offset: [0, -(TERMINAL_PIN_HEIGHT - 4)] })
+      proposedMarker = L.marker([proposed.lat, proposed.lng], { icon: pinIcon(PROPOSED_TERMINAL_PIN_COLOR), title: 'Requested terminal', alt: 'Requested terminal', keyboard: true, zIndexOffset: 650 })
+        .bindPopup(placePopupElement('Requested terminal (waiting for you)', proposed.label))
         .addTo(map);
     }
+    // the word replaces the letter at street level, and only while the two pins are far enough apart on the screen not to cover each other
+    const relabel = () => {
+      let gap: number | null = null;
+      if (terminalMarker && proposedMarker) {
+        try {
+          gap = map.latLngToContainerPoint(terminalMarker.getLatLng()).distanceTo(map.latLngToContainerPoint(proposedMarker.getLatLng()));
+        } catch {
+          gap = null;
+        }
+      }
+      const labelled = placeLabelsShown(map.getZoom(), gap);
+      terminalMarker?.setIcon(pinIcon(TERMINAL_PIN_COLOR, labelled, 'Terminal'));
+      proposedMarker?.setIcon(pinIcon(PROPOSED_TERMINAL_PIN_COLOR, labelled, 'Requested'));
+    };
+    map.on('zoomend', relabel);
 
     if (points.length > 1) map.fitBounds(points, { padding: [56, 56], maxZoom: 17 });
     else if (points.length === 0 && boundaryLayer) map.fitBounds(boundaryLayer.getBounds(), { padding: [12, 12] });
+    relabel();
 
     // the window is still opening when the map is made: its size is read again once it has settled
     const timers = [60, 250, 600].map((ms) => setTimeout(() => map.invalidateSize(), ms));

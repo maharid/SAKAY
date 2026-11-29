@@ -106,12 +106,13 @@ const { setup, ID, DRIVERS, PAX, attempt, check, summary } = require('../b12fixt
   d = await s.drv('D3');
   check('after the row is deleted the cache says Not Yet Rated again (NULL, 0)', d.avg === null && Number(d.n) === 0, d);
   const a1 = await s.arrivedTrip('P2', 'D3');
+  const early = await s.rateAs('P2', a1, 1);
+  d = await s.drv('D3');
+  check('field test 2026-11-19: a trip that has only ARRIVED cannot be rated at all (Rule 23: only a Completed trip), and nothing counts', !early.ok && d.avg === null && Number(d.n) === 0, { early, d });
+  await s.complete(a1);
   await s.rateAs('P2', a1, 1);
   d = await s.drv('D3');
-  check('a rating given when the trip has only ARRIVED does not count yet', d.avg === null && Number(d.n) === 0, d);
-  await s.complete(a1);
-  d = await s.drv('D3');
-  check('it counts the moment the trip becomes Completed (the cache follows the booking too)', near(d.avg, 1) && Number(d.n) === 1, d);
+  check('once the trip is Completed it can be rated and the rating counts (the cache follows the booking)', near(d.avg, 1) && Number(d.n) === 1, d);
   const trg = await one(`SELECT pg_get_triggerdef(t.oid) AS def FROM pg_trigger t WHERE t.tgname = 'trigger_booking_rating_refresh'`);
   check('the booking trigger also fires when a trip stops being Completed (OLD status), so the cache cannot keep a rating that no longer counts', /old\.booking_status\)::text = 'Completed'/i.test(trg.def) && /new\.booking_status\)::text = 'Completed'/i.test(trg.def), trg);
 
@@ -121,22 +122,23 @@ const { setup, ID, DRIVERS, PAX, attempt, check, summary } = require('../b12fixt
   const trips = [];
   for (let i = 0; i < 19; i++) {
     const b = await s.arrivedTrip(i % 2 ? 'P1' : 'P2', 'D2');
+    await s.complete(b);                                    // field test 2026-11-19: only a Completed trip can be rated, so it is completed first
     await s.rate(b, 'Passenger', stars19[i]);
-    await s.complete(b);
     trips.push(b);
   }
   d = await s.drv('D2');
   check('after 19 completed trips the mean is 2.89 from 19 ratings', near(d.avg, 2.89) && Number(d.n) === 19, d);
   check('19 completed trips with a mean of 2.89: NO flag (the review waits for 20 trips, Rule 23.3)', (await s.flagsOf('DRIVER_LOW_RATING_REVIEW', D2)).length === 0);
   const b20 = await s.arrivedTrip('P1', 'D2');
-  await s.rate(b20, 'Passenger', 3);
-  check('the 20th trip has only arrived: still no flag', (await s.flagsOf('DRIVER_LOW_RATING_REVIEW', D2)).length === 0);
+  check('the 20th trip has only arrived (it cannot be rated yet): still no flag', (await s.flagsOf('DRIVER_LOW_RATING_REVIEW', D2)).length === 0);
   await s.complete(b20);
+  await s.rate(b20, 'Passenger', 3);
   d = await s.drv('D2');
   check('the 20th trip completes: the mean is 2.90 from 20 ratings', near(d.avg, 2.9) && Number(d.n) === 20, d);
   const flags = await s.openFlags('DRIVER_LOW_RATING_REVIEW', D2);
   check('the driver is FLAGGED for review: one flag, source Rule 23.3, assigned to the TODA Administrator', flags.length === 1 && flags[0].source_rule === 'Rule 23.3' && flags[0].assigned_role === 'toda_admin', flags);
-  check('the flag carries the evidence: 20 trips, 20 ratings, sum 58, average 2.90', flags[0].details.completed_trips === 20 && flags[0].details.rating_count === 20 && flags[0].details.sum_stars === 58 && near(flags[0].details.average, 2.9), flags[0].details);
+  // a trip is rated only AFTER it is completed (field test 2026-11-19), so the flag raised by the 20th completion carries the ratings that existed at that moment: 19 ratings, sum 55
+  check('the flag carries the evidence: 20 trips, the 19 ratings given so far, sum 55, average 2.89', flags[0].details.completed_trips === 20 && flags[0].details.rating_count === 19 && flags[0].details.sum_stars === 55 && near(flags[0].details.average, 2.89), flags[0].details);
   const seen1 = await as(ID.T_AUTH, (tx) => tx.query(`SELECT flag_id FROM admin_review_flag WHERE flag_type = 'DRIVER_LOW_RATING_REVIEW'`));
   const seen2 = await as(ID.T2_AUTH, (tx) => tx.query(`SELECT flag_id FROM admin_review_flag WHERE flag_type = 'DRIVER_LOW_RATING_REVIEW'`));
   const seenL = await as(ID.L_AUTH, (tx) => tx.query(`SELECT flag_id FROM admin_review_flag WHERE flag_type = 'DRIVER_LOW_RATING_REVIEW'`));
@@ -182,8 +184,8 @@ const { setup, ID, DRIVERS, PAX, attempt, check, summary } = require('../b12fixt
   const pt = [];
   for (let i = 0; i < 20; i++) {
     const b = await s.arrivedTrip('P2', ['D1', 'D2', 'D3'][i % 3]);
+    await s.complete(b);                                    // only a Completed trip can be rated (field test 2026-11-19)
     await s.rate(b, 'Driver', 2);
-    await s.complete(b);
     pt.push(b);
   }
   const pf = await s.openFlags('PASSENGER_LOW_RATING_REVIEW', P2);

@@ -58,8 +58,8 @@ describe('the notices the database writes in English only get a Tagalog text', (
     const message = 'Decision: FARE REDUCED. The fare is now PHP 70.00. Meter was wrong.';
     const en = localizeSystemNotification(title, message, 'en', 'FARE_DISPUTE_RESOLVED');
     const tl = localizeSystemNotification(title, message, 'tl', 'FARE_DISPUTE_RESOLVED');
-    assert.equal(en.message, 'Decision: Fare reduced. The fare is now PHP 70.00. Meter was wrong.');
-    assert.equal(tl.message, 'Desisyon: Binawasan ang pamasahe. Ang pamasahe ay PHP 70.00 na ngayon. Meter was wrong.');
+    assert.equal(en.message, 'Decision: Fare reduced. The fare is now ₱70.00. Meter was wrong.');
+    assert.equal(tl.message, 'Desisyon: Binawasan ang pamasahe. Ang pamasahe ay ₱70.00 na ngayon. Meter was wrong.');
     assert.equal(en.title, 'Your fare review is complete');
     assert.equal(tl.title, 'Nasuri na ang pamasahe');
   });

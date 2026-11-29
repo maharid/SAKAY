@@ -1,5 +1,15 @@
-import React, { createContext, useContext, useEffect, useState, useCallback, ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState, useCallback, ReactNode } from 'react';
 import { User, Session } from '@supabase/supabase-js';
+import {
+  ADMIN_SESSION_EXPIRED_EVENT,
+  AdminIdleWarningDialog,
+  clearActivity,
+  clearSessionExpiredFlag,
+  flagSessionExpired,
+  isIdleExpired,
+  markActivity,
+  useAdminIdleSession,
+} from '@sakay/shared';
 import { supabase } from '../services/supabaseClient';
 import { TodaAdminProfile } from '../types/toda';
 
@@ -26,12 +36,36 @@ const clearLegacyTodaAuthCache = () => {
   } catch {}
 };
 
+// The 1-hour inactivity sign-out (packages/shared useAdminIdleSession; the database enforces it, migration 20261109000001)
+const PORTAL = 'toda' as const;
+
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [todaAdminProfile, setTodaAdminProfile] = useState<TodaAdminProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const expiringRef = useRef(false);
+
+  // An idle session ends: the screen first (the route guard sends the person to the login page, which says why), then the session itself, in the database
+  // (recorded as ended for inactivity, revoked in Supabase Auth) and in this browser. Never loops: it runs once, and a signed-out page has nothing to expire.
+  const expireSession = useCallback(async () => {
+    if (expiringRef.current) return;
+    expiringRef.current = true;
+    flagSessionExpired(PORTAL);
+    clearActivity(PORTAL);
+    setSession(null);
+    setUser(null);
+    setTodaAdminProfile(null);
+    try {
+      await supabase.rpc('admin_session_end', { p_reason: 'inactivity' });
+    } catch {}
+    try {
+      await supabase.auth.signOut({ scope: 'local' });
+    } catch {}
+    setLoading(false);
+    expiringRef.current = false;
+  }, []);
 
   // The signed-in user's OWN row in public.toda_admin (found by their auth user id and nothing else), with their TODA.
   // A profile is never built from an e-mail address, an e-mail prefix or sign-up metadata: sign-ups are open, so none of those say who
@@ -103,6 +137,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         const { data: { session: initialSession } } = await supabase.auth.getSession();
 
         if (!isMounted) return;
+        // Back after an hour away (or a refresh after it): sign out before anything protected is shown
+        if (initialSession && isIdleExpired(PORTAL)) {
+          await expireSession();
+          return;
+        }
         await applySession(initialSession);
       } catch (err: any) {
         console.error('Auth initialization error:', err);
@@ -144,7 +183,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       isMounted = false;
       subscription.unsubscribe();
     };
-  }, [fetchTodaAdminProfile]);
+  }, [fetchTodaAdminProfile, expireSession]);
 
   // Sign In with the TODA's login (its e-mail address, or its acronym) and password.
   // The e-mail is only DERIVED from what was typed ("cctoda" -> cctoda@toda.sakay.internal); nothing is looked up before the password is
@@ -153,6 +192,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     try {
       setLoading(true);
       setError(null);
+      clearActivity(PORTAL);
 
       const cleanInput = usernameOrEmail.trim();
       const authEmail = cleanInput.includes('@')
@@ -195,6 +235,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         return { success: false, error: msg };
       }
 
+      clearSessionExpiredFlag(PORTAL);
+      markActivity(PORTAL);
       setSession(data.session);
       setUser(data.user);
       setTodaAdminProfile(profile);
@@ -218,10 +260,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const signOut = async (): Promise<void> => {
     try {
       setLoading(true);
+      try {
+        await supabase.rpc('admin_session_end', { p_reason: 'signed_out' });
+      } catch {}
       await supabase.auth.signOut();
     } catch (err) {
       console.error('Error signing out of TODA portal:', err);
     } finally {
+      clearActivity(PORTAL);
       clearLegacyTodaAuthCache();
       setSession(null);
       setUser(null);
@@ -239,6 +285,25 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
+  // Any request refused by the database for inactivity (401 SAKAY_SESSION_EXPIRED, raised by the session-aware fetch) signs out at once
+  useEffect(() => {
+    if (!session) return;
+    const onExpired = () => {
+      void expireSession();
+    };
+    window.addEventListener(ADMIN_SESSION_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(ADMIN_SESSION_EXPIRED_EVENT, onExpired);
+  }, [session, expireSession]);
+
+  const idle = useAdminIdleSession({
+    client: supabase,
+    portal: PORTAL,
+    enabled: Boolean(session && todaAdminProfile),
+    onExpired: () => {
+      void expireSession();
+    },
+  });
+
   return (
     <AuthContext.Provider
       value={{
@@ -253,6 +318,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       }}
     >
       {children}
+      <AdminIdleWarningDialog
+        open={idle.warningOpen}
+        secondsLeft={idle.secondsLeft}
+        onStay={idle.staySignedIn}
+        onSignOut={() => {
+          void signOut();
+        }}
+      />
     </AuthContext.Provider>
   );
 };

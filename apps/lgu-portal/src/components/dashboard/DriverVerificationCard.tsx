@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { chartIndexStyle, chartRevealSx, useChartReveal } from '@sakay/shared';
 import { Box, Typography } from '@mui/material';
 import BadgeIcon from '@mui/icons-material/Badge';
 
@@ -40,6 +41,8 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const DriverVerificationCard: React.FC<DriverVerificationCardProps> = ({ data }) => {
   const [activeKey, setActiveKey] = useState<string | null>(null);
+  // the pieces sweep open the first time the card is seen (styles/chartMotion.ts)
+  const reveal = useChartReveal<HTMLDivElement>();
 
   const total = data?.total || 0;
   // a group with nobody in it is left out of the ring and the list would only repeat "0": it stays in the list so the whole picture is there
@@ -69,7 +72,7 @@ export const DriverVerificationCard: React.FC<DriverVerificationCardProps> = ({ 
     <DashboardCard title="Driver verification" description="Where every driver account stands. Point at a colour for what it means." action={{ label: 'View all', to: '/drivers', ariaLabel: 'View all drivers' }}>
       {total > 0 ? (
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flex: 1, flexWrap: 'wrap', gap: '20px' }}>
-          <Box sx={{ position: 'relative', width: 165, height: 165, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, mx: 'auto' }}>
+          <Box ref={reveal.ref} sx={{ position: 'relative', width: 165, height: 165, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, mx: 'auto', ...chartRevealSx(reveal.state) }}>
             <svg
               width={size}
               height={size}
@@ -82,7 +85,7 @@ export const DriverVerificationCard: React.FC<DriverVerificationCardProps> = ({ 
               <circle cx={size / 2} cy={size / 2} r={radius} fill="transparent" stroke="#F1F1EE" strokeWidth={strokeWidth} />
               {arcs
                 .filter((a) => a.length > 0)
-                .map(({ seg, length, offset }) => {
+                .map(({ seg, length, offset }, i) => {
                   const isActive = activeKey === seg.key;
                   return (
                     <ChartTooltip key={seg.key} title={seg.label} lines={tooltipLines(seg)}>
@@ -99,7 +102,8 @@ export const DriverVerificationCard: React.FC<DriverVerificationCardProps> = ({ 
                         strokeDasharray={`${length} ${circumference}`}
                         strokeDashoffset={offset}
                         transform={`rotate(-90 ${size / 2} ${size / 2})`}
-                        style={{ transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)', cursor: 'pointer', opacity: activeKey && !isActive ? 0.4 : 1, outline: 'none' }}
+                        data-chart-arc=""
+                        style={{ ...chartIndexStyle(i), transition: 'stroke-width 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1)', cursor: 'pointer', opacity: activeKey && !isActive ? 0.4 : 1, outline: 'none' }}
                         onMouseEnter={() => setActiveKey(seg.key)}
                         onMouseLeave={() => setActiveKey(null)}
                         onFocus={() => setActiveKey(seg.key)}

@@ -27,7 +27,7 @@ const ORD = 'City Ordinance No. 110-A, Series of 2026';
   let inForce = await svc((tx) => tx.query(`SELECT (public.fare_rule_in_force()).fare_matrix_id AS id`));
   check('fare_rule_in_force() is that rule', inForce.rows[0].id === R1, inForce.rows);
   let qt = await quote(ID.P_AUTH, 5, 1);
-  check('quote_fare(5 km): seat 18, Solo 72, matched estimate 36, Maximum Unmatched Fare 72, and the rule snapshot', num(qt.seat_fare) === 18 && num(qt.solo_fare) === 72 && num(qt.shared_matched_estimate) === 36 && num(qt.max_unmatched_fare) === 72 && qt.rule.fare_matrix_id === R1 && qt.rule.ordinance_reference.includes('110'), qt);
+  check('quote_fare(5 km): seat 18, Solo 72, matched estimate 42, Maximum Unmatched Fare 72, and the rule snapshot', num(qt.seat_fare) === 18 && num(qt.solo_fare) === 72 && num(qt.shared_matched_estimate) === 42 && num(qt.max_unmatched_fare) === 72 && qt.rule.fare_matrix_id === R1 && qt.rule.ordinance_reference.includes('110'), qt);
 
   console.log('\nOnly the LGU Administrator can change the rate (Rule 6.3)');
   for (const [label, uid, isAnon] of [['a passenger', ID.P_AUTH], ['a driver', ID.D_AUTH], ['a TODA administrator', ID.T_AUTH], ['an anonymous caller', null, true]]) {

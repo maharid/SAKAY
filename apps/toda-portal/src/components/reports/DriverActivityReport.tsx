@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { Box, TableBody, TableCell, TableRow } from '@mui/material';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 
-import { DRIVER_ACTIVITY_WINDOW_DAYS, driverActivity } from '@sakay/shared';
+import { DRIVER_ACTIVITY_WINDOW_DAYS, driverActivity, formatPesoTotal } from '@sakay/shared';
 import type { BookingLike, ReportTable } from '@sakay/shared';
 
 import { PILOT_COVERAGE_TEXT } from '../common/PilotCoverageNote';
@@ -33,7 +33,7 @@ interface DriverActivityReportProps {
   generatedBy?: string;
 }
 
-const peso = (n: number): string => `₱${n.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const peso = formatPesoTotal;
 const dayOf = (iso: string | null): string =>
   iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila' }) : 'No completed trip yet';
 

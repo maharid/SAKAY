@@ -1,4 +1,5 @@
 import { STRIKE_LADDER } from '../config/policyConfig';
+import { strikeLevel } from './strikeLevel';
 
 /**
  * Account restriction helpers (Batch 3 - Sections 1, 20, 21, 22).
@@ -195,14 +196,20 @@ export interface StrikeLadderTier {
   label: string;
 }
 
-/** Ladder tier for an active-strike total (Sections 20/21), with lengths from policyConfig. */
+/**
+ * Ladder tier for an active-strike total (Sections 20/21), named for staff screens. The thresholds and names come from strikeLevel (policyConfig): the label is the level
+ * alone ("7-Day Suspension"), never "5 / 10", because 10 is the deactivation review and not the next threshold; strikeCountSummary words the count and the next step.
+ */
 export function getStrikeLadderTier(activeStrikes: number): StrikeLadderTier {
-  const n = Math.max(0, Math.floor(activeStrikes));
+  const { tier } = strikeLevel(activeStrikes);
   const L = STRIKE_LADDER;
-  if (n >= L.DEACTIVATION_AT) return { tier: 5, label: `Permanent Deactivation Review (${n} / ${L.DEACTIVATION_AT})` };
-  if (n >= L.SUSPENSION_2_AT) return { tier: 4, label: `${L.SUSPENSION_2_DAYS}-Day Suspension (${n} / ${L.DEACTIVATION_AT})` };
-  if (n >= L.SUSPENSION_1_AT) return { tier: 3, label: `${L.SUSPENSION_1_DAYS}-Day Suspension (${n} / ${L.DEACTIVATION_AT})` };
-  if (n >= L.ADMIN_REVIEW_AT) return { tier: 2, label: `Administrative Review (${n} / ${L.DEACTIVATION_AT})` };
-  if (n >= L.WARNING_AT) return { tier: 1, label: `Warning Issued (${n} / ${L.DEACTIVATION_AT})` };
-  return { tier: 0, label: `Compliant (0 / ${L.DEACTIVATION_AT})` };
+  const labels: Record<StrikeLadderTier['tier'], string> = {
+    0: 'Good Standing',
+    1: 'Warning',
+    2: 'Administrative Review',
+    3: `${L.SUSPENSION_1_DAYS}-Day Suspension`,
+    4: `${L.SUSPENSION_2_DAYS}-Day Suspension`,
+    5: 'Deactivation Review',
+  };
+  return { tier, label: labels[tier] };
 }

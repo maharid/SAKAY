@@ -235,3 +235,74 @@ describe('requireRole', () => {
     } finally { await s2.close(); }
   });
 });
+
+describe('requireRole: LGU / TODA inactivity timeout (migration 20261109000001)', () => {
+  const S_LIVE = uuid(801), S_IDLE = uuid(802), S_TODA_IDLE = uuid(803), S_PAX = uuid(804);
+  const tLguLive = fakeJwt(3600, { session_id: S_LIVE });
+  const tLguIdle = fakeJwt(3600, { session_id: S_IDLE });
+  const tTodaIdle = fakeJwt(3600, { session_id: S_TODA_IDLE });
+  const tPax = fakeJwt(3600, { session_id: S_PAX });
+  const tLguNoSession = fakeJwt();
+  const idle = new Set([S_IDLE, S_TODA_IDLE, S_PAX]);
+  const db = fakeSupabase({
+    users: { [tLguLive]: { id: U_LGU }, [tLguIdle]: { id: U_LGU }, [tTodaIdle]: { id: U_TODA }, [tPax]: { id: U_PAX }, [tLguNoSession]: { id: U_LGU } },
+    tables: {
+      lgu_admin: [{ auth_user_id: U_LGU, admin_id: uuid(101), account_status: 'Active' }],
+      toda_admin: [{ auth_user_id: U_TODA, admin_id: uuid(201), toda_id: uuid(900), account_status: 'Active' }],
+      driver: [],
+      passenger: [{ auth_user_id: U_PAX, passenger_id: uuid(401), account_status: 'Active', contact_number: '+639170000004' }],
+    },
+    rpc: { admin_session_status: (args) => ({ data: { admin: true, live: !idle.has(String(args.p_session_id)) } }) },
+  });
+  const auth = createAuth({ supabase: db as any });
+  const app = express();
+  app.get('/lgu', auth.requireAuth, auth.requireRole('lgu'), (_req, res) => res.json({ ok: true }));
+  app.get('/toda', auth.requireAuth, auth.requireRole('toda'), (_req, res) => res.json({ ok: true }));
+  app.get('/passenger', auth.requireAuth, auth.requireRole('passenger'), (_req, res) => res.json({ ok: true }));
+  let srv: Awaited<ReturnType<typeof listen>>;
+  before(async () => { srv = await listen(app); });
+  after(async () => { await srv.close(); });
+
+  it('lets a live LGU session through', async () => {
+    const r = await call(`${srv.url}/lgu`, { token: tLguLive });
+    assert.equal(r.status, 200);
+  });
+  it('refuses an LGU session idle for an hour with 401 SAKAY_SESSION_EXPIRED', async () => {
+    const r = await call(`${srv.url}/lgu`, { token: tLguIdle });
+    assert.equal(r.status, 401);
+    assert.equal(r.json.code, 'SAKAY_SESSION_EXPIRED');
+    assert.match(r.json.error, /1 hour of inactivity/);
+  });
+  it('refuses an idle TODA session the same way', async () => {
+    const r = await call(`${srv.url}/toda`, { token: tTodaIdle });
+    assert.equal(r.status, 401);
+    assert.equal(r.json.code, 'SAKAY_SESSION_EXPIRED');
+  });
+  it('never checks a passenger (no administrator row), whatever the session', async () => {
+    const before = db.calls.rpc.filter((c) => c.name === 'admin_session_status').length;
+    const r = await call(`${srv.url}/passenger`, { token: tPax });
+    assert.equal(r.status, 200);
+    assert.equal(db.calls.rpc.filter((c) => c.name === 'admin_session_status').length, before);
+  });
+  it('a token without a session id is judged by its role only', async () => {
+    const r = await call(`${srv.url}/lgu`, { token: tLguNoSession });
+    assert.equal(r.status, 200);
+  });
+  it('a database without the migration (function missing) does not take the admin routes down', async () => {
+    const tOld = fakeJwt(3600, { session_id: uuid(805) });
+    const old = fakeSupabase({
+      users: { [tOld]: { id: U_LGU } },
+      tables: { lgu_admin: [{ auth_user_id: U_LGU, admin_id: uuid(101), account_status: 'Active' }], toda_admin: [], driver: [], passenger: [] },
+    });
+    const a2 = createAuth({ supabase: old as any });
+    const app2 = express();
+    app2.get('/lgu', a2.requireAuth, a2.requireRole('lgu'), (_req, res) => res.json({ ok: true }));
+    const s2 = await listen(app2);
+    try {
+      const r = await call(`${s2.url}/lgu`, { token: tOld });
+      assert.equal(r.status, 200);
+    } finally {
+      await s2.close();
+    }
+  });
+});

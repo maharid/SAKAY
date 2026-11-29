@@ -122,6 +122,8 @@ export interface SharedRequestView {
   estimatedDistanceKm: number | null;
   /** The passengers already on this trip */
   currentPartySize: number;
+  /** The tricycle's seats, as the database counts them (null from a database before 20261108000001: the app's FARE_SEAT_CAPACITY is the same number) */
+  seatCapacity: number | null;
   hostProgressPct: number | null;
   /** How far the second pickup is from the stop the trip is heading to now, and how many metres each party's ride grows */
   pickupGapM: number | null;
@@ -149,11 +151,13 @@ export function parseSharedRequest(data: unknown): SharedRequestView | null {
     dropoffLongitude: num(d.dropoff_longitude),
     estimatedDistanceKm: num(d.estimated_distance_km),
     currentPartySize: num(d.current_party_size) ?? 1,
+    seatCapacity: num(d.seat_capacity),
     hostProgressPct: num(d.host_progress_pct),
     pickupGapM: num(d.pickup_gap_m),
     firstAddedM: num(d.first_added_m),
     secondAddedM: num(d.second_added_m),
-    windowSeconds: num(d.window_seconds) ?? 15,
+    // the window the database gave this request (25 s since 20261108000001); without it, the seconds it reports as left are the most that can be shown
+    windowSeconds: num(d.window_seconds) ?? Math.max(1, num(d.seconds_remaining) ?? 1),
     secondsRemaining: num(d.seconds_remaining) ?? 0,
     expiresAt: str(d.expires_at),
     serverNow: str(d.server_time),

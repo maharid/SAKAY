@@ -9,16 +9,18 @@ import { SETTINGS_CATEGORIES, SETTINGS_WIDE_QUERY, SettingsNav } from '../compon
 import type { SettingsCategoryId } from '../components/settings/SettingsNav';
 import { SettingsPanel } from '../components/settings/SettingsPanel';
 import { SupportFeedbackPanel } from '../components/settings/SupportFeedbackPanel';
+import { UserGuidesPanel } from '../components/settings/UserGuidesPanel';
 import { OPS_BORDER, opsCardSx } from '../components/operations/operationsTheme';
 
 // What each category shows, and whether its rows are a list of settings (a thin line between them) or one piece of content
-const PANELS: Record<SettingsCategoryId, { content: React.ReactNode; divided: boolean }> = {
+const panels = (openGuides: () => void): Record<SettingsCategoryId, { content: React.ReactNode; divided: boolean }> => ({
   preferences: { content: <PreferencesPanel />, divided: true },
   account: { content: <AccountSecurityPanel />, divided: true },
-  support: { content: <SupportFeedbackPanel />, divided: true },
+  guides: { content: <UserGuidesPanel />, divided: false },
+  support: { content: <SupportFeedbackPanel onOpenGuides={openGuides} />, divided: false },
   legal: { content: <LegalPrivacyPanel />, divided: false },
   about: { content: <AboutPanel />, divided: false },
-};
+});
 
 // Settings: ONE card in the middle of the page area. The categories are on its left (a row of tabs along its top on a narrow screen) and the settings of the
 // chosen category fill the rest. Sizes come from the space that is left, not from fixed numbers:
@@ -29,6 +31,7 @@ const PANELS: Record<SettingsCategoryId, { content: React.ReactNode; divided: bo
 export const TodaSettingsPage: React.FC = () => {
   const wide = useMediaQuery(SETTINGS_WIDE_QUERY, { noSsr: true });
   const [category, setCategory] = useState<SettingsCategoryId>('preferences');
+  const PANELS = panels(() => setCategory('guides'));
 
   return (
     <Box

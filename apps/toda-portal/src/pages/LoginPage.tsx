@@ -22,6 +22,7 @@ import logoTextOrange from '@sakay/shared/assets/images/webp/logo-text-orange.we
 import splashBg from '@sakay/shared/assets/images/webp/splash-bg.webp';
 import { useAuth } from '../contexts/AuthContext';
 import { SakayToast } from '../components/common/SakayToast';
+import { consumeSessionExpiredFlag } from '@sakay/shared';
 
 const inputStyles = {
   '& .MuiOutlinedInput-root': {
@@ -116,6 +117,11 @@ export const LoginPage: React.FC = () => {
   };
 
   const [activeAuthError, setActiveAuthError] = useState<string | null>(null);
+  // Shown once after the 1-hour inactivity sign-out (the flag is set by AuthContext and removed when read)
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (consumeSessionExpiredFlag('toda')) setSessionNotice('You were signed out after 1 hour of inactivity. Please sign in again.');
+  }, []);
 
   useEffect(() => {
     if (authError) setActiveAuthError(authError);
@@ -400,6 +406,7 @@ export const LoginPage: React.FC = () => {
 
       {/* Global Snackbar for Form-Level Warnings */}
       <SakayToast message={displayError || localSuccess || null} severity={displayError ? 'error' : 'success'} autoHideDuration={5000} onClose={handleCloseSnackbar} anchorOrigin={{ vertical: 'top', horizontal: 'center' }} />
+      <SakayToast message={displayError || localSuccess ? null : sessionNotice} severity="info" autoHideDuration={8000} onClose={() => setSessionNotice(null)} anchorOrigin={{ vertical: 'top', horizontal: 'center' }} />
     </Box>
   );
 };

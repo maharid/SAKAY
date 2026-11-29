@@ -130,15 +130,20 @@ describe('the driver\'s request', () => {
   const row = {
     match_id: 'm1', booking_id: 'b2', passenger_first_name: 'Maria', passenger_count: 2, pickup_address: 'Ilaya Market', pickup_latitude: 13.41, pickup_longitude: 121.18,
     dropoff_address: 'Calapan Port', dropoff_latitude: 13.43, dropoff_longitude: 121.19, estimated_distance_km: 3.4, current_party_size: 1, host_progress_pct: 0,
-    pickup_gap_m: 150, first_added_m: 0, second_added_m: 12, window_seconds: 15, seconds_remaining: 14, expires_at: '2026-10-12T10:00:20Z', server_time: '2026-10-12T10:00:05Z',
+    pickup_gap_m: 150, first_added_m: 0, second_added_m: 12, window_seconds: 25, seconds_remaining: 24, seat_capacity: 4, expires_at: '2026-10-12T10:00:30Z', server_time: '2026-10-12T10:00:05Z',
   };
   it('reads the request, and nothing when there is none', async () => {
     const v = parseSharedRequest(row);
     assert.ok(v);
     assert.equal(v.passengerFirstName, 'Maria');
     assert.equal(v.passengerCount, 2);
-    assert.equal(v.windowSeconds, 15);
-    assert.equal(v.secondsRemaining, 14);
+    assert.equal(v.windowSeconds, 25);
+    assert.equal(v.secondsRemaining, 24);
+    assert.equal(v.seatCapacity, 4);
+    // a database before 20261108000001 sends no seat capacity; a row without a window never shows more than the seconds the database says are left
+    const old = parseSharedRequest({ ...row, seat_capacity: undefined, window_seconds: undefined });
+    assert.equal(old?.seatCapacity, null);
+    assert.equal(old?.windowSeconds, 24);
     assert.equal(parseSharedRequest(null), null);
     assert.equal(parseSharedRequest({ booking_id: 'x' }), null);
     const c = fakeClient(row);
@@ -203,9 +208,9 @@ describe('what the Trip Details panel says about matching', () => {
 });
 
 describe('the numbers', () => {
-  it('a Shared booking may declare one seat fewer than the tricycle has (a seat stays free for the second booking); 4 book Solo', () => {
+  it('a Shared booking may declare at most 2 passengers (the 4 seats shared by the 2 bookings, 20261107000001); 3 or 4 book Solo', () => {
     assert.equal(FARE_SEAT_CAPACITY, 4);
-    assert.equal(SHARED_BOOKING_MAX_PASSENGERS, 3);
+    assert.equal(SHARED_BOOKING_MAX_PASSENGERS, 2);
     assert.equal(SHARED_TRIP_MAX_BOOKINGS, 2);
     assert.equal(RIDE_SHARING_CUTOFF_PERCENT, 50);
     assert.equal(SHARED_TRIP_PASSENGER_RESPONSE_SECONDS, 20);

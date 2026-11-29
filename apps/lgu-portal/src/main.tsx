@@ -79,6 +79,10 @@ const theme = createTheme({
           fontSize: '14px',
         },
         notchedOutline: {
+          // MUI lifts the outline by 5px (top: -5) to make room for the label gap (the legend). This theme hides the legend, so without this the orange
+          // border sits 5px above the field while the focus ring (the box-shadow above) is drawn around the field itself: the glow looked off-centre on the
+          // sign-in and registration pages (the signed-in pages already get top: 0 from densityTheme.ts; the TODA portal's theme has the same line).
+          top: 0,
           '& legend': {
             display: 'none',
           },

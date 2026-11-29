@@ -19,13 +19,21 @@ import { supabase } from '../../../services/supabaseClient';
 import { useLanguage } from '../../../utils/LanguageContext';
 import { useDriverSession } from '../../../contexts/DriverSessionContext';
 import SakayToast from '../../../common/components/SakayToast';
-import SharedLegSwitcher from '../../../common/components/SharedLegSwitcher';
+import SharedTripCard from '../../../common/components/SharedTripCard';
+import SharedPassengerSections from '../../../common/components/SharedPassengerSections';
 import BookingGivenAwayDialog from '../../../common/components/BookingGivenAwayDialog';
+import { RoadIssueSheet } from '../../../common/components/RoadIssueSheet';
+import { SharedTripReminderDialog } from '../../../common/components/SharedTripReminderDialog';
+import { markSharedReminderSeen, shouldShowSharedReminder } from '../../../utils/sharedReminder';
 import BookingCancelledDialog from '../../../common/components/BookingCancelledDialog';
 import { useAssignedBookingClocks } from '../../../hooks/useAssignedBookingClocks';
 import EnRouteNotices from '../../trip-management/components/EnRouteNotices';
 import { DriverLocationNotice } from '../../../common/components/DriverPresenceNotices';
-import { arrivalZoneHint } from '../../../utils/arrivalHint';
+import { arrivalZoneHint, arrivalZoneStatus } from '../../../utils/arrivalHint';
+import { usePickupZone } from '../../../hooks/usePickupZone';
+import { useSharedTrip } from '../../../hooks/useSharedTrip';
+import { useSharedDropoffOrder } from '../../../hooks/useSharedDropoffOrder';
+import { OtherPassengerEarlyEnd } from '../../../common/components/OtherPassengerEarlyEnd';
 import {
   CollapsibleSheet,
   TripDetailsPanel,
@@ -38,16 +46,23 @@ import {
   useMeasuredSize,
   useSafeAreaInsets,
   useStaleSignal,
+  type DriverCancelReason,
 } from '@sakay/shared';
 
 export const DriverNavigation: React.FC = () => {
   const { language } = useLanguage();
-  const { profile, setProfile, liveFix, locationIssue } = useDriverSession();
+  const { profile, setProfile, liveFix, locationIssue, refreshPresence } = useDriverSession();
   const profileRef = useRef(profile);
   profileRef.current = profile;
   const navigate = useNavigate();
   const location = useLocation();
   const bookingId = (location.state as { bookingId?: string })?.bookingId || '';
+  // The first booking of a Shared Trip was just accepted: remind the driver, once, that another request may come while he drives (pull over before answering)
+  const [sharedReminderOpen, setSharedReminderOpen] = useState(() =>
+    shouldShowSharedReminder(bookingId, Boolean((location.state as { sharedReminder?: boolean } | null)?.sharedReminder))
+  );
+  // Shared Trip (Section 14): the stops of the pairing in the order the database planned them, and where each stands (null on an ordinary trip)
+  const sharedTripAsStored = useSharedTrip(bookingId);
 
   const [booking, setBooking] = useState<any>(null);
   // The direction and speed the phone reported for THIS position (never for an older one): they only turn the marker's arrow and bring the map in close
@@ -63,6 +78,8 @@ export const DriverNavigation: React.FC = () => {
     }),
     [profile.currentLat, profile.currentLng, driverHeading, driverSpeed]
   );
+  // Shared Trip: the nearer destination is dropped off first (by road distance, decided once both are on board and stored for every screen)
+  const sharedTrip = useSharedDropoffOrder(sharedTripAsStored, bookingId, driverLocation);
   // The map: its camera controls, what covers it (so the camera frames what is really visible), and whether the position is still refreshing
   const mapRef = useRef<MapViewHandle>(null);
   const driverFixStale = useStaleSignal(liveFix, 30_000);
@@ -82,6 +99,9 @@ export const DriverNavigation: React.FC = () => {
   // open only when the driver opens it: nothing about the trip opens or closes the card
   const [sheetExpanded, setSheetExpanded] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  // Rules 8.4 / 15.3: a road that stops the driver (heavy traffic, a closed or blocked road) gives the booking back from THIS screen too, at any stage before boarding
+  const [cancelModalOpen, setCancelModalOpen] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   // Rules 8 / 9: the system's warning to a driver who has not started, and the notice that it gave the booking to another driver
   const clocks = useAssignedBookingClocks(bookingId, true);
 
@@ -168,12 +188,29 @@ export const DriverNavigation: React.FC = () => {
 
   const handleArrivedAtPickup = () => arriveFlight.run(recordArrivalAtPickup);
 
+  // The database records the reason, applies the policy (no strike for a road reason) and puts the booking straight back into the search for another driver
+  const handleConfirmCancelTrip = async (reasonCode: DriverCancelReason) => {
+    setCancelling(true);
+    const { data, error } = await supabase.rpc('driver_cancel_booking', { p_booking_id: bookingId, p_reason_code: reasonCode, p_note: null });
+    setCancelling(false);
+    setCancelModalOpen(false);
+    const result = data as { success?: boolean; error?: string } | null;
+    if (error || !result?.success) {
+      setToastMessage(result?.error || (language === 'tl' ? 'Hindi makansela ang booking. Pakisubukang muli.' : 'The booking could not be cancelled. Please try again.'));
+      return;
+    }
+    refreshPresence();
+    navigate('/driver/home', { replace: true });
+  };
+
   const passengerName = booking?.passenger_name || 'Passenger';
   const passengerPhone = booking?.passenger_phone || '';
   const pickupAddress = booking?.pickup_address || 'JP Rizal St. Central Terminal, Calapan City';
   const fare = booking?.estimated_fare ?? 0;
   const pickupLat = Number(booking?.pickup_latitude) || 13.4150;
   const pickupLng = Number(booking?.pickup_longitude) || 121.1825;
+  // Rule 10.1: Arrived is offered only from inside the pickup zone, on a fresh and accurate fix (the same reading the database applies when the tap arrives)
+  const zone = usePickupZone(liveFix, booking?.pickup_latitude ? { lat: Number(booking.pickup_latitude), lng: Number(booking.pickup_longitude) } : null);
   const pickupDistanceKm = calculateDistanceKm(driverLocation.lat, driverLocation.lng, pickupLat, pickupLng);
   const etaMinutes = Math.max(1, Math.round((pickupDistanceKm / 20) * 60));
   const tl = language === 'tl';
@@ -194,10 +231,24 @@ export const DriverNavigation: React.FC = () => {
     <Box sx={{ width: '100%', height: '100%', backgroundColor: '#E3ECEF', display: 'flex', flexDirection: 'column', position: 'relative' }}>
       <SakayToast message={toastMessage} severity="warning" onClose={() => setToastMessage(null)} />
 
-      {/* Shared Trip (Section 14): the second passenger's leg is one tap away; nothing is shown on an ordinary trip */}
-      <SharedLegSwitcher bookingId={bookingId} top={`calc(var(--safe-area-top) + ${banner.height + 24}px)`} />
-
       <BookingGivenAwayDialog open={clocks.bookingGone} language={language} onClose={() => navigate('/driver/home', { replace: true })} />
+      <SharedTripReminderDialog
+        open={sharedReminderOpen && !clocks.bookingGone}
+        language={language}
+        onClose={() => {
+          markSharedReminderSeen(bookingId);
+          setSharedReminderOpen(false);
+        }}
+      />
+
+      {/* "Can't Continue": the road (or the vehicle, or safety) stops the driver; the booking goes to another driver without a strike */}
+      <RoadIssueSheet
+        open={cancelModalOpen}
+        onClose={() => setCancelModalOpen(false)}
+        onConfirm={handleConfirmCancelTrip}
+        language={language}
+        busy={cancelling}
+      />
       {/* The passenger (or the system) cancelled while the driver was on the way: say who, and the reason when there is one */}
       <BookingCancelledDialog
         open={Boolean(clocks.cancellation)}
@@ -308,7 +359,12 @@ export const DriverNavigation: React.FC = () => {
             {/* Rule 17.4: the server is not getting this phone's position (no connection, or a position that is not good enough) */}
             <DriverLocationNotice issue={locationIssue} />
 
-            <EnRouteNotices bookingId={bookingId} language={language} stallWarnedAt={clocks.stallWarnedAt} onMessage={setToastMessage} />
+            <EnRouteNotices bookingId={bookingId} language={language} stallWarnedAt={clocks.stallWarnedAt} onMessage={setToastMessage} onCannotProceed={() => setCancelModalOpen(true)} />
+
+            {/* Shared Trip: the stops in order, each done / current / to come; a step of the other passenger opens that passenger's trip (nothing is shown on an ordinary trip) */}
+            {/* the OTHER passenger on board asking to end early reaches the driver at once, whatever the drop-off order */}
+            <OtherPassengerEarlyEnd trip={sharedTrip} bookingId={bookingId} language={language === 'tl' ? 'tl' : 'en'} />
+            {sharedTrip && <SharedTripCard trip={sharedTrip} bookingId={bookingId} language={language} driver={driverLocation} />}
 
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0 }}>
@@ -336,7 +392,14 @@ export const DriverNavigation: React.FC = () => {
             </Box>
           </Box>
         }
-        details={<TripDetailsPanel view={tripDetails} language={language} variant="plain" defaultExpanded />}
+        details={
+          sharedTrip ? (
+            // a Shared Trip has two passengers: each one's details are a section of their own, opened and closed on its own
+            <SharedPassengerSections trip={sharedTrip} bookingId={bookingId} language={language} currentView={tripDetails} />
+          ) : (
+            <TripDetailsPanel view={tripDetails} language={language} variant="plain" defaultExpanded />
+          )
+        }
         actions={
           <>
             {/* Arrival Confirmation Action Button */}
@@ -344,12 +407,15 @@ export const DriverNavigation: React.FC = () => {
               variant="contained"
               fullWidth
               onClick={handleArrivedAtPickup}
-              disabled={arriveFlight.busy}
+              disabled={arriveFlight.busy || !zone.inZone}
               startIcon={<CheckCircleIcon />}
               sx={{
                 minHeight: 52,
                 borderRadius: '14px',
-                '&.Mui-disabled': { backgroundColor: '#FF6600', color: '#FFFFFF', opacity: 0.75 },
+                // saving: the usual orange, dimmed; not at the pickup yet: a plain grey button that says so (the line under it says how far)
+                '&.Mui-disabled': arriveFlight.busy
+                  ? { backgroundColor: '#FF6600', color: '#FFFFFF', opacity: 0.75 }
+                  : { backgroundColor: '#E2E8F0', color: '#475569' },
                 backgroundColor: '#FF6600',
                 color: '#FFFFFF',
                 fontWeight: 700,
@@ -365,7 +431,7 @@ export const DriverNavigation: React.FC = () => {
             </Button>
             {/* Rule 10.1: the database accepts Arrived only from the pickup, on a clear GPS fix (the radius is the one in the policy config) */}
             <Typography sx={{ fontSize: '12px', color: '#475569', textAlign: 'center', fontWeight: 500, lineHeight: 1.35 }}>
-              {arrivalZoneHint(tl)}
+              {zone.inZone || zone.reason !== 'no_fix' ? arrivalZoneStatus(tl, zone) : arrivalZoneHint(tl)}
             </Typography>
           </>
         }

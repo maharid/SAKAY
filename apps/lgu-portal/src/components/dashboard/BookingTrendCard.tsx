@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Box, Typography } from '@mui/material';
 import RouteIcon from '@mui/icons-material/Route';
-import type { VolumeRow } from '@sakay/shared';
+import { chartRevealSx, useChartReveal, type VolumeRow } from '@sakay/shared';
 
 import { DashboardCard, DashboardEmpty } from './DashboardCard';
 import { FONT } from '../../styles/density';
@@ -40,6 +40,8 @@ const changeText = (current: number, previous: number): string | undefined => {
 
 export const BookingTrendCard: React.FC<BookingTrendCardProps> = ({ days = [], previousTotal = 0, loading = false }) => {
   const [hovered, setHovered] = useState<number | null>(null);
+  // the line draws from the left, then its area and points fade in, the first time the card is seen (styles/chartMotion.ts)
+  const reveal = useChartReveal<HTMLDivElement>();
 
   const total = days.reduce((n, d) => n + d.total, 0);
   const completed = days.reduce((n, d) => n + d.completed, 0);
@@ -83,7 +85,7 @@ export const BookingTrendCard: React.FC<BookingTrendCardProps> = ({ days = [], p
             {total.toLocaleString()} {plural(total, 'request', 'requests')} in 7 days, {completed.toLocaleString()} completed
             {total > 0 ? ` (${Math.round((completed / total) * 100)}%)` : ''}.
           </Typography>
-          <Box sx={{ width: '100%', height: 260, position: 'relative', mt: 'auto' }}>
+          <Box ref={reveal.ref} sx={{ width: '100%', height: 260, position: 'relative', mt: 'auto', ...chartRevealSx(reveal.state) }}>
             <svg viewBox={`0 0 ${WIDTH} 240`} style={{ width: '100%', height: '100%', overflow: 'visible' }} role="group" aria-label={`Booking requests per day, last 7 days: ${points.map((p) => `${p.label} ${p.total}`).join(', ')}`}>
               <defs>
                 <linearGradient id="bookingAreaGrad" x1="0" y1="0" x2="0" y2="1">
@@ -104,12 +106,14 @@ export const BookingTrendCard: React.FC<BookingTrendCardProps> = ({ days = [], p
                 );
               })}
 
-              <path d={areaPath} fill="url(#bookingAreaGrad)" />
-              <path d={linePath} fill="none" stroke="var(--sakay-orange)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+              <path d={areaPath} fill="url(#bookingAreaGrad)" data-chart-fade="" style={{ ['--chart-fade-delay' as string]: '350ms' }} />
+              <path d={linePath} pathLength={1} data-chart-line="" fill="none" stroke="var(--sakay-orange)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
 
               {points.map((pt, idx) => (
                 <g
                   key={pt.key}
+                  data-chart-fade=""
+                  style={{ ['--chart-fade-delay' as string]: `${300 + Math.min(idx, 6) * 60}ms`, cursor: 'pointer', outline: 'none' }}
                   tabIndex={0}
                   role="img"
                   aria-label={`${pt.label}: ${pt.total} ${plural(pt.total, 'request', 'requests')}, ${pt.completed} completed, ${pt.cancelled} cancelled, ${pt.noDriverFound} with no driver found`}
@@ -117,7 +121,6 @@ export const BookingTrendCard: React.FC<BookingTrendCardProps> = ({ days = [], p
                   onMouseLeave={() => setHovered(null)}
                   onFocus={() => setHovered(idx)}
                   onBlur={() => setHovered(null)}
-                  style={{ cursor: 'pointer', outline: 'none' }}
                 >
                   {/* a wide invisible target, so a day is easy to point at */}
                   <rect x={pt.x - Math.max(step / 2, 14)} y={TOP - 10} width={Math.max(step, 28)} height={BOTTOM - TOP + 40} fill="transparent" />

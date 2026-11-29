@@ -11,6 +11,7 @@ import type { PortalLanguage } from './language';
 const EN = {
   'nav.preferences': 'Preferences',
   'nav.account': 'Account & Security',
+  'nav.guides': 'User Guides',
   'nav.support': 'Support & Feedback',
   'nav.legal': 'Legal & Privacy',
   'nav.about': 'About SAKAY',

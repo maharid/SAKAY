@@ -1,262 +1,118 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Box from "@mui/material/Box";
+import ButtonBase from "@mui/material/ButtonBase";
 import Typography from "@mui/material/Typography";
-import Paper from "@mui/material/Paper";
-import Button from "@mui/material/Button";
-import Accordion from "@mui/material/Accordion";
-import AccordionSummary from "@mui/material/AccordionSummary";
-import AccordionDetails from "@mui/material/AccordionDetails";
-import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
-import PhoneIcon from "@mui/icons-material/Phone";
+import ChevronRightIcon from "@mui/icons-material/ChevronRight";
+import PhoneOutlinedIcon from "@mui/icons-material/PhoneOutlined";
 import ReportProblemOutlinedIcon from "@mui/icons-material/ReportProblemOutlined";
 import TrackChangesOutlinedIcon from "@mui/icons-material/TrackChangesOutlined";
-import HelpOutlinedIcon from "@mui/icons-material/HelpOutlined";
 
-import Divider from "@mui/material/Divider";
 import PageHeader from "../../../common/components/PageHeader";
 import { useLanguage } from "../../../utils/LanguageContext";
-import { activateWithKeyboard } from "@sakay/shared";
+import { supabase } from "../../../services/supabaseClient";
+import { HOTLINE_NUMBERS } from "../../ride-booking/components/Dashboard/TulongDialog";
+import { HELP_FONT, HELP_INK, HELP_LINE, HELP_MUTED, HELP_SOFT_LINE, HelpHub, PASSENGER_HELP, helpViewTitle, type HelpView } from "@sakay/shared";
 
-const FAQS_TL = [
-  {
-    q: "Paano kinakalkula ang pamasahe sa SAKAY?",
-    a: "Ang pamasahe ay nakabatay sa Opisyal na Calapan City TODA Fare Matrix. Ang Solo Ride (Charter) ay may base fare na ₱15 na minumultiplicar sa 4 (kabuuang ₱60 para sa buong sakay) dagdag ang karagdagang distansya. Ang Shared Ride naman ay ipinapamahagi nang patas batay sa aktwal na sakay.",
-  },
-  {
-    q: "Paano mag-report ng drayber o nawalang gamit?",
-    a: "Maaari kang magpasa ng opisyal na ulat gamit ang 'Mag-report ng Insidente' button sa ibaba. Siguraduhing ilagay ang Body Number o Plate Number ng tricycle.",
-  },
-  {
-    q: "Ano ang dapat gawin kung magkaroon ng emergency habang bumabiyahe?",
-    a: "Tumawag agad sa TODA Hotline o Calapan Transport Office sa pamamagitan ng mabilis na call button sa itaas.",
-  },
-  {
-    q: "Maaari ko bang baguhin ang aking paboritong ruta?",
-    a: "Opo, sa 'Mga Naka-save na Lugar' maaari mong i-update o baguhin ang iyong mga paboritong lokasyon anumang oras.",
-  },
-];
+/** One tappable row of the menu's lower card: an icon, a label, an optional second line */
+const QuickRow: React.FC<{ icon: React.ReactNode; label: string; detail?: string; onClick?: () => void; href?: string; first?: boolean; danger?: boolean }> = ({
+  icon,
+  label,
+  detail,
+  onClick,
+  href,
+  first,
+  danger,
+}) => (
+  <ButtonBase
+    component={href ? "a" : "button"}
+    href={href}
+    onClick={onClick}
+    sx={{
+      width: "100%",
+      display: "grid",
+      gridTemplateColumns: "24px minmax(0, 1fr) auto",
+      alignItems: "center",
+      columnGap: 1.5,
+      textAlign: "left",
+      px: 2,
+      py: 1.5,
+      minHeight: 56,
+      borderTop: first ? "none" : `1px solid ${HELP_SOFT_LINE}`,
+      color: HELP_INK,
+      textDecoration: "none",
+      "&:hover": { bgcolor: "#F8FAFC" },
+      "& svg": { fontSize: 20 },
+    }}
+  >
+    <Box aria-hidden="true" sx={{ color: danger ? "#DC2626" : "#64748B", display: "flex" }}>
+      {icon}
+    </Box>
+    <Box sx={{ minWidth: 0 }}>
+      <Typography sx={{ fontFamily: HELP_FONT, fontSize: "15px", fontWeight: 600, color: HELP_INK }}>{label}</Typography>
+      {detail && <Typography sx={{ fontFamily: HELP_FONT, fontSize: "13px", color: HELP_MUTED }}>{detail}</Typography>}
+    </Box>
+    <ChevronRightIcon aria-hidden="true" sx={{ color: "#94A3B8" }} />
+  </ButtonBase>
+);
 
-const FAQS_EN = [
-  {
-    q: "How are SAKAY fares calculated?",
-    a: "Fares strictly adhere to the Official Calapan City TODA Fare Matrix. Solo Trip rides start at a base fare of ₱15 multiplied by 4 (total ₱60 for chartering the full vehicle) plus distance. Shared rides divide the tariff proportionately among passengers.",
-  },
-  {
-    q: "How do I report a driver or lost item?",
-    a: "You can submit an official report using the 'Report an Incident' button below. Be sure to provide the Tricycle Body Number or Plate Number.",
-  },
-  {
-    q: "What should I do during an emergency trip?",
-    a: "Immediately contact the TODA Hotline or Calapan Transport Office using the quick call button above.",
-  },
-  {
-    q: "Can I update my favorite saved routes?",
-    a: "Yes, under 'Saved Places' you can add, edit, or delete your frequent destinations anytime.",
-  },
-];
+const SectionLabel: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <Typography component="h2" sx={{ fontFamily: HELP_FONT, fontSize: "13px", fontWeight: 600, color: HELP_MUTED, mb: 1, px: 0.5 }}>
+    {children}
+  </Typography>
+);
 
+/**
+ * Help & Support: three areas (User Guides, FAQs, Submit a Ticket), one at a time. Below the three, the trip shortcuts the page always had (report an incident,
+ * follow a report) and the hotline, as plain rows instead of large cards. The hotline numbers are the dialog's (one source).
+ */
 const SupportPage: React.FC = () => {
   const { language } = useLanguage();
   const navigate = useNavigate();
-  const [expanded, setExpanded] = useState<string | false>(false);
+  const [view, setView] = useState<HelpView>("menu");
+  const tl = language === "tl";
+  const lang = tl ? "tl" : "en";
 
-  const faqs = language === "tl" ? FAQS_TL : FAQS_EN;
-
-  const handleChange = (panel: string) => (_: React.SyntheticEvent, isExpanded: boolean) => {
-    setExpanded(isExpanded ? panel : false);
-  };
+  const footer = (
+    <>
+      <Box component="section">
+        <SectionLabel>{tl ? "Problema sa biyahe" : "Trip problems"}</SectionLabel>
+        <Box sx={{ bgcolor: "#FFFFFF", border: `1px solid ${HELP_LINE}`, borderRadius: "14px", overflow: "hidden" }}>
+          <QuickRow first icon={<ReportProblemOutlinedIcon />} label={tl ? "Mag-report ng Insidente" : "Report Incident"} onClick={() => navigate("/incident-report", { state: { from: "/support" } })} />
+          <QuickRow icon={<TrackChangesOutlinedIcon />} label={tl ? "Subaybayan ang Ulat" : "Track Reports"} onClick={() => navigate("/track-reports")} />
+        </Box>
+      </Box>
+      <Box component="section">
+        <SectionLabel>{tl ? "Hotline ng TODA" : "TODA hotline"}</SectionLabel>
+        <Box sx={{ bgcolor: "#FFFFFF", border: `1px solid ${HELP_LINE}`, borderRadius: "14px", overflow: "hidden" }}>
+          {HOTLINE_NUMBERS.map((n, i) => (
+            <QuickRow key={n.dial} first={i === 0} danger icon={<PhoneOutlinedIcon />} label={n.display} detail={tl ? n.kind.tl : n.kind.en} href={`tel:${n.dial}`} />
+          ))}
+        </Box>
+      </Box>
+    </>
+  );
 
   return (
-    <Box
-      sx={{
-        width: "100%",
-        height: "100%",
-        backgroundColor: "#FAFAFA",
-        display: "flex",
-        flexDirection: "column",
-      }}
-    >
+    <Box sx={{ width: "100%", height: "100%", backgroundColor: "#FAFAFA", display: "flex", flexDirection: "column" }}>
       <PageHeader
-        title={language === "tl" ? "Tulong at Suporta" : "Help & Support"}
-        onBack={() => navigate("/dashboard")}
+        title={helpViewTitle(view, lang, tl ? "Tulong at Suporta" : "Help & Support")}
+        onBack={() => (view === "menu" ? navigate("/dashboard") : setView("menu"))}
       />
-
       <Box
         className="hide-scrollbar"
-        sx={{
-          flexGrow: 1,
-          overflowY: "auto",
-          "& > *": { flexShrink: 0 },
-          p: 2.5,
-          display: "flex",
-          flexDirection: "column",
-          gap: 2.5,
-        }}
+        sx={{ flexGrow: 1, overflowY: "auto", "& > *": { flexShrink: 0 }, p: 2.5, pb: "calc(var(--safe-area-bottom, 0px) + 24px)" }}
       >
-        {/* Emergency Hotline Card */}
-        <Paper
-          elevation={0}
-          sx={{
-            p: 2.5,
-            borderRadius: "20px",
-            background: "linear-gradient(135deg, #0F172A 0%, #1E293B 100%)",
-            color: "#FFFFFF",
-            boxShadow: "0 4px 16px rgba(15, 23, 42, 0.15)",
-            display: "flex",
-            flexDirection: "column",
-            gap: 1.5,
-          }}
-        >
-          <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
-            <Box
-              sx={{
-                width: 44,
-                height: 44,
-                borderRadius: "14px",
-                backgroundColor: "rgba(255, 102, 0, 0.2)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <PhoneIcon sx={{ color: "#FF6600", fontSize: 24 }} />
-            </Box>
-            <Box>
-              <Typography sx={{ fontSize: "15px", fontWeight: 700, fontFamily: "Poppins, sans-serif" }}>
-                {language === "tl" ? "TODA & Transport Hotline" : "TODA & Transport Hotline"}
-              </Typography>
-              <Typography sx={{ fontSize: "12px", color: "#64748B", fontFamily: "Poppins, sans-serif" }}>
-                {language === "tl" ? "Calapan City Public Safety Office" : "Calapan City Public Safety Office"}
-              </Typography>
-            </Box>
-          </Box>
-
-          <Button
-            component="a"
-            href="tel:09171234567"
-            variant="contained"
-            startIcon={<PhoneIcon />}
-            sx={{
-              backgroundColor: "#FF6600",
-              color: "#FFFFFF",
-              borderRadius: "12px",
-              height: "44px",
-              fontSize: "14px",
-              fontWeight: 700,
-              textTransform: "none",
-              fontFamily: "Poppins, sans-serif",
-              boxShadow: "none",
-              "&:hover": { backgroundColor: "#E65C00", boxShadow: "none" },
-            }}
-          >
-            {language === "tl" ? "Tumawag Ngayon: 0917-123-4567" : "Call Hotline: 0917-123-4567"}
-          </Button>
-        </Paper>
-
-        {/* Action Buttons for Incident Reporting & Tracking */}
-        <Box sx={{ display: "flex", gap: 1.5 }}>
-          <Paper
-            elevation={0}
-            role="button"
-            tabIndex={0}
-            onKeyDown={activateWithKeyboard}
-            onClick={() => navigate("/incident-report")}
-            sx={{
-              flex: 1,
-              p: 2,
-              borderRadius: "16px",
-              backgroundColor: "#FFFFFF",
-              border: "1px solid #F1F5F9",
-              cursor: "pointer",
-              transition: "transform 0.15s ease",
-              "&:active": { transform: "scale(0.98)" },
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              textAlign: "center",
-              gap: 1,
-            }}
-          >
-            <ReportProblemOutlinedIcon sx={{ color: "#EF4444", fontSize: 32 }} />
-            <Typography sx={{ fontSize: "13px", fontWeight: 700, color: "#0F172A", fontFamily: "Poppins, sans-serif" }}>
-              {language === "tl" ? "Mag-report ng Insidente" : "Report Incident"}
-            </Typography>
-          </Paper>
-
-          <Paper
-            elevation={0}
-            role="button"
-            tabIndex={0}
-            onKeyDown={activateWithKeyboard}
-            onClick={() => navigate("/track-reports")}
-            sx={{
-              flex: 1,
-              p: 2,
-              borderRadius: "16px",
-              backgroundColor: "#FFFFFF",
-              border: "1px solid #F1F5F9",
-              cursor: "pointer",
-              transition: "transform 0.15s ease",
-              "&:active": { transform: "scale(0.98)" },
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              textAlign: "center",
-              gap: 1,
-            }}
-          >
-            <TrackChangesOutlinedIcon sx={{ color: "#FF6600", fontSize: 32 }} />
-            <Typography sx={{ fontSize: "13px", fontWeight: 700, color: "#0F172A", fontFamily: "Poppins, sans-serif" }}>
-              {language === "tl" ? "Subaybayan ang Ulat" : "Track Reports"}
-            </Typography>
-          </Paper>
-        </Box>
-
-        {/* Separator before FAQs */}
-        <Divider sx={{ my: 1.5, borderColor: "#E2E8F0" }} />
-
-        {/* FAQs Section */}
-        <Box>
-          <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5 }}>
-            <HelpOutlinedIcon sx={{ color: "#FF6600", fontSize: 20 }} />
-            <Typography sx={{ fontSize: "15px", fontWeight: 700, color: "#0F172A", fontFamily: "Poppins, sans-serif" }}>
-              {language === "tl" ? "Mga Madalas Itanong (FAQ)" : "Frequently Asked Questions"}
-            </Typography>
-          </Box>
-
-          <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-            {faqs.map((faq, idx) => {
-              const panelId = `panel_${idx}`;
-              return (
-                <Accordion
-                  key={idx}
-                  expanded={expanded === panelId}
-                  onChange={handleChange(panelId)}
-                  elevation={0}
-                  sx={{
-                    borderRadius: "14px !important",
-                    border: "1px solid #F1F5F9",
-                    "&:before": { display: "none" },
-                    backgroundColor: "#FFFFFF",
-                    overflow: "hidden",
-                  }}
-                >
-                  <AccordionSummary expandIcon={<ExpandMoreIcon sx={{ color: "#64748B" }} />}>
-                    <Typography sx={{ fontSize: "13px", fontWeight: 700, color: "#0F172A", fontFamily: "Poppins, sans-serif" }}>
-                      {faq.q}
-                    </Typography>
-                  </AccordionSummary>
-                  <AccordionDetails sx={{ borderTop: "1px solid #F8FAFC", pt: 1.5 }}>
-                    <Typography sx={{ fontSize: "12px", color: "#475569", lineHeight: 1.5, fontFamily: "Poppins, sans-serif" }}>
-                      {faq.a}
-                    </Typography>
-                  </AccordionDetails>
-                </Accordion>
-              );
-            })}
-          </Box>
-        </Box>
+        <HelpHub
+          content={PASSENGER_HELP}
+          client={supabase}
+          language={lang}
+          accent="#FF6600"
+          view={view}
+          onViewChange={setView}
+          onOpenGuides={() => navigate("/guides", { state: { from: "/support" } })}
+          footer={footer}
+        />
       </Box>
     </Box>
   );

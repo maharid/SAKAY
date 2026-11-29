@@ -1,0 +1,44 @@
+# Driver PWA field test (2026-11-28)
+
+Local only: nothing is committed, pushed or applied to any database. One new migration: `supabase/migrations/20261108000001_shared_request_window_and_toda_first_search.sql`.
+
+Several requests of this batch were already in the working tree from the 2026-11-24 batch (`docs/driver-pwa-ui-improvements-2026-11.md`), which was never committed or deployed, so a phone running the deployed app still shows the old screens. They were checked against the new requests and finished where they fell short.
+
+## What changed
+
+| # | Request | Result | Where |
+|---|---------|--------|-------|
+| 1 | No arrow on the bottom trip cards | Already done (2026-11-24): the Driver's Navigation and Active Trip cards have only the centred handle; tap, drag and keys still open and close them. | `CollapsibleSheet` (since the later 2026-11-28 UI batch the arrow is removed from the component itself, for every screen) |
+| 2 | Shared Trip as milestones | The timeline (stops in the order the database planned, done / current / to come) and the two collapsible passenger sections were already there. **New:** closed, the card is one milestone: "NEXT STOP · 3 OF 4 / Drop off Beah · Calapan Public Market" ("AT THE STOP" once arrived). | `SharedTripCard.tsx` |
+| 3 | Additional passenger request = first request | Already one card (`BookingRequestDialog`). **New:** "After accepting: 3 of 4 seats"; the figures never wrap; a two-line safety note ("Pull over before you answer. Declining is not a strike…"). | `DriverSharedRequestModal.tsx` |
+| 4 | Ride-type pills; Pay Using text | `RideTypeBadge` (icon left, left-aligned, one line) was already the only ride-type pill. The Passenger "Pay Using" pill text was made white earlier on 2026-11-28 (2.94:1 on the brand orange: see "Open"). | |
+| 5 | Pin overlap | **Layering rule (second request of the day):** a location pin (the user's / passenger's own pin, the driver's tricycle) is ALWAYS in front of the Pickup and Destination pins. It is enforced by the map itself: every location pin lives in its own Leaflet pane (`LOCATION_PANE`, z-index 640) above the marker pane of the places (600) and below tooltips (650) and popups (700), so no screen row, offset, zoom, GPS move or redraw can put a place over it. Applied on every map that has both: the Driver map, the Passenger map and the public shared-trip page. A place a location pin stands on still gets a taller stem so it can be identified, but stays behind the pin. Coordinates never move. | `mapMarkers.ts` (`LOCATION_PANE`), `placeMarkers.ts` (`ensureLocationPane`), Driver and Passenger `MapView.tsx`, `SharedTripMap.tsx` |
+| 6 | "Can't continue because of the road" | A real one-line button, **"Can't Continue"**, opens a new short sheet: six choices (Heavy traffic, Road closed, Road blocked, Unsafe to continue, Vehicle problem, Other road issue), one tap to pick and one to confirm, a two-line reminder. Each is an existing reason code the database accepts and never strikes (`heavy_traffic`, `road_closure_or_traffic`, `road_obstruction`, `safety_concern`, `vehicle_breakdown`, `other_road_condition`); the same `driver_cancel_booking` call: the booking goes back to the search, the passenger is told why, no strike. Fits a 360 × 640 screen without scrolling. The general cancel modal (other reasons) is unchanged. | `RoadIssueSheet.tsx`, `utils/roadIssueReasons.ts`, `EnRouteNotices.tsx`, `DriverNavigation.tsx`, `DriverActiveTrip.tsx` |
+| 7 | Shared Trip reminder | Right after accepting the **first** booking of a Shared Trip (before the pickup): "You may receive another passenger request while heading to your pickup. You'll hear a beep… Pull over safely before using your phone to accept." Once per booking (remembered on the phone), never for Solo, never for the second passenger, dismissed with one tap; navigation and GPS run behind it. | `SharedTripReminderDialog.tsx`, `utils/sharedReminder.ts`, `DriverIncomingRequestModal.tsx`, `DriverNavigation.tsx` |
+| 8 | Longer window for the additional passenger | **25 s** instead of 15 s, decided by the database: `shared_trip_constant('request_window_seconds')` sets the proposal's expiry (+ the usual 5 s delivery grace, never shown) and the window the app counts down (always to the database's own expiry, never longer). Decline or timeout: no strike, the booking back in the standard search; the 4 seats still checked. | migration (1), `SHARED_TRIP_REQUEST_WINDOW_SECONDS` |
+| 9 | TODA-first search and its picture | **Dispatch:** Tier 1 already asked only the pickup's TODA (the Priority TODA) within 600 m, but Tiers 2 and 3 mixed all TODAs, so an outsider 1.2 km away was asked before a Priority-TODA driver 1.5 km away. Now every tier asks the Priority TODA's eligible drivers first (shortest ETA among them), and other TODAs only when none of them is left in the radius. Eligibility, radii, timings and "nobody twice in a cycle" are unchanged. **Passenger:** `get_dispatch_status` now says whose drivers are asked (`search_scope` own_toda / all_todas, and the TODA's name); the screen says "Searching your TODA", "Expanding search area" or "Looking for another available driver" only when that is the engine's real state; the circle is a steady ring for the own TODA and the moving dashed ring once the search has gone wider. | migration (2, 3), `dispatchService.ts`, `utils/searchStage.ts`, `DriverSearchPanel.tsx`, `NewTrip.tsx`, Passenger `MapView.tsx` |
+
+## The migration (not applied)
+
+`20261108000001_shared_request_window_and_toda_first_search.sql` replaces five functions with their current definitions plus the lines named in its header (`shared_trip_constant`, `_shared_try_propose`, `get_my_shared_request`, `_dispatch_offer_next`, `get_dispatch_status`). No table is altered; grants are restated; safe to run twice; a preflight refuses a database without the Batch 6 / 10 versions it replaces.
+
+- **Without it** the apps still work: the request shows 15 s (what the database enforces), the search is as before, and the passenger sees "Finding nearby drivers" / the old widening text (no stage is invented).
+- **Order:** after the earlier pending migrations (`… 20261105000001`, `20261106000001`, `20261107000001`). Then run `supabase/scripts/shared_request_window_toda_first_verify.sql` (13 rows, all PASS).
+- **If a check fails:** re-run the five functions' previous definitions (`20261025000001` for the three shared-trip ones, `20261019000001` for `_dispatch_offer_next`, `20261018000001` for `get_dispatch_status`); nothing else is touched.
+
+## Tests
+
+- Database (local emulator): `batch6/toda-first-search.js` (17), `batch10/request-window.js` (13); updated: `batch6/dispatch-engine.js` (Tier 2 now asks the Priority TODA first), `batch10/engine.js`, `consent.js`, `client-contract.js` (25 s + 5 s), `batch10/config-drift.js` (the new constant).
+- Client: `server/test/driverUiFieldTest.test.ts` (12: the road choices are accepted no-strike codes, the reminder shows once, the passenger stage wording, lifted pins in front); `sharedMatch.test.ts` updated.
+
+## Not checked on a device
+
+Checked in throwaway browser pages (made-up trips; a real Leaflet map for the pins, where the browser's own hit-testing confirmed the location pin is painted on top at five points, after panning, zooming and GPS moves; deleted afterwards) at 360 × 640 / 360 × 780 / 390 × 760 and in the database emulator. On phones, please look at: the reminder appearing right after accepting a Shared booking (and not after a refresh); the 25 s countdown of an additional request with the beep; "Can't Continue" on the way to a pickup (the passenger's message, the booking going to another driver, no strike on the Strikes page); a passenger search watched while the pickup's TODA has no free driver (the text and the ring change when it goes wider); a driver standing on the pickup on both maps.
+
+New Tagalog lines to review: "Hindi makapagpatuloy", "Hindi makapagpatuloy?", "Ibibigay ang biyahe sa ibang drayber. Walang strike.", "Sarado ang daan", "May nakaharang sa daan", "Delikadong magpatuloy", "Sira ang sasakyan", "Ibang problema sa daan", "Ibigay sa iba", "Bumalik", "Susunod na hintuan", "Nasa hintuan", "Kapag tinanggap", "… sa 4 upuan", "Shared na Biyahe", "Maaaring may dumating na isa pang pasahero…", "Tutunog ang beep…", "Huminto muna nang ligtas…", "Hinahanap sa TODA mo", "Pinalalawak ang paghahanap", "Naghahanap ng ibang bakanteng drayber".
+
+## Open
+
+- The general cancel modal still carries its long strike paragraph (only the road path was asked to be shortened).
+- White text on the brand orange (#FF6600) is 2.94:1, below the 4.5:1 needed for small text; a darker fill (#C2410C, 5.2:1, already used in these new dialogs) would pass.
+- The Shared Trip stop order comes from `get_my_shared_trip_plan` (migration `20261106000001`, not applied); until it is, the timeline uses the default order (both pickups, then the drop-offs).

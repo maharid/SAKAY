@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Box, Button } from '@mui/material';
+import { useNavigate } from 'react-router-dom';
 
 import { DateCalendarPopover } from '../components/common/DateCalendarPopover';
 import { OperationsToolbar } from '../components/operations/OperationsToolbar';
@@ -9,12 +10,13 @@ import { OperationsActionCard } from '../components/operations/OperationsActionC
 import { OperationsListCard } from '../components/operations/OperationsListCard';
 import { DriverRosterTable } from '../components/operations/DriverRosterTable';
 import { BookingsTable } from '../components/operations/BookingsTable';
-import { FarePolicyNote } from '../components/operations/FarePolicyNote';
+import { AttentionRow } from '../components/operations/AttentionRow';
 import { opsButtonSx, OPS_BORDER, OPS_TEXT } from '../components/operations/operationsTheme';
 import { SHELL, SPACE } from '../styles/density';
 import { TodaProfile, TodaDriverMember, TodaBooking } from '../types/toda';
 import {
   fetchTodaProfile,
+  fetchDriverApplicants,
   fetchTodaDrivers,
   fetchTodaOperationsTrips,
   fetchTripsNeedingReconciliation,
@@ -43,11 +45,17 @@ import { driverActivity, volumeByPeriod } from '@sakay/shared';
 import type { BookingLike } from '@sakay/shared';
 import { useAuth } from '../contexts/AuthContext';
 
+/** How many rows each dashboard list previews */
+const PREVIEW_ROWS = 5;
+
 export const TodaOperationsPage: React.FC = () => {
   const { todaAdminProfile } = useAuth();
   const targetTodaId = todaAdminProfile?.toda_id;
 
+  const navigate = useNavigate();
   const [profile, setProfile] = useState<TodaProfile | null>(null);
+  // driver applications waiting for this TODA's review: the work the dashboard puts first
+  const [applicantCount, setApplicantCount] = useState<number>(0);
   const [drivers, setDrivers] = useState<TodaDriverMember[]>([]);
   const [bookings, setBookings] = useState<TodaBooking[]>([]);
   // the raw booking rows: today's counts and each driver's trips are computed from them
@@ -57,6 +65,11 @@ export const TodaOperationsPage: React.FC = () => {
     new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   );
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  const loadApplicants = () => {
+    fetchDriverApplicants()
+      .then((apps) => setApplicantCount(apps ? apps.length : 0))
+      .catch(() => {});
+  };
   const [calendarAnchorEl, setCalendarAnchorEl] = useState<HTMLElement | null>(null);
 
   const loadData = async () => {
@@ -146,11 +159,13 @@ export const TodaOperationsPage: React.FC = () => {
     loadReviewFlags();
     loadSubstitutions();
     fetchCoverageGaps(supabase, 30).then((g) => { setCoverageGaps(g); setCoverageLoading(false); });
+    loadApplicants();
     const timer = setInterval(() => {
       loadReconciliation();
       loadFareDisputes();
       loadReviewFlags();
       loadSubstitutions();
+      loadApplicants();
     }, 15000);
     return () => clearInterval(timer);
   }, [targetTodaId]);
@@ -162,23 +177,24 @@ export const TodaOperationsPage: React.FC = () => {
   const onlineDrivers = drivers.filter(isOnlineNow).length;
   // Today in Asia/Manila (the cards used to count every booking ever recorded under "today")
   const today = volumeByPeriod(rawTrips, 'day', 1)[0];
-  // Per driver: trips and whether the driver carried passengers in the last 30 days
+  // Per driver: the trips each completed (the roster table's count)
   const activityById = new Map(
     driverActivity(
       rawTrips,
       drivers.filter((d) => !String(d.id).startsWith('roster-')).map((d) => ({ driver_id: d.id, full_name: d.name, plate_number: d.vehiclePlate }))
     ).map((r) => [r.driverId, r])
   );
-  const registeredDrivers = activityById.size;
-  const activeDrivers30 = [...activityById.values()].filter((r) => r.activeInWindow).length;
   const activeTrips = bookings.filter((b) => b.status === 'In Progress');
+  // the dashboard shows a preview of each list (the full lists are on Driver Membership and in TODA Reports): online drivers first
+  const rosterPreview = [...drivers].sort((a, b) => Number(isOnlineNow(b)) - Number(isOnlineNow(a))).slice(0, PREVIEW_ROWS);
   // Rules 29.20 - 29.22: the trips of this TODA's drivers that are on, with a driver on them (a booking still searching has nothing to end)
   const SEARCHING = ['Pending', 'Searching Driver', 'No Driver Found'];
   const safetyTrips = rawTrips
     .filter((t: any) => t.driver_id && t.booking_status && !SEARCHING.includes(t.booking_status) && t.booking_status !== 'Completed' && !String(t.booking_status).includes('Cancel'))
     .map((t: any) => ({ bookingId: t.booking_id as string, label: `${t.driver?.full_name ?? 'Driver'} (${t.driver?.plate_number ?? '-'}) · ${t.pickup_address ?? '-'} > ${t.dropoff_address ?? '-'} · ${t.booking_status}` }));
 
-  // The five key numbers: the values are the ones computed above; only the order, wording and colour are for reading at a glance.
+  // The four key numbers of today: the values are the ones computed above; only the order, wording and colour are for reading at a glance. (Driver utilization over
+  // 30 days is an analysis, not a now-number: it is in TODA Reports > Driver Activity.)
   // A number is coloured only when it is more than zero, so a calm day stays calm.
   const completedToday = today?.completed ?? 0;
   const cancelledToday = today?.cancelled ?? 0;
@@ -189,12 +205,6 @@ export const TodaOperationsPage: React.FC = () => {
       value: totalDrivers,
       note: `${onlineDrivers} online now`,
       noteTone: onlineDrivers > 0 ? 'success' : 'neutral',
-    },
-    {
-      key: 'utilization',
-      label: 'Driver utilization',
-      value: registeredDrivers > 0 ? `${Math.round((activeDrivers30 / registeredDrivers) * 100)}%` : '-',
-      note: `${activeDrivers30} of ${registeredDrivers} drivers completed a trip in 30 days`,
     },
     {
       key: 'active',
@@ -242,6 +252,14 @@ export const TodaOperationsPage: React.FC = () => {
         }}
       />
 
+      {applicantCount > 0 && (
+        <AttentionRow
+          text={`${applicantCount} driver ${applicantCount === 1 ? 'application is' : 'applications are'} waiting for your review.`}
+          actionLabel="Review applications"
+          onAction={() => navigate('/driver-verification')}
+        />
+      )}
+
       <OperationsStatStrip stats={stats} />
 
       {/* Things waiting for a decision. Each panel appears only when it has something to show, right under the numbers. */}
@@ -275,6 +293,7 @@ export const TodaOperationsPage: React.FC = () => {
       />
 
       <ReviewFlagsPanel
+        initialCount={3}
         flags={reviewFlags}
         driverNames={Object.fromEntries(drivers.map((d) => [d.id, d.name]))}
         onResolve={async (flagId, status, note) => {
@@ -401,12 +420,13 @@ export const TodaOperationsPage: React.FC = () => {
         }}
       >
         <OperationsListCard
-          title="Driver roster"
-          subtitle={`Drivers registered with ${profile?.name || 'this TODA'}`}
-          count={`${drivers.length} ${drivers.length === 1 ? 'driver' : 'drivers'}`}
+          title="Drivers"
+          subtitle="Online drivers first"
+          count={`${onlineDrivers} online of ${drivers.length}`}
+          action={{ label: 'View all', to: '/drivers' }}
         >
           <DriverRosterTable
-            drivers={drivers}
+            drivers={rosterPreview}
             isLoading={isLoading}
             isOnlineNow={isOnlineNow}
             isPausedNow={isPausedNow}
@@ -415,15 +435,14 @@ export const TodaOperationsPage: React.FC = () => {
         </OperationsListCard>
 
         <OperationsListCard
-          title="SAKAY bookings"
-          subtitle={`Ongoing and recent rides of ${profile?.acronym || 'TODA'} drivers`}
+          title="Recent bookings"
+          subtitle={`The latest rides of ${profile?.acronym || 'TODA'} drivers`}
           count={`${bookings.length} ${bookings.length === 1 ? 'booking' : 'bookings'}`}
+          action={{ label: 'View all', to: '/reports' }}
         >
-          <BookingsTable bookings={bookings} isLoading={isLoading} />
+          <BookingsTable bookings={bookings.slice(0, PREVIEW_ROWS)} isLoading={isLoading} />
         </OperationsListCard>
       </Box>
-
-      <FarePolicyNote />
     </Box>
   );
 };

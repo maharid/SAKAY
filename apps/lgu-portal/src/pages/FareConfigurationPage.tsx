@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Box, Typography, TableBody, TableCell, TableRow, Button, TextField, Alert, CircularProgress } from '@mui/material';
 import EditNoteIcon from '@mui/icons-material/EditNote';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+import { FARE_SHARED_BOOKINGS } from '@sakay/shared';
 
 import { FareMatrixRecord } from '../mockData/adminData';
 import { StatusBadge } from '../components/common/StatusBadge';
@@ -326,17 +327,17 @@ export const FareConfigurationPage: React.FC = () => {
                 formula={'Solo trip fare = Seat fare × the seats of the tricycle' + (example ? ' (₱' + example.soloBase.toFixed(2) + ' base)' : '')}
                 example={
                   example
-                    ? 'Example (4.5 km): ₱' + example.soloFare.toFixed(2) + ' (rounded to the nearest peso). The passenger has the vehicle to themselves, whatever the headcount.'
+                    ? 'Example (4.5 km): ₱' + example.soloFare.toFixed(2) + '. The passenger has the vehicle to themselves, whatever the headcount.'
                     : 'The passenger has the vehicle to themselves.'
                 }
               />
               <FormulaItem
                 title="3. Shared ride"
-                formula="Shared fare = the vehicle fare of the route, split per kilometre by the passengers on board"
+                formula={'Shared fare per booking = the Solo base' + (example ? ' (₱' + example.soloBase.toFixed(2) + ')' : '') + ' ÷ ' + FARE_SHARED_BOOKINGS + ' bookings + the booking\'s OWN excess distance charge (the same charge as its Solo fare: excess km × per-km rate × the seats)'}
                 example={
                   example
-                    ? 'The vehicle fare is the Solo trip fare of the whole route. Example (4.5 km, two 1-passenger bookings sharing it): ₱' + example.sharedEstimate.toFixed(2) + ' each. Kilometres travelled by one booking alone are charged to that booking.'
-                    : 'Kilometres travelled by one booking alone are charged to that booking.'
+                    ? 'Example (a 4.5 km booking): ₱' + example.sharedEstimate.toFixed(2) + ' instead of the Solo ₱' + example.soloFare.toFixed(2) + ', whether it carries 1 or 2 passengers. Only the base is shared; each booking pays its own distance in full and never the other booking\'s.'
+                    : 'Each booking pays an equal share of the base fare and the full excess charge of its own distance.'
                 }
               />
             </Box>

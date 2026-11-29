@@ -11,6 +11,8 @@ const SHARED = path.join(ROOT, 'packages', 'shared', 'src');
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8').replace(/\r\n/g, '\n');
 const config = read('packages', 'shared', 'src', 'config', 'policyConfig.ts');
 const migration = read('supabase', 'migrations', '20261025000001_batch10_ride_sharing.sql');
+// the newest definition of shared_trip_constant() (20261108000001 added the host driver's request window); its keys are the ones compared with the apps'
+const latestConstants = read('supabase', 'migrations', '20261108000001_shared_request_window_and_toda_first_search.sql');
 const tsNumber = (name) => {
   const m = config.match(new RegExp(`export const ${name} = ([\\d.]+);`));
   return m ? Number(m[1]) : undefined;
@@ -32,6 +34,7 @@ const PAIRS = {
   bearing_max_deg: 'SHARED_TRIP_BEARING_MAX_DEGREES',
   bearing_min_trip_m: 'SHARED_TRIP_BEARING_MIN_TRIP_METERS',
   passenger_response_seconds: 'SHARED_TRIP_PASSENGER_RESPONSE_SECONDS',
+  request_window_seconds: 'SHARED_TRIP_REQUEST_WINDOW_SECONDS',
   decline_flag_count: 'SHARED_TRIP_DECLINE_FLAG_COUNT',
   decline_flag_window_hours: 'SHARED_TRIP_DECLINE_FLAG_WINDOW_HOURS',
 };
@@ -47,18 +50,23 @@ const PAIRS = {
     const db = await dbConst(key);
     check(`${name} = shared_trip_constant('${key}') = ${db}`, ts !== undefined && db !== null && ts === db, { ts, db });
   }
-  const sqlKeys = [...migration.slice(migration.indexOf('FUNCTION public.shared_trip_constant'), migration.indexOf('ELSE NULL')).matchAll(/WHEN '([a-z_]+)'\s+THEN/g)].map((m) => m[1]).sort();
+  const latestFn = latestConstants.slice(latestConstants.indexOf('FUNCTION public.shared_trip_constant'));
+  const sqlKeys = [...latestFn.slice(0, latestFn.indexOf('ELSE NULL')).matchAll(/WHEN '([a-z_]+)'\s+THEN/g)].map((m) => m[1]).sort();
   check('the database has no shared-trip constant the apps do not mirror (and none is missing)', JSON.stringify(sqlKeys) === JSON.stringify(Object.keys(PAIRS).sort()), sqlKeys);
   const tsShared = [...config.matchAll(/export const (SHARED_TRIP_[A-Z_]+) = /g)].map((m) => m[1]).sort();
   check('...and the apps have no SHARED_TRIP_ constant the database does not enforce', JSON.stringify(tsShared) === JSON.stringify(Object.values(PAIRS).filter((n) => n.startsWith('SHARED_TRIP_')).sort()), tsShared);
   check('an unknown key is NULL (a typo cannot silently become 0)', (await dbConst('nope')) === null);
 
   console.log('\nS2 one source for the numbers that already have one');
-  check('the tricycle\'s 4 seats: fare_policy_constant(\'seat_capacity\') = FARE_SEAT_CAPACITY = 4; the Shared booking size is one less (decision N4)',
-    (await one(`SELECT public.fare_policy_constant('seat_capacity') AS v`)).v === 4 && tsNumber('FARE_SEAT_CAPACITY') === 4 && /export const SHARED_BOOKING_MAX_PASSENGERS = FARE_SEAT_CAPACITY - 1;/.test(config));
+  check('the tricycle\'s 4 seats: fare_policy_constant(\'seat_capacity\') = FARE_SEAT_CAPACITY = 4; a Shared booking is at most 4 seats / 2 bookings = 2 passengers (20261107000001)',
+    (await one(`SELECT public.fare_policy_constant('seat_capacity') AS v`)).v === 4 && tsNumber('FARE_SEAT_CAPACITY') === 4 && /export const SHARED_BOOKING_MAX_PASSENGERS = FARE_SEAT_CAPACITY \/ FARE_SHARED_BOOKINGS;/.test(config));
+  check('the Shared fare is split between as many bookings as a Shared Trip carries: fare_policy_constant(\'shared_bookings\') = shared_trip_constant(\'max_bookings\') = FARE_SHARED_BOOKINGS = SHARED_TRIP_MAX_BOOKINGS = 2',
+    (await one(`SELECT public.fare_policy_constant('shared_bookings') AS v`)).v === 2 && (await dbConst('max_bookings')) === 2 && tsNumber('FARE_SHARED_BOOKINGS') === 2 && tsNumber('SHARED_TRIP_MAX_BOOKINGS') === 2);
   check('the driver\'s response window is the dispatch offer window: dispatch_constant(\'offer_window_seconds\') = DRIVER_OFFER_TIMEOUT_SECONDS',
     (await one(`SELECT public.dispatch_constant('offer_window_seconds') AS v`)).v === tsNumber('DRIVER_OFFER_TIMEOUT_SECONDS'));
-  check('...neither number is repeated inside shared_trip_constant()', !/WHEN 'seat_capacity'|WHEN 'max_passengers'|WHEN 'offer_window|WHEN 'driver_response/.test(migration));
+  check('...neither number is repeated inside shared_trip_constant()', !/WHEN 'seat_capacity'|WHEN 'max_passengers'|WHEN 'offer_window|WHEN 'driver_response/.test(migration + latestFn.slice(0, latestFn.indexOf('ELSE NULL'))));
+  check("the host driver's shared request window is its own number, LONGER than a standard offer: shared_trip_constant('request_window_seconds') = SHARED_TRIP_REQUEST_WINDOW_SECONDS = 20 > the 15 s offer window",
+    (await dbConst('request_window_seconds')) === 20 && tsNumber('SHARED_TRIP_REQUEST_WINDOW_SECONDS') === 20 && (await one(`SELECT public.dispatch_constant('offer_window_seconds') AS v`)).v < 20);
   const fn = migration.slice(migration.indexOf('FUNCTION public.shared_trip_constant'), migration.indexOf('ELSE NULL'));
   check('no other file of the migration hard-codes the cutoff, the separation or the detour (they are read from shared_trip_constant)', !/>=\s*50\b|<\s*50\b/.test(migration.replace(fn, '')));
 

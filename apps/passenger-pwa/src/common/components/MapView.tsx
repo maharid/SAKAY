@@ -8,6 +8,8 @@ import {
   createLiveMarker,
   createMapCamera,
   addPlaceMarkers,
+  ensureLocationPane,
+  type PlaceMarkersHandle,
   ownPinSpec,
   resolveHeading,
   tweenRadius,
@@ -20,6 +22,8 @@ import {
   type MapInsets,
   type OwnMarkerProfile,
   type OwnPinOptions,
+  OSM_TILE_OPTIONS,
+  OSM_TILE_URL,
 } from "@sakay/shared";
 import { DEFAULT_CALAPAN_CENTER, getOSRMRoute } from "../../services/locationService";
 import { fetchOwnMarkerProfile } from "../../services/profileService";
@@ -49,6 +53,11 @@ export interface MapViewProps {
   insets?: Partial<MapInsets>;
   /** The area the database is searching for a driver, in metres, drawn around the pickup. Nothing is drawn without a real radius. */
   searchRadiusMeters?: number | null;
+  /**
+   * Whose drivers that search is asking (from the database): own_toda draws a steady circle (the pickup area's TODA), all_todas the moving dashed one (the search
+   * has gone to other TODAs, or is widening). Null keeps the moving dashed circle (a database that does not say).
+   */
+  searchScope?: "own_toda" | "all_todas" | null;
   /** What the trip is doing now (its stage): a change re-frames the map, unless the person is exploring it */
   stageKey?: string;
   /** Show the person's own (blue) marker even while a route is drawn: the trip screens */
@@ -126,6 +135,7 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
     onMapClick,
     insets,
     searchRadiusMeters,
+    searchScope = null,
     stageKey,
     showUserMarker = false,
     hideUserMarker = false,
@@ -158,6 +168,8 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
   const driverMarkerRef = useRef<LiveMarker | null>(null);
   const userElementRef = useRef<L.Marker | null>(null);
   const driverElementRef = useRef<L.Marker | null>(null);
+  // the Pickup / Destination markers: their stems are re-checked when the person's pin or the driver's tricycle moves (see addPlaceMarkers keepClearOf)
+  const placesRef = useRef<PlaceMarkersHandle | null>(null);
   // The driver's arrow: where the vehicle was, which way it was last known to point, and the angle currently drawn
   const driverPrevRef = useRef<GeoPoint | null>(null);
   const driverHeadingRef = useRef<number | null>(null);
@@ -263,11 +275,8 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
       easeLinearity: 0.25,
     });
 
-    // OpenStreetMap Tile Layer (Clean & fast)
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19,
-      subdomains: ["a", "b", "c"],
-    }).addTo(map);
+    // The shared base map (utils/mapTiles.ts): OpenStreetMap's single host, and the site's origin as the Referer its tile policy requires (no "Access blocked" tiles)
+    L.tileLayer(OSM_TILE_URL, OSM_TILE_OPTIONS).addTo(map);
 
     // The search area sits BELOW the route line and every marker, and never takes a tap
     const searchPane = map.createPane("searchRadiusPane");
@@ -285,13 +294,17 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
     // Live markers: made once, then moved (never rebuilt)
     const liveLayer = L.layerGroup().addTo(map);
     liveLayerRef.current = liveLayer;
+    // the person's pin and the driver's tricycle live in the location pane, above the Pickup and Destination pins: ALWAYS in front of them (LOCATION_PANE)
+    const locationPane = ensureLocationPane(map);
     userMarkerRef.current = createLiveMarker<L.Marker>({
       create: (p) => {
         const marker = L.marker([p.lat, p.lng], {
           interactive: false,
+          pane: locationPane,
           zIndexOffset: 900,
           icon: pinIcon("leaflet-user-marker", { face: "profile", profile: ownProfileRef.current }),
         }).addTo(liveLayer);
+        marker.on("move", () => placesRef.current?.refresh());
         userElementRef.current = marker;
         return marker;
       },
@@ -300,9 +313,11 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
       create: (p) => {
         const marker = L.marker([p.lat, p.lng], {
           interactive: false,
+          pane: locationPane,
           zIndexOffset: 1000,
           icon: pinIcon("leaflet-driver-marker", { face: "tricycle", heading: true }),
         }).addTo(liveLayer);
+        marker.on("move", () => placesRef.current?.refresh());
         driverElementRef.current = marker;
         return marker;
       },
@@ -579,10 +594,19 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
 
     // 2. The two places of the trip, drawn the same way in the Passenger and the Driver app (shared placeMarkers): a black "P" and "D" circle on a stem that opens into the
     //    "Pickup" / "Destination" label close up. Pressing either opens a popup that names the place.
-    const stopPlaces = addPlaceMarkers(L, map, markersLayer, {
-      pickup: pickupLocation && pickupLocation.lat !== 0 ? { lat: pickupLocation.lat, lng: pickupLocation.lng, title: pickupLabel?.title || "Pickup", address: pickupLabel?.address } : null,
-      destination: dropoffLocation && dropoffLocation.lat !== 0 ? { lat: dropoffLocation.lat, lng: dropoffLocation.lng, title: dropoffLabel?.title || "Destination", address: dropoffLabel?.address } : null,
-    });
+    //    Where the person's pin or the driver's tricycle stands on a place (the passenger is at the pickup, the tricycle arrives there), that place's stem is drawn
+    //    longer so both can be told apart; the location pin stays in front (LOCATION_PANE) and the place on its real coordinate.
+    const stopPlaces = addPlaceMarkers(
+      L,
+      map,
+      markersLayer,
+      {
+        pickup: pickupLocation && pickupLocation.lat !== 0 ? { lat: pickupLocation.lat, lng: pickupLocation.lng, title: pickupLabel?.title || "Pickup", address: pickupLabel?.address } : null,
+        destination: dropoffLocation && dropoffLocation.lat !== 0 ? { lat: dropoffLocation.lat, lng: dropoffLocation.lng, title: dropoffLabel?.title || "Destination", address: dropoffLabel?.address } : null,
+      },
+      { keepClearOf: () => [userElementRef.current?.getLatLng(), driverElementRef.current?.getLatLng()] }
+    );
+    placesRef.current = stopPlaces;
 
     // 5. Draw Road-Based Route Polyline (Google Maps style) & Fit Bounds (No straight-line fallback)
     const activeRoutePoints: [number, number][] =
@@ -628,7 +652,10 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
         cameraRef.current.centerOn(pickupLocation, { minZoom: 0 });
       }
     }
-    return stopPlaces;
+    return () => {
+      if (placesRef.current === stopPlaces) placesRef.current = null;
+      stopPlaces();
+    };
     // The pins and the route are redrawn only when they change (the live markers have their own effects), so the dependencies are their numbers.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pickupLocation?.lat, pickupLocation?.lng, dropoffLocation?.lat, dropoffLocation?.lng, pickupLabel?.title, pickupLabel?.address, dropoffLabel?.title, dropoffLabel?.address, roadCoords, routeCoordinates, searchActive, stageKey]);
@@ -653,21 +680,24 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
     }
     const target = searchRadiusMeters;
     const centerLatLng: [number, number] = [pickupLocation.lat, pickupLocation.lng];
+    // The pickup area's own TODA: a steady, slightly fuller circle. Gone to other TODAs (or widening): the lighter dashed circle whose dashes march (animations.css)
+    const look =
+      searchScope === "own_toda"
+        ? { color: "#F97316", weight: 2, dashArray: "", fillOpacity: 0.12 }
+        : { color: "#FB923C", weight: 1.75, dashArray: "6 8", fillOpacity: 0.08 };
     if (!searchLayerRef.current) {
       searchLayerRef.current = L.circle(centerLatLng, {
         pane: "searchRadiusPane",
         radius: target,
-        color: "#FB923C",
-        weight: 1.75,
         opacity: 0.9,
-        dashArray: "6 8",
         fillColor: "#FDBA74",
-        fillOpacity: 0.1,
         interactive: false,
         className: "sakay-search-radius",
+        ...look,
       }).addTo(map);
       searchShownRef.current = target;
     } else {
+      searchLayerRef.current.setStyle(look);
       searchLayerRef.current.setLatLng(centerLatLng);
       const from = searchShownRef.current ?? target;
       stopTween();
@@ -693,7 +723,7 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
     cameraRef.current?.fit({ points: [pickupLocation, ...circleExtent(pickupLocation, target)], key: `search:${target}`, kind: "search", maxZoom: 17 });
     return stopTween;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchRadiusMeters, pickupLocation?.lat, pickupLocation?.lng, interactive]);
+  }, [searchRadiusMeters, searchScope, pickupLocation?.lat, pickupLocation?.lng, interactive]);
 
   // Recenter trigger listener (an explicit press elsewhere on the screen): takes the camera back, then frames the route, or centres on the
   // driver, the pickup or the person, whichever there is, inside the visible area

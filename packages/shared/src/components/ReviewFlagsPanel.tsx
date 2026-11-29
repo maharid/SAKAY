@@ -42,6 +42,8 @@ export interface ReviewFlagsPanelProps {
   /** Rule 7.9: opens the booking-offer history of the driver a DRIVER_REPEATED_DECLINES flag is about (the reasons and the pattern to weigh before confirming) */
   onViewDeclineHistory?: (driverId: string, driverName: string) => void;
   showWhenEmpty?: boolean;
+  /** Show only this many at first, with one "Show all N" in place (a dashboard preview); every flag is listed when absent */
+  initialCount?: number;
 }
 
 /**
@@ -49,7 +51,8 @@ export interface ReviewFlagsPanelProps {
  * verifies the event and either closes the flag or, if the reason was misused, confirms the strike (the engine records it under the administrator's name, with the reason).
  * The list shows one short line per flag (what, who, when, one figure); "See Details" opens the window with everything the flag holds and the review itself.
  */
-export const ReviewFlagsPanel: React.FC<ReviewFlagsPanelProps> = ({ flags, driverNames = {}, onResolve, onConfirm, onCloseTrip, onConfirmAvailability, onViewDeclineHistory, showWhenEmpty = false }) => {
+export const ReviewFlagsPanel: React.FC<ReviewFlagsPanelProps> = ({ flags, driverNames = {}, onResolve, onConfirm, onCloseTrip, onConfirmAvailability, onViewDeclineHistory, showWhenEmpty = false, initialCount }) => {
+  const [showAll, setShowAll] = useState(false);
   const flight = useInFlight();
   // the flag whose window is mounted (it stays mounted until the window has finished closing, so the focus goes back to the button that opened it) and whether it is open
   const [shown, setShown] = useState<ReviewFlagRow | null>(null);
@@ -90,7 +93,7 @@ export const ReviewFlagsPanel: React.FC<ReviewFlagsPanelProps> = ({ flags, drive
       </Typography>
       {message && <Alert severity={message.severity} sx={{ mb: 1.5 }} onClose={() => setMessage(null)}>{message.text}</Alert>}
       <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-        {flags.map((f) => {
+        {(initialCount && !showAll ? flags.slice(0, initialCount) : flags).map((f) => {
           const summary = flagSummary((f.details ?? {}) as Record<string, unknown>);
           const label = shortFlagTitle(f.flag_type);
           return (
@@ -144,6 +147,16 @@ export const ReviewFlagsPanel: React.FC<ReviewFlagsPanelProps> = ({ flags, drive
           );
         })}
       </Box>
+
+      {initialCount !== undefined && flags.length > initialCount && (
+        <Button
+          onClick={() => setShowAll((v) => !v)}
+          aria-expanded={showAll}
+          sx={{ mt: 1.25, textTransform: 'none', fontWeight: 600, fontSize: '13px', color: '#9A3412', px: 1, minHeight: 36 }}
+        >
+          {showAll ? 'Show fewer' : `Show all ${flags.length}`}
+        </Button>
+      )}
 
       {openFlag && (
         <ReviewFlagDialog

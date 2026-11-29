@@ -8,8 +8,12 @@ import {
   applyMarkerState,
   createLiveMarker,
   addPlaceMarkers,
+  ensureLocationPane,
   ownPinSpec,
   type LiveMarker,
+  type PlaceMarkersHandle,
+  OSM_TILE_OPTIONS,
+  OSM_TILE_URL,
 } from "@sakay/shared";
 
 export interface SharedTripPoint {
@@ -51,6 +55,8 @@ const SharedTripMap: React.FC<SharedTripMapProps> = ({ language, pickup, dropoff
   const pinsLayerRef = useRef<L.LayerGroup | null>(null);
   const driverMarkerRef = useRef<LiveMarker | null>(null);
   const driverElementRef = useRef<L.Marker | null>(null);
+  // the Pickup / Destination markers: their stems are re-checked when the tricycle moves
+  const placesRef = useRef<PlaceMarkersHandle | null>(null);
   const followRef = useRef(false);
   const framedKeyRef = useRef<string | null>(null);
   const latest = useRef({ pickup, dropoff, route, driver });
@@ -86,18 +92,23 @@ const SharedTripMap: React.FC<SharedTripMapProps> = ({ language, pickup, dropoff
   useEffect(() => {
     if (!containerRef.current) return undefined;
     const map = L.map(containerRef.current, { zoomControl: false, attributionControl: false, center: [13.4117, 121.1803], zoom: 13 });
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, subdomains: ["a", "b", "c"] }).addTo(map);
-    L.control.attribution({ prefix: false }).addAttribution('&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>').addTo(map);
+    // The shared base map (utils/mapTiles.ts): OpenStreetMap's single host, and the site's origin as the Referer its tile policy requires (no "Access blocked" tiles)
+    L.tileLayer(OSM_TILE_URL, OSM_TILE_OPTIONS).addTo(map);
+    L.control.attribution({ prefix: false }).addTo(map);
     routeLayerRef.current = L.layerGroup().addTo(map);
     pinsLayerRef.current = L.layerGroup().addTo(map);
     const liveLayer = L.layerGroup().addTo(map);
+    // the driver's tricycle lives in the location pane: always in front of the Pickup and Destination pins (LOCATION_PANE)
+    const locationPane = ensureLocationPane(map);
     driverMarkerRef.current = createLiveMarker<L.Marker>({
       create: (p) => {
         const marker = L.marker([p.lat, p.lng], {
           interactive: false,
+          pane: locationPane,
           zIndexOffset: 1000,
           icon: driverIcon(),
         }).addTo(liveLayer);
+        marker.on("move", () => placesRef.current?.refresh());
         driverElementRef.current = marker;
         return marker;
       },
@@ -131,10 +142,17 @@ const SharedTripMap: React.FC<SharedTripMapProps> = ({ language, pickup, dropoff
     road.clearLayers();
     const pickupTitle = "Pickup";
     const dropoffTitle = language === "tl" ? "Destinasyon" : "Destination";
-    const stopPlaces = addPlaceMarkers(L, map, pins, {
-      pickup: hasPoint(pickup) ? { lat: pickup.lat, lng: pickup.lng, title: pickupTitle } : null,
-      destination: hasPoint(dropoff) ? { lat: dropoff.lat, lng: dropoff.lng, title: dropoffTitle } : null,
-    });
+    const stopPlaces = addPlaceMarkers(
+      L,
+      map,
+      pins,
+      {
+        pickup: hasPoint(pickup) ? { lat: pickup.lat, lng: pickup.lng, title: pickupTitle } : null,
+        destination: hasPoint(dropoff) ? { lat: dropoff.lat, lng: dropoff.lng, title: dropoffTitle } : null,
+      },
+      // where the tricycle stands on a place, that place's stem is drawn longer so it can still be identified (the tricycle stays in front)
+      { keepClearOf: () => driverElementRef.current?.getLatLng() }
+    );
     if (route && route.length >= 2) {
       L.polyline(route, { color: "#FFFFFF", weight: 9, opacity: 0.95, lineCap: "round", lineJoin: "round" }).addTo(road);
       L.polyline(route, { color: "#FF6600", weight: 6, opacity: 1, lineCap: "round", lineJoin: "round" }).addTo(road);
@@ -144,7 +162,11 @@ const SharedTripMap: React.FC<SharedTripMapProps> = ({ language, pickup, dropoff
       framedKeyRef.current = key;
       map.fitBounds(L.latLngBounds(tripPoints()), { padding: [48, 48], maxZoom: 16, animate: false });
     }
-    return stopPlaces;
+    placesRef.current = stopPlaces;
+    return () => {
+      if (placesRef.current === stopPlaces) placesRef.current = null;
+      stopPlaces();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pickup?.lat, pickup?.lng, dropoff?.lat, dropoff?.lng, route]);
 

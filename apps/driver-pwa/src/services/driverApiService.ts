@@ -353,6 +353,10 @@ export async function fetchDriverTrips(_driverId?: string) {
         fareBreakdown: b.fare_breakdown ?? null,
         tripMode: (b.is_shared_trip || b.trip_type === 'shared' ? 'Shared Ride' : 'Solo Trip') as any,
         status: (b.booking_status === 'Completed' ? 'Completed' : b.booking_status?.includes('Cancel') ? 'Cancelled' : 'In Progress') as any,
+        // What the database says about the money (Rule 18): only a Completed trip whose payment_status is Paid is collected. A trip the passenger did not pay
+        // (Payment Disputed / Unpaid) is a completed trip with NO earning, and a cancelled or unfinished trip earns nothing.
+        paymentStatus: (b.payment_status ?? 'Unpaid') as string,
+        collected: b.booking_status === 'Completed' && b.payment_status === 'Paid',
         date: b.created_at ? new Date(b.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '',
         time: b.created_at ? new Date(b.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '',
         rating: 5,
@@ -383,44 +387,61 @@ export async function updateTripStatus(bookingId: string, status: string) {
 // 4. EARNINGS & NOTIFICATIONS
 // ============================================================================
 
-export async function fetchDriverEarnings(driverId?: string) {
+/** One period of the driver's COLLECTED earnings (fares of Completed trips whose payment is Paid) */
+export interface EarningsPeriod {
+  amount: number;
+  trips: number;
+}
+
+/** What get_driver_earnings_summary() returns, in Asia/Manila time: the week starts on Monday, the month on the 1st */
+export interface DriverEarningsSummary {
+  today: EarningsPeriod;
+  week: EarningsPeriod;
+  month: EarningsPeriod;
+  overall: EarningsPeriod;
+  /** Completed trips the passenger did not pay (Payment Disputed with no payment received, or Unpaid): NOT part of any collected total */
+  unpaid: EarningsPeriod;
+  /** Completed trips the driver was paid for but the passenger disputes the amount: not collected until the administrator decides */
+  underReview: EarningsPeriod;
+}
+
+const toPeriod = (p: any): EarningsPeriod => ({ amount: Math.round((Number(p?.amount) || 0) * 100) / 100, trips: Number(p?.trips) || 0 });
+
+/**
+ * The driver's earnings, computed by the DATABASE from the booking records (one row per booking, so a refresh or a repeated status write can never count a trip twice):
+ * collected = Completed and Paid, by Philippine day / week / month / overall. null when it could not be read: the screen then says so instead of showing zeros.
+ */
+export async function fetchDriverEarningsSummary(): Promise<DriverEarningsSummary | null> {
   try {
-    const trips = await fetchDriverTrips(driverId);
-    const completedTrips = trips.filter((t: any) => t.status === 'Completed');
-
-    const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    const sevenDaysAgo = startOfToday - 6 * 24 * 60 * 60 * 1000;
-
-    const todayTripsList = completedTrips.filter((t: any) => {
-      const tripTime = t.createdAt ? new Date(t.createdAt).getTime() : 0;
-      return tripTime >= startOfToday;
-    });
-
-    const weeklyTripsList = completedTrips.filter((t: any) => {
-      const tripTime = t.createdAt ? new Date(t.createdAt).getTime() : 0;
-      return tripTime >= sevenDaysAgo;
-    });
-
-    const todayEarnings = todayTripsList.reduce((sum: number, t: any) => sum + (t.fareAmount || 0), 0);
-    const weeklyEarnings = weeklyTripsList.reduce((sum: number, t: any) => sum + (t.fareAmount || 0), 0);
-
+    const { data, error } = await supabase.rpc('get_driver_earnings_summary');
+    const row = data as any;
+    if (error || !row || row.success === false) return null;
     return {
-      todayEarnings: Math.round(todayEarnings * 100) / 100,
-      todayTrips: todayTripsList.length,
-      weeklyEarnings: Math.round(weeklyEarnings * 100) / 100,
-      weeklyTrips: weeklyTripsList.length,
-      recentTrips: completedTrips.slice(0, 10),
+      today: toPeriod(row.today),
+      week: toPeriod(row.week),
+      month: toPeriod(row.month),
+      overall: toPeriod(row.overall),
+      unpaid: toPeriod(row.unpaid),
+      underReview: toPeriod(row.under_review),
     };
-  } catch {
-    return {
-      todayEarnings: 0,
-      todayTrips: 0,
-      weeklyEarnings: 0,
-      weeklyTrips: 0,
-      recentTrips: [],
-    };
+  } catch (err) {
+    console.warn('[driverApiService] fetchDriverEarningsSummary error:', err);
+    return null;
   }
+}
+
+/** Kept for older callers: the same database figures in the old shape (today and this week), plus the month and overall. */
+export async function fetchDriverEarnings(driverId?: string) {
+  const [summary, trips] = await Promise.all([fetchDriverEarningsSummary(), fetchDriverTrips(driverId).catch(() => [])]);
+  return {
+    todayEarnings: summary?.today.amount ?? 0,
+    todayTrips: summary?.today.trips ?? 0,
+    weeklyEarnings: summary?.week.amount ?? 0,
+    weeklyTrips: summary?.week.trips ?? 0,
+    monthlyEarnings: summary?.month.amount ?? 0,
+    overallEarnings: summary?.overall.amount ?? 0,
+    recentTrips: (trips as any[]).filter((t: any) => t.collected).slice(0, 10),
+  };
 }
 
 export async function fetchDriverNotifications(): Promise<any[]> {

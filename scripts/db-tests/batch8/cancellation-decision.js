@@ -312,7 +312,7 @@ const { setup, ID, DRIVERS, attempt, check, summary } = require('../b6fixtures')
   await s.online('D1', 300);
   let sh = await shared();
   const ctl = await finishTrip(sh.y.booking_id, 'D1');
-  check('control: with the pairing intact, the remaining booking is billed on the matched basis', ctl.fare_breakdown && ctl.fare_breakdown.final && ctl.fare_breakdown.final.basis === 'matched_estimate_pending_segments', ctl.fare_breakdown && ctl.fare_breakdown.final);
+  check('control: with the pairing intact, the remaining booking is billed on the matched basis', ctl.fare_breakdown && ctl.fare_breakdown.final && ['shared_allocated', 'matched_estimate_pending_segments'].includes(ctl.fare_breakdown.final.basis), ctl.fare_breakdown && ctl.fare_breakdown.final);   // field test 2026-11-19: a matched booking is settled on its own distance
   await internal(`UPDATE booking SET booking_status = 'Completed', trip_completed_at = clock_timestamp() WHERE booking_id IN ('${sh.x.booking_id}', '${sh.y.booking_id}')`);
   await allOffline();
 

@@ -3,10 +3,9 @@ import Box from '@mui/material/Box';
 import Collapse from '@mui/material/Collapse';
 import Paper from '@mui/material/Paper';
 import useMediaQuery from '@mui/material/useMediaQuery';
-import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
-import KeyboardArrowUpRoundedIcon from '@mui/icons-material/KeyboardArrowUpRounded';
 
 import { useSheetHandle } from '../hooks/useSheetHandle';
+import { useScrollFade } from '../hooks/useScrollFade';
 
 export interface CollapsibleSheetProps {
   expanded: boolean;
@@ -36,11 +35,18 @@ export interface CollapsibleSheetProps {
  *
  * The summary and the details are ONE scrolling area between the handle and the actions: when they are taller than the room the sheet has, that area scrolls and
  * the actions stay where they are, so nothing is drawn over the actions and nothing is cut off at the bottom of the screen.
+ *
+ * "There is more here" (2026-11-29), without a button or an arrow (the handle stays the one control): while the sheet is closed, the first line of the details
+ * peeks out under the summary and fades into the card; a tap on it opens the sheet. Open, the peek is gone. When the open sheet has more than fits, its edge
+ * fades only where there is more to scroll to (useScrollFade).
  */
+const PEEK_PX = 30;
+
 export const CollapsibleSheet: React.FC<CollapsibleSheetProps> = ({ expanded, onExpandedChange, summary, details, actions, expandLabel, collapseLabel, sheetRef, zIndex = 30, maxHeight }) => {
   const { dragY, dragging, handleProps } = useSheetHandle(expanded, onExpandedChange);
   const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const hasDetails = details !== undefined && details !== null && details !== false;
+  const scroll = useScrollFade<HTMLDivElement>();
 
   return (
     <Paper
@@ -67,7 +73,8 @@ export const CollapsibleSheet: React.FC<CollapsibleSheetProps> = ({ expanded, on
         transition: dragging || reduceMotion ? 'none' : 'transform 0.2s ease',
       }}
     >
-      {/* the handle: a wide, tall tap target with a small pill drawn in it, and an arrow at the end that says what a tap does */}
+      {/* the handle: the ONE affordance of the card (2026-11-28: no arrow button beside it, in any app). A full-width, 32 px tall tap target with the centred pill drawn in
+          it: a tap toggles, a drag opens or closes, Arrow Up / Down for the keyboard, and its accessible name says what it will do. */}
       <Box
         component="button"
         type="button"
@@ -92,20 +99,32 @@ export const CollapsibleSheet: React.FC<CollapsibleSheetProps> = ({ expanded, on
         }}
       >
         <Box aria-hidden sx={{ width: 40, height: 5, borderRadius: 3, backgroundColor: '#CBD5E1' }} />
-        {hasDetails && (
-          <Box aria-hidden sx={{ position: 'absolute', right: 14, top: 4, width: 24, height: 24, borderRadius: '50%', backgroundColor: '#F1F5F9', color: '#475569', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            {expanded ? <KeyboardArrowDownRoundedIcon sx={{ fontSize: 20 }} /> : <KeyboardArrowUpRoundedIcon sx={{ fontSize: 20 }} />}
-          </Box>
-        )}
       </Box>
 
       {/* the summary and, while the sheet is open, the details: one area that scrolls when it is taller than the room */}
-      <Box className="hide-scrollbar" sx={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain' }}>
+      <Box ref={scroll.ref} className="hide-scrollbar" sx={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', ...scroll.fadeSx }}>
         <Box sx={{ px: 2.5, pb: 1 }}>{summary}</Box>
         {hasDetails && (
-          <Collapse in={expanded} timeout={reduceMotion ? 0 : 'auto'} unmountOnExit>
-            <Box sx={{ px: 2.5, pb: 1.25, display: 'flex', flexDirection: 'column', gap: 1.25 }}>{details}</Box>
-          </Collapse>
+          <Box sx={{ position: 'relative' }}>
+            <Collapse in={expanded} collapsedSize={PEEK_PX} timeout={reduceMotion ? 0 : 'auto'}>
+              {/* closed: only the peek shows, and nothing in it can be reached by the keyboard or a screen reader until the sheet opens */}
+              <Box inert={!expanded} sx={{ px: 2.5, pb: 1.25, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+                {details}
+              </Box>
+            </Collapse>
+            {!expanded && (
+              <Box
+                aria-hidden="true"
+                onClick={() => onExpandedChange(true)}
+                sx={{
+                  position: 'absolute',
+                  inset: 0,
+                  cursor: 'pointer',
+                  background: 'linear-gradient(to bottom, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.94) 72%, #FFFFFF 100%)',
+                }}
+              />
+            )}
+          </Box>
         )}
       </Box>
 

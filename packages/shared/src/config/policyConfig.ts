@@ -239,7 +239,10 @@ export const DRIVER_CANCEL_REASONS = [
   'passenger_unreachable',
   'wrong_pickup_location',
   'safety_concern',
+  'heavy_traffic',
   'road_closure_or_traffic',
+  'road_obstruction',
+  'other_road_condition',
   'accident',
   'unsafe_or_illegal_request',
   'prohibited_item',
@@ -254,11 +257,20 @@ export const DRIVER_CANCEL_SAFE_REASONS = [
   'vehicle_breakdown',
   'personal_emergency',
   'safety_concern',
+  'heavy_traffic',
   'road_closure_or_traffic',
+  'road_obstruction',
+  'other_road_condition',
   'accident',
   'unsafe_or_illegal_request',
   'prohibited_item',
 ] as const;
+/**
+ * The reasons that say "the road stops me" (Rules 8.4 / 15.3): heavy traffic, a road closure, an obstruction, any other road or travel condition. The booking is
+ * cancelled at any stage before boarding (accepted, on the way, arrived), costs no strike, the passenger is told the reason and the booking goes straight back to the
+ * search. [DB driver_cancel_booking, _safe_reason_exempt, _driver_cancel_notice]
+ */
+export const DRIVER_ROAD_CANCEL_REASONS = ['heavy_traffic', 'road_closure_or_traffic', 'road_obstruction', 'other_road_condition'] as const;
 
 // ============================================================================
 // 3. TELEMETRY & GPS MONITORING INTERVALS (Rule 17.1)
@@ -403,8 +415,17 @@ export const DRIVER_PAUSE_CHOICES_MINUTES = [15, 30, 60] as const;
 // changes alone. The admin-changeable fare VALUES (base fare, base distance, per-km rate) are NOT here:
 // they live in fare_matrix with an effective timestamp (see section 1).
 
-/** Seats in a tricycle: Solo fare = seat fare x this; the shared "vehicle fare" = base fare x this (Rules 6.1.2 / 6.1.3) */
+/** Seats in a tricycle: Solo fare = seat fare x this; the Shared Trip base fare = base fare x this (Rules 6.1.2 / 6.1.3) */
 export const FARE_SEAT_CAPACITY = 4;
+
+/**
+ * A Shared Trip is priced for this many bookings (Rule 14.1; equals SHARED_TRIP_MAX_BOOKINGS, drift-tested). Its base fare (P60 for the first 2 km) is split
+ * EQUALLY between them, P30 each, whatever the number of passengers in each booking, and each booking adds the full excess charge of its OWN distance beyond
+ * the first 2 km at the tricycle rate (P1/km per seat x 4 = P4/km = P1 per 250 m, the Solo fare's charge): 5.5 km = P30 + P14 = P44 (Solo P74). The seats are
+ * split the same way: FARE_SEAT_CAPACITY / this = at most 2 passengers per Shared booking.
+ * [DB fare_policy_constant('shared_bookings'), migration 20261107000001]
+ */
+export const FARE_SHARED_BOOKINGS = 2;
 
 /** The Matched Shared Fare Estimate assumes this many more passengers join (decision D2c) */
 export const FARE_PARTNER_ASSUMPTION_PASSENGERS = 1;
@@ -464,12 +485,16 @@ export const SHARED_TRIP_BEARING_MAX_DEGREES = 45;
 export const SHARED_TRIP_BEARING_MIN_TRIP_METERS = 500;
 /** F10.6: the first passenger's window to Accept or Decline Shared Match; no answer counts as a Decline (no strike) */
 export const SHARED_TRIP_PASSENGER_RESPONSE_SECONDS = 20;
+/** The HOST DRIVER's window to answer an Additional Shared Passenger Request: longer than a standard offer (DRIVER_OFFER_TIMEOUT_SECONDS) because he is driving and
+ * must pull over first. The database enforces it (+ the usual delivery grace, never shown) and reports it with the request. [DB shared_trip_constant('request_window_seconds'),
+ * migration 20261108000001] */
+export const SHARED_TRIP_REQUEST_WINDOW_SECONDS = 20;
 /** F10.7: declines or timeouts of Shared requests in the window that raise a review flag for the driver (review only; a strike needs an administrator) */
 export const SHARED_TRIP_DECLINE_FLAG_COUNT = 3;
 export const SHARED_TRIP_DECLINE_FLAG_WINDOW_HOURS = 24;
-/** Decision N4: the most passengers one Shared booking may declare: a seat must stay free for the second booking (4 passengers book Solo). The database
- * still accepts 1 - 4 and never matches a booking of 4. */
-export const SHARED_BOOKING_MAX_PASSENGERS = FARE_SEAT_CAPACITY - 1;
+/** The most passengers one Shared booking may declare: the 4 seats shared by the 2 bookings, so 2 each (a party of 3 or 4 books Solo). The database refuses a
+ * larger Shared booking (ERR_SHARED_PARTY_TOO_LARGE, shared_booking_party_guard, migration 20261107000001). Replaces decision N4 (seat capacity - 1). */
+export const SHARED_BOOKING_MAX_PASSENGERS = FARE_SEAT_CAPACITY / FARE_SHARED_BOOKINGS;
 
 // ----------------------------------------------------------------------------
 // Incident reporting, emergency and safety (Batch 11): Sections 15, 19, 26. Code constants inside public.incident_constant(); the copies here are for the
@@ -552,6 +577,14 @@ export const PRIVACY_NOTICE_VERSION = '2026-10-18';
 /** The audit log screens page by this many rows, and an export holds at most this many (the database caps a page at 1000) */
 export const AUDIT_LOG_PAGE_SIZE = 200;
 export const AUDIT_EXPORT_MAX_ROWS = 20000;
+/**
+ * An LGU or TODA administrator session ends after this many minutes without activity (a click, a key, a scroll by a person; background refreshes do not count).
+ * The database refuses an idle administrator session on every API request and revokes it; Passenger and Driver sessions are never affected.
+ * [DB admin_session_constant('idle_timeout_minutes'), migration 20261109000001]
+ */
+export const ADMIN_IDLE_TIMEOUT_MINUTES = 60;
+/** The portals warn this many seconds before signing an idle administrator out, with a "Stay signed in" button (WCAG 2.2.1 Timing Adjustable) */
+export const ADMIN_IDLE_WARNING_SECONDS = 120;
 
 // ============================================================================
 // 9. UNIFIED POLICY CONSTANTS OBJECT
@@ -561,6 +594,7 @@ export const POLICY_CONSTANTS = {
   FARE: DEFAULT_TARIFF,
   FARE_ENGINE: {
     FARE_SEAT_CAPACITY,
+    FARE_SHARED_BOOKINGS,
     FARE_PARTNER_ASSUMPTION_PASSENGERS,
     FARE_DEVIATION_TOLERANCE_METERS,
     FARE_DEVIATION_TOLERANCE_PERCENT,
@@ -586,6 +620,7 @@ export const POLICY_CONSTANTS = {
     SHARED_TRIP_BEARING_MAX_DEGREES,
     SHARED_TRIP_BEARING_MIN_TRIP_METERS,
     SHARED_TRIP_PASSENGER_RESPONSE_SECONDS,
+    SHARED_TRIP_REQUEST_WINDOW_SECONDS,
     SHARED_TRIP_DECLINE_FLAG_COUNT,
     SHARED_TRIP_DECLINE_FLAG_WINDOW_HOURS,
     SHARED_BOOKING_MAX_PASSENGERS,

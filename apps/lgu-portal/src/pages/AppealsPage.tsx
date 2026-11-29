@@ -157,7 +157,7 @@ export const AppealsPage: React.FC = () => {
                   <CellStack primary={a.subjectName} secondary={a.subjectType === 'passenger' ? 'Passenger' : 'Driver'} />
                 </TableCell>
                 <TableCell>
-                  <CellStack primary={a.violation} secondary={`${a.pointsActive} of ${a.pointsIssued} point(s) active`} />
+                  <CellStack primary={a.violation} secondary={`Counts as ${a.pointsActive} of ${a.pointsIssued} ${a.pointsIssued === 1 ? 'strike' : 'strikes'}`} />
                 </TableCell>
                 <TableCell>{APPEAL_CAUSE_LABELS[a.causeCode] ?? a.causeCode}</TableCell>
                 <TableCell sx={{ color: PAGE_TEXT.secondary }}>{stamp(a.requestedAt)}</TableCell>

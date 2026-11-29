@@ -7,9 +7,11 @@ import { EXEMPTION_REQUEST_WINDOW_HOURS } from '../config/policyConfig';
 import type { ExemptionCauseCode } from '../config/policyConfig';
 import { useInFlight } from '../hooks/useInFlight';
 import { activateWithKeyboard } from '../utils/a11y';
-import { appealOutcome, appealReviewer, newestAppealByStrike, strikeAppealEligibility } from '../utils/strikeAppeals';
+import { appealOutcome, appealReviewer, newestAppealByStrike, strikeAppealEligibility, strikeCountLabel } from '../utils/strikeAppeals';
 import type { AppealResult, AppealRow, StrikeHistory, StrikeRow } from '../utils/strikeAppeals';
-import { strikeLevel, strikeLevelName, strikeNextStepText } from '../utils/strikeLevel';
+import { strikeLadder, strikeLevel, strikeLevelName, strikeNextStepText } from '../utils/strikeLevel';
+import type { StrikeTier } from '../utils/strikeLevel';
+import { violationTitle } from '../utils/violationLabels';
 import { messageForLanguage } from '../utils/notificationLocalization';
 import { DRIVER_CANCEL_LABELS } from '../utils/cancellationReasons';
 import { APPEAL_CAUSE_LABELS, AppealFormDialog } from './AppealFormDialog';
@@ -40,6 +42,10 @@ const TONES: Record<Tone, { background: string; color: string }> = {
   green: { background: '#DCFCE7', color: '#166534' },
   slate: { background: '#F1F5F9', color: '#475569' },
 };
+
+/** The colour of a ladder level: green in good standing, amber for the warning and the review, red from the first suspension (text 4.5:1 or better on white) */
+const tierTone = (tier: StrikeTier): { text: string; fill: string } =>
+  tier === 0 ? { text: '#166534', fill: '#15803D' } : tier <= 2 ? { text: '#92400E', fill: '#B45309' } : { text: '#B91C1C', fill: '#DC2626' };
 
 const STRIKE_STATUS: Record<string, { en: string; tl: string; tone: Tone }> = {
   PROVISIONAL: { en: 'Provisional', tl: 'Pansamantala', tone: 'amber' },
@@ -195,50 +201,111 @@ export const StrikesAppealsView: React.FC<StrikesAppealsViewProps> = ({ language
       );
     });
 
-  const strikeTitle = (s: StrikeRow | undefined): string => (s ? readable(s.description) : 'Strike');
+  const strikeTitle = (s: StrikeRow | undefined): string => (s ? violationTitle(s.violationCode, s.description, language) : 'Strike');
+  const windowDays = history?.windowDays ?? 90;
 
   // These three are called as functions, not rendered as components: a component defined inside this one would be a new type on every render and remount its rows
-  const summaryCard = () => (
-    <Paper elevation={0} sx={{ ...cardSx, gap: 1.5 }}>
-      <SectionTitle>{tl ? 'Buod ng strike' : 'Strike summary'}</SectionTitle>
-      <Box sx={{ display: 'flex', gap: 2, alignItems: 'stretch' }}>
-        <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography sx={{ fontSize: '11.5px', fontWeight: 600, color: '#64748B' }}>{tl ? 'Aktibong strike' : 'Active strikes'}</Typography>
-          <Typography sx={{ fontSize: '30px', fontWeight: 700, color: '#0F172A', lineHeight: 1.15, fontVariantNumeric: 'tabular-nums' }}>
-            {active}
-            <Box component="span" sx={{ fontSize: '14px', fontWeight: 600, color: '#64748B' }}> / {level.max}</Box>
-          </Typography>
+  // The summary shows the count on its own (never "5 / 10": 10 is the deactivation review, not the next step), the level it is on, the next threshold by name and number,
+  // and the whole ladder as steps, all from STRIKE_LADDER (the database's strike_policy_constant).
+  const summaryCard = () => {
+    const tone = tierTone(level.tier);
+    const ladder = strikeLadder(active, language);
+    return (
+      <Paper elevation={0} sx={{ ...cardSx, gap: 1.5 }}>
+        <SectionTitle>{tl ? 'Buod ng strike' : 'Strike summary'}</SectionTitle>
+        <Box sx={{ display: 'flex', gap: 2, alignItems: 'stretch' }}>
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Typography sx={{ fontSize: '11.5px', fontWeight: 600, color: '#64748B' }}>{tl ? 'Aktibong strike' : 'Active strikes'}</Typography>
+            <Typography sx={{ fontSize: '30px', fontWeight: 700, color: '#0F172A', lineHeight: 1.15, fontVariantNumeric: 'tabular-nums' }}>{active}</Typography>
+            <Typography sx={{ fontSize: '11.5px', color: '#64748B' }}>{tl ? `sa nakaraang ${windowDays} araw` : `in the last ${windowDays} days`}</Typography>
+          </Box>
+          <Box sx={{ width: '1px', backgroundColor: '#EEF1F5' }} />
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Typography sx={{ fontSize: '11.5px', fontWeight: 600, color: '#64748B' }}>{tl ? 'Kasalukuyang antas' : 'Current level'}</Typography>
+            <Typography sx={{ fontSize: '15px', fontWeight: 700, color: tone.text, lineHeight: 1.3, mt: '6px' }}>{strikeLevelName(level.tier, language)}</Typography>
+          </Box>
         </Box>
-        <Box sx={{ width: '1px', backgroundColor: '#EEF1F5' }} />
-        <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography sx={{ fontSize: '11.5px', fontWeight: 600, color: '#64748B' }}>{tl ? 'Antas ng strike' : 'Strike level'}</Typography>
-          <Typography sx={{ fontSize: '15px', fontWeight: 700, color: level.tier === 0 ? '#166534' : level.tier <= 2 ? '#92400E' : '#B91C1C', lineHeight: 1.3, mt: '6px' }}>
-            {strikeLevelName(level.tier, language)}
-          </Typography>
+        <Box sx={{ px: 1.5, py: 1, borderRadius: '10px', backgroundColor: level.next ? '#FFF7ED' : '#FEF2F2', border: `1px solid ${level.next ? '#FED7AA' : '#FECACA'}` }}>
+          <Typography sx={{ fontSize: '13px', fontWeight: 600, color: level.next ? '#9A3412' : '#991B1B', lineHeight: 1.45 }}>{strikeNextStepText(level, active, language)}</Typography>
         </Box>
-      </Box>
-      <Box role="progressbar" aria-valuemin={0} aria-valuemax={level.max} aria-valuenow={Math.min(active, level.max)} aria-label={tl ? 'Aktibong strike' : 'Active strikes'} sx={{ height: 6, borderRadius: '3px', backgroundColor: '#EEF1F5', overflow: 'hidden' }}>
-        <Box sx={{ height: '100%', width: `${Math.min(100, (active / level.max) * 100)}%`, backgroundColor: level.tier === 0 ? '#16A34A' : level.tier <= 2 ? '#F59E0B' : '#DC2626' }} />
-      </Box>
-      <Typography sx={{ fontSize: '12.5px', color: '#334155', lineHeight: 1.45 }}>{strikeNextStepText(level, active, language)}</Typography>
-      <Typography sx={{ fontSize: '11.5px', color: '#64748B', lineHeight: 1.45 }}>
-        {tl
-          ? `Binibilang ang strike sa nakaraang ${history?.windowDays ?? 90} araw. May ${EXEMPTION_REQUEST_WINDOW_HOURS} oras ka mula nang ibigay ang strike para mag-apela.`
-          : `Strikes count for ${history?.windowDays ?? 90} days. You have ${EXEMPTION_REQUEST_WINDOW_HOURS} hours from the moment a strike is issued to appeal it.`}{' '}
-        {audience === 'passenger'
-          ? (tl ? 'Ang LGU Administrator ang magpapasya sa iyong apela.' : 'The LGU Administrator decides your appeal.')
-          : (tl ? 'Ang TODA Administrator mo ang unang magpapasya sa apela.' : 'Your TODA Administrator decides your appeal first.')}
-      </Typography>
-    </Paper>
-  );
+        <Box component="ol" aria-label={tl ? 'Mga antas ng strike' : 'Strike ladder'} sx={{ listStyle: 'none', m: 0, p: 0, display: 'flex', flexDirection: 'column' }}>
+          {ladder.map((step, i) => {
+            const passed = step.state === 'reached' || step.state === 'current';
+            const stepTone = tierTone(step.tier);
+            const stateText =
+              step.state === 'current' ? (tl ? 'Narito ka' : 'You are here')
+              : step.state === 'reached' ? (tl ? 'Nalampasan' : 'Passed')
+              : step.state === 'next' && level.next ? (tl ? `Susunod · ${level.next.remaining} pa` : `Next · ${level.next.remaining} more`)
+              : '';
+            return (
+              <Box component="li" key={step.at} aria-current={step.state === 'current' ? 'step' : undefined} sx={{ display: 'flex', alignItems: 'stretch', gap: 1.25 }}>
+                {/* the marker and the line to the next step: filled up to the level the count is on */}
+                <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: 26, flexShrink: 0 }}>
+                  <Box
+                    aria-hidden
+                    sx={{
+                      width: 26,
+                      height: 26,
+                      borderRadius: '50%',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      fontVariantNumeric: 'tabular-nums',
+                      boxSizing: 'border-box',
+                      ...(passed
+                        ? { backgroundColor: stepTone.fill, color: '#FFFFFF' }
+                        : step.state === 'next'
+                          ? { border: '2px solid #EA580C', color: '#C2410C', backgroundColor: '#FFFFFF' }
+                          : { border: '1.5px solid #CBD5E1', color: '#64748B', backgroundColor: '#FFFFFF' }),
+                    }}
+                  >
+                    {step.at}
+                  </Box>
+                  {i < ladder.length - 1 && <Box aria-hidden sx={{ width: 2, flex: 1, minHeight: 8, backgroundColor: ladder[i + 1].state === 'reached' || ladder[i + 1].state === 'current' ? stepTone.fill : '#E2E8F0' }} />}
+                </Box>
+                <Box sx={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 1, pt: '3px', pb: i < ladder.length - 1 ? '10px' : 0 }}>
+                  <Typography sx={{ fontSize: '13px', fontWeight: step.state === 'current' || step.state === 'next' ? 700 : 500, color: step.state === 'later' ? '#64748B' : '#0F172A', lineHeight: 1.4 }}>
+                    {step.name}
+                    <Box component="span" sx={{ position: 'absolute', width: '1px', height: '1px', m: '-1px', p: 0, border: 0, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>
+                      {tl ? `, sa ${step.at} strike` : `, at ${step.at} ${step.at === 1 ? 'strike' : 'strikes'}`}
+                    </Box>
+                  </Typography>
+                  {stateText && (
+                    <Typography sx={{ fontSize: '11.5px', fontWeight: 700, whiteSpace: 'nowrap', lineHeight: 1.6, color: step.state === 'next' ? '#C2410C' : step.state === 'current' ? stepTone.text : '#64748B' }}>
+                      {stateText}
+                    </Typography>
+                  )}
+                </Box>
+              </Box>
+            );
+          })}
+        </Box>
+        <Typography sx={{ fontSize: '11.5px', color: '#64748B', lineHeight: 1.45 }}>
+          {tl
+            ? `Binibilang ang strike sa nakaraang ${windowDays} araw. May ${EXEMPTION_REQUEST_WINDOW_HOURS} oras ka mula nang ibigay ang strike para mag-apela.`
+            : `Strikes count for ${windowDays} days. You have ${EXEMPTION_REQUEST_WINDOW_HOURS} hours from the moment a strike is issued to appeal it.`}{' '}
+          {audience === 'passenger'
+            ? (tl ? 'Ang LGU Administrator ang magpapasya sa iyong apela.' : 'The LGU Administrator decides your appeal.')
+            : (tl ? 'Ang TODA Administrator mo ang unang magpapasya sa apela.' : 'Your TODA Administrator decides your appeal first.')}
+        </Typography>
+      </Paper>
+    );
+  };
 
   const strikeCard = (s: StrikeRow) => {
-    const status = STRIKE_STATUS[s.status] ?? { en: s.status, tl: s.status, tone: 'slate' as Tone };
+    // a strike older than the counting window keeps its status in the database (ACTIVE) but no longer counts: the badge says so, matching "No longer counts"
+    const expired = s.inWindow === false && (s.status === 'ACTIVE' || s.status === 'PROVISIONAL' || s.status === 'PARTIALLY_WAIVED');
+    const status = expired
+      ? { en: 'Expired', tl: 'Lipas na', tone: 'slate' as Tone }
+      : STRIKE_STATUS[s.status] ?? { en: s.status, tl: s.status, tone: 'slate' as Tone };
     const appeal = appealByStrike.get(s.strikeId);
     const eligibility = strikeAppealEligibility(s, appeal);
     const outcome = appeal ? appealOutcome(appeal.status) : null;
     const reviewer = appeal ? appealReviewer(appeal) : null;
     const appealCause = appeal ? APPEAL_CAUSE_LABELS[appeal.causeCode as ExemptionCauseCode] : null;
+    const countLabel = strikeCountLabel(s, windowDays, language);
     const reason = eligibility.can === true ? null : eligibility.why;
     const why =
       reason === 'window-passed'
@@ -276,7 +343,7 @@ export const StrikesAppealsView: React.FC<StrikesAppealsViewProps> = ({ language
               overflowWrap: 'anywhere',
             }}
           >
-            {readable(s.description)}
+            {strikeTitle(s)}
           </Typography>
           <Badge tone={status.tone}>{tl ? status.tl : status.en}</Badge>
         </Box>
@@ -298,14 +365,14 @@ export const StrikesAppealsView: React.FC<StrikesAppealsViewProps> = ({ language
               px: '7px',
               py: '1.5px',
               borderRadius: '6px',
-              backgroundColor: s.pointsActive > 0 ? '#FFF7ED' : '#F1F5F9',
-              color: s.pointsActive > 0 ? '#C2410C' : '#64748B',
+              backgroundColor: countLabel.counts ? '#FFF7ED' : '#F1F5F9',
+              color: countLabel.counts ? '#C2410C' : '#475569',
               fontSize: '11px',
               fontWeight: 700,
               fontFamily: 'Poppins, sans-serif',
             }}
           >
-            {s.pointsActive}/{s.pointsIssued} {tl ? 'puntos' : 'point(s)'}
+            {countLabel.text}
           </Box>
         </Box>
 
@@ -654,7 +721,7 @@ export const StrikesAppealsView: React.FC<StrikesAppealsViewProps> = ({ language
           open
           language={language}
           audience={audience}
-          strikeTitle={readable(target.description)}
+          strikeTitle={strikeTitle(target)}
           strikeMeta={`${tl ? 'Ibinigay noong' : 'Issued'} ${manila(target.issuedAt)}`}
           deadline={(() => {
             const e = strikeAppealEligibility(target, appealByStrike.get(target.strikeId));

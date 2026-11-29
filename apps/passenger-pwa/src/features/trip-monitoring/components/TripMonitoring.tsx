@@ -61,6 +61,8 @@ import {
   reportNetworkResult,
   resolveHeading,
   localizeCancellationReason,
+  formatCountdown,
+  PASSENGER_CANCEL_GRACE_SECONDS,
 } from '@sakay/shared';
 import { supabase } from '../../../services/supabaseClient';
 import { useLanguage } from '../../../utils/LanguageContext';
@@ -76,6 +78,8 @@ import FareDiscrepancyDialog from './FareDiscrepancyDialog';
 import TripCompletedDialog from './TripCompletedDialog';
 import DriverLastUpdated from './DriverLastUpdated';
 import { useDriverLiveStatus } from '../hooks/useDriverLiveStatus';
+import { useCancelStatus } from '../hooks/useCancelStatus';
+import { assignedCancelNotice } from '../../../utils/cancelNotice';
 
 const mapBookingStatus = (rawStatus: string): any => {
   if (rawStatus === 'Pending') return 'Searching Driver';
@@ -681,6 +685,10 @@ export const TripMonitoring: React.FC = () => {
     }
   };
 
+  // Rules 8.2 / 8.4 / 12.1 / 12.2, decision D-P1: may the passenger cancel now? The database answers (and enforces the same answer when the cancel is written): while the
+  // driver is moving toward the pickup the booking cannot be cancelled; a driver who stands still opens it at a moment the database names, with no strike.
+  const cancelStatus = useCancelStatus(activeBookingId, status === 'Driver Assigned' || status === 'Driver En Route');
+
   // Rule 10.3: once the driver is at the pickup the database counts the time the passenger has to board; "I'm Almost There" adds two minutes, once.
   const { wait: arrivalWait, extend: extendArrivalWait } = useArrivalWait(activeBookingId, status === 'Driver Arrived', () => {
     pollNowRef.current?.();
@@ -913,6 +921,8 @@ export const TripMonitoring: React.FC = () => {
               ? (language === 'tl' ? 'Naghahanap ng pinakamalapit na Tricycle...' : 'Finding nearest tricycle...')
               : status === 'No Driver Found'
               ? (language === 'tl' ? 'Walang nahanap na drayber sa ngayon' : 'No driver available right now')
+              : status === 'Driver Assigned' && booking?.is_shared_trip
+              ? (language === 'tl' ? 'May drayber na · Shared Trip' : 'Driver assigned · Shared Trip')
               : status === 'Driver Assigned' || status === 'Driver En Route'
               ? (driverKnown
                   ? (language === 'tl'
@@ -1225,24 +1235,65 @@ export const TripMonitoring: React.FC = () => {
                     {say('Tapusin nang Maaga ang Biyahe', 'End Trip (Early)')}
                   </Button>
                 )
-              ) : (status === 'Driver En Route' || status === 'Driver Arrived') && !driverLive.unreachable ? (
+              ) : (status === 'Driver En Route' || status === 'Driver Arrived') && !driverLive.unreachable && !(status === 'Driver En Route' && cancelStatus?.unlocked) ? (
                 /* Panel comment: once the driver is on the way (or has arrived) the booking can no longer be cancelled. The database refuses it too (ERR_DRIVER_ON_THE_WAY);
-                   a driver the system has marked Unreachable can still be left, so the button comes back then. */
-                <Typography role="status" sx={{ fontSize: '13px', fontWeight: 600, color: '#475569', textAlign: 'center', lineHeight: 1.5, px: 1 }}>
-                  {status === 'Driver Arrived'
-                    ? say('Nasa pickup na ang drayber. Hindi na maaaring ikansela ang booking: lumabas na sa pickup point.', 'Your driver is at the pickup. This booking can no longer be cancelled: please head out to meet them.')
-                    : say('Papunta na ang drayber. Hindi na maaaring ikansela ang booking. May problema? Gamitin ang Urgent Safety Report.', 'Your driver is on the way. This booking can no longer be cancelled. Something wrong? Use the Urgent Safety Report.')}
-                </Typography>
+                   a driver the system has marked Unreachable can still be left, so the button comes back then. Field test: a driver who is on the way but standing still
+                   does not lock the passenger in for ever: the database names the moment the cancel button opens (Rules 8.2 / 8.4) and this screen counts down to it. */
+                <Box role="status" sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, alignItems: 'center', px: 1 }}>
+                  <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#475569', textAlign: 'center', lineHeight: 1.5 }}>
+                    {status === 'Driver Arrived'
+                      ? say('Nasa pickup na ang drayber. Hindi na maaaring ikansela ang booking: lumabas na sa pickup point.', 'Your driver is at the pickup. This booking can no longer be cancelled: please head out to meet them.')
+                      : cancelStatus?.remainingSeconds != null
+                      ? say(
+                          cancelStatus.neverStarted
+                            ? 'Hindi pa gumagalaw ang drayber papunta sa iyo. Hindi pa maaaring ikansela ang booking.'
+                            : 'Huminto ang drayber sa daan papunta sa iyo. Hindi pa maaaring ikansela ang booking.',
+                          cancelStatus.neverStarted
+                            ? 'Your driver has not started moving toward you yet. You cannot cancel just yet.'
+                            : 'Your driver has stopped on the way to you. You cannot cancel just yet.'
+                        )
+                      : say('Papunta na ang drayber. Hindi na maaaring ikansela ang booking. May problema? Gamitin ang Urgent Safety Report.', 'Your driver is on the way. This booking can no longer be cancelled. Something wrong? Use the Urgent Safety Report.')}
+                  </Typography>
+                  {status === 'Driver En Route' && cancelStatus?.remainingSeconds != null && (
+                    <Typography sx={{ fontSize: '13px', fontWeight: 700, color: '#B45309', textAlign: 'center', lineHeight: 1.5, fontVariantNumeric: 'tabular-nums' }}>
+                      {say(
+                        `Kung hindi pa rin siya gumagalaw, maaari kang magkansela sa loob ng ${formatCountdown(cancelStatus.remainingSeconds)} (walang strike).`,
+                        `If they still have not moved, you can cancel in ${formatCountdown(cancelStatus.remainingSeconds)} (no strike).`
+                      )}
+                    </Typography>
+                  )}
+                  {status === 'Driver En Route' && cancelStatus?.gpsUnavailable && (
+                    <Typography sx={{ fontSize: '12px', color: '#64748B', textAlign: 'center', lineHeight: 1.45 }}>
+                      {say('Hindi namin makita ngayon ang posisyon ng drayber. Aalamin ito ng sistema.', 'We cannot see your driver\'s position right now. The system is checking.')}
+                    </Typography>
+                  )}
+                </Box>
               ) : (
-                /* Before the driver is on the way the passenger may still cancel: a plain, quiet button that opens the same confirmation (reason and confirm) */
-                <Button
-                  variant="outlined"
-                  fullWidth
-                  onClick={() => setCancelModalOpen(true)}
-                  sx={{ minHeight: 52, borderRadius: '16px', textTransform: 'none', fontWeight: 700, fontSize: '15px', color: '#B91C1C', borderColor: '#FCA5A5', '&:hover': { backgroundColor: '#FEF2F2', borderColor: '#F87171' } }}
-                >
-                  {language === 'tl' ? 'Ikansel ang Booking' : 'Cancel Booking'}
-                </Button>
+                /* Before the driver is on the way the passenger may still cancel: a plain, quiet button that opens the same confirmation (reason and confirm).
+                   Once a driver has accepted, the screen says why the button is there and what it costs (utils/cancelNotice.ts): the second passenger of a Shared Trip keeps
+                   it while the driver is still with the first one (each booking is judged on its own, Rule 14.6), which is why the two passengers' screens differ. */
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                  {status === 'Driver Assigned' && (() => {
+                    const notice = assignedCancelNotice(
+                      { shared: Boolean(booking?.is_shared_trip), reason: cancelStatus?.reason ?? null, strike: cancelStatus ? cancelStatus.strike : null, graceSeconds: PASSENGER_CANCEL_GRACE_SECONDS },
+                      language === 'tl' ? 'tl' : 'en'
+                    );
+                    return (
+                      <Box role="status" sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, alignItems: 'center', px: 1 }}>
+                        <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#475569', textAlign: 'center', lineHeight: 1.5 }}>{notice.lead}</Typography>
+                        <Typography sx={{ fontSize: '12.5px', color: '#64748B', textAlign: 'center', lineHeight: 1.5 }}>{notice.cost}</Typography>
+                      </Box>
+                    );
+                  })()}
+                  <Button
+                    variant="outlined"
+                    fullWidth
+                    onClick={() => setCancelModalOpen(true)}
+                    sx={{ minHeight: 52, borderRadius: '16px', textTransform: 'none', fontWeight: 700, fontSize: '15px', color: '#B91C1C', borderColor: '#FCA5A5', '&:hover': { backgroundColor: '#FEF2F2', borderColor: '#F87171' } }}
+                  >
+                    {language === 'tl' ? 'Ikansel ang Booking' : 'Cancel Booking'}
+                  </Button>
+                </Box>
               )}
             </>
           ) : null
@@ -1256,7 +1307,7 @@ export const TripMonitoring: React.FC = () => {
         onConfirmCancel={handleCancelTrip}
         language={language}
         loading={cancelFlight.busy}
-        phase={status === 'Searching Driver' ? 'searching' : 'accepted'}
+        phase={status === 'Searching Driver' ? 'searching' : cancelStatus?.reason === 'driver_stalled' || cancelStatus?.reason === 'driver_unreachable' ? 'driver_stalled' : 'accepted'}
       />
 
       {/* 5. Quick message to the driver (the shared sheet: ready-made messages, one tap to choose, one to send) */}

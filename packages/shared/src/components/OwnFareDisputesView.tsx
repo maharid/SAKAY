@@ -18,6 +18,7 @@ import { useInFlight } from '../hooks/useInFlight';
 import { FARE_STATEMENT_MAX, fareStatementProblem } from '../utils/caseEvidence';
 import type { CaseEvidenceFile, OwnFareDispute } from '../utils/caseEvidence';
 import { messageForLanguage } from '../utils/notificationLocalization';
+import { formatPeso, pesoSigns } from '../utils/money';
 
 export interface OwnFareDisputesViewProps {
   language: 'tl' | 'en';
@@ -52,7 +53,13 @@ const OUTCOME: Record<string, { en: string; tl: string }> = {
 
 const manila = (iso: string): string =>
   new Date(iso).toLocaleString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-const peso = (v: number | null): string => (v === null ? '-' : `PHP ${v.toFixed(2)}`);
+const peso = (v: number | null): string => (v === null ? '-' : formatPeso(v));
+
+/** The case's state as a soft pill, the same style as the strike and appeal badges (a decided case green, an open one amber) */
+const CASE_PILL = {
+  decided: { backgroundColor: '#DCFCE7', color: '#166534' },
+  open: { backgroundColor: '#FEF3C7', color: '#92400E' },
+} as const;
 
 /**
  * The fare disputes about a person's own trips (Rules 18.4, 13.5, 18.6): what was reported, who has the case, what was decided, and the statements so far, with a way to add
@@ -121,12 +128,12 @@ export const OwnFareDisputesView: React.FC<OwnFareDisputesViewProps> = ({ langua
             <Chip
               size="small"
               label={d.status === 'Resolved' ? (tl ? 'Nasuri na' : 'Decided') : d.status === 'Escalated' ? (tl ? 'Nasa LGU Administrator' : 'With the LGU Administrator') : (tl ? 'Naghihintay sa TODA Administrator' : 'Waiting for the TODA Administrator')}
-              color={d.status === 'Resolved' ? 'success' : 'warning'}
+              sx={{ height: 24, borderRadius: '999px', fontSize: '11.5px', fontWeight: 700, ...(d.status === 'Resolved' ? CASE_PILL.decided : CASE_PILL.open) }}
             />
             <Typography sx={{ fontSize: '12px', color: '#64748B' }}>{manila(d.createdAt)}</Typography>
           </Box>
           <Typography sx={{ fontSize: '13.5px', fontWeight: 700, color: '#0F172A' }}>{tl ? (KIND[d.kind]?.tl ?? d.kind) : (KIND[d.kind]?.en ?? d.kind)}</Typography>
-          {(d.pickup || d.dropoff) && <Typography sx={{ fontSize: '12.5px', color: '#475569' }}>{d.pickup ?? '-'} {'->'} {d.dropoff ?? '-'}</Typography>}
+          {(d.pickup || d.dropoff) && <Typography sx={{ fontSize: '12.5px', color: '#475569' }}>{d.pickup ?? '-'} → {d.dropoff ?? '-'}</Typography>}
           <Typography sx={{ fontSize: '12.5px', color: '#334155', mt: 0.5 }}>
             {tl ? 'Pamasahe sa app' : 'Fare in the app'}: {peso(d.systemFare)}
             {d.claimedAmount !== null ? ` · ${tl ? 'Iniulat na hiningi' : 'Reported as asked'}: ${peso(d.claimedAmount)}` : ''}
@@ -135,7 +142,7 @@ export const OwnFareDisputesView: React.FC<OwnFareDisputesViewProps> = ({ langua
             <Alert severity="info" sx={{ mt: 1, borderRadius: '10px', fontSize: '12.5px' }}>
               <strong>{d.outcome ? (tl ? OUTCOME[d.outcome]?.tl : OUTCOME[d.outcome]?.en) ?? d.outcome : ''}</strong>
               {d.resolvedFare !== null ? ` (${peso(d.resolvedFare)})` : ''}
-              {d.resolutionNote ? `: ${d.resolutionNote}` : ''}
+              {d.resolutionNote ? `: ${pesoSigns(d.resolutionNote)}` : ''}
             </Alert>
           )}
           {d.notes.length > 0 && (

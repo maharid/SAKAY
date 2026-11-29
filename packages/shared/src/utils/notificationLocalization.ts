@@ -3,6 +3,7 @@
  * Ensures system notifications show consistent English or Tagalog text based on active language,
  * while preserving author-written text for custom announcements/advisories.
  */
+import { nameViolationsIn, readableCatalogText } from './violationLabels';
 
 export interface LocalizedNotificationResult {
   title: string;
@@ -293,6 +294,7 @@ function localizeSystemNotificationBase(
     const isSuspended = titleTrimmed.includes('Suspendido') || titleTrimmed.includes('Suspended');
     const isDeactivated = titleTrimmed.includes('Na-deactivate') || titleTrimmed.includes('Deactivated');
 
+    // the database quotes the violation catalog ("Stall / failure to proceed to pickup (approach phase only, PI-05)"): the notice names it as the Strikes page does
     if (language === 'en') {
       const titleEn = isDeactivated
         ? 'Your Account is Deactivated'
@@ -301,7 +303,7 @@ function localizeSystemNotificationBase(
         : cleanBilingualText(rawTitle, 'en');
       return {
         title: titleEn,
-        message: cleanBilingualText(rawMessage, 'en'),
+        message: strikeIssuedEnglish(rawMessage) ?? cleanBilingualText(nameViolationsIn(rawMessage, 'en'), 'en'),
         isSystemGenerated: true,
       };
     } else {
@@ -312,7 +314,7 @@ function localizeSystemNotificationBase(
         : cleanBilingualText(rawTitle, 'tl');
       return {
         title: titleTl,
-        message: cleanBilingualText(rawMessage, 'tl'),
+        message: cleanBilingualText(nameViolationsIn(rawMessage, 'tl'), 'tl'),
         isSystemGenerated: true,
       };
     }
@@ -375,6 +377,19 @@ const ENGLISH_REGEX = /\b(the|is|are|you|your|have|not|started|driver|passenger|
 function countMatches(str: string, regex: RegExp): number {
   const matches = str.match(new RegExp(regex.source, regex.flags + 'g'));
   return matches ? matches.length : 0;
+}
+
+/**
+ * The English of a STRIKE_ISSUED notice, naming the violation. The database writes "Nakatanggap ka ng 1 strike: <catalog description>. Aktibong strike: 5. May 48 oras ka
+ * para humiling ng exemption. (You received 1 strike(s). Active strikes: 5.)": its English part leaves out what the strike was for. Null for any other text.
+ */
+export function strikeIssuedEnglish(raw: string | null | undefined): string | null {
+  const m = /^Nakatanggap ka ng (\d+) strike: (.+?)\. Aktibong strike: (\d+)\.(?: May (\d+) oras ka para humiling ng exemption\.)?/.exec((raw ?? '').trim());
+  if (!m) return null;
+  const named = nameViolationsIn(m[2], 'en');
+  const what = named !== m[2] ? named : readableCatalogText(m[2]) || m[2];
+  const points = Number(m[1]);
+  return `You received ${points} strike${points === 1 ? '' : 's'}: ${what}. Active strikes: ${m[3]}.${m[4] ? ` You have ${m[4]} hours to request an exemption.` : ''}`;
 }
 
 export function cleanBilingualText(raw: string, language: 'tl' | 'en'): string {
@@ -457,8 +472,9 @@ function localizeTemplatedMessage(type: string, message: string, language: 'tl' 
     const words = m ? DECISION_WORDS[m[1].trim()] : undefined;
     if (!m || !words) return null;
     const fare = m[2];
-    if (tl) return join(`Desisyon: ${words.tl}.${fare ? ` Ang pamasahe ay PHP ${fare} na ngayon.` : ''}`, m[3].trim());
-    return join(`Decision: ${words.en}.${fare ? ` The fare is now PHP ${fare}.` : ''}`, m[3].trim());
+    // the amount with the peso sign, as every other screen shows it (the database writes "PHP 70.00")
+    if (tl) return join(`Desisyon: ${words.tl}.${fare ? ` Ang pamasahe ay ₱${fare} na ngayon.` : ''}`, m[3].trim());
+    return join(`Decision: ${words.en}.${fare ? ` The fare is now ₱${fare}.` : ''}`, m[3].trim());
   }
 
   if (type === 'TRIP_CLOSED_BY_ADMIN') {

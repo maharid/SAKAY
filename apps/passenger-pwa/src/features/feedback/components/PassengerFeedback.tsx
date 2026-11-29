@@ -56,6 +56,29 @@ export const PassengerFeedback: React.FC = () => {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [thankYouModalOpen, setThankYouModalOpen] = useState(false);
 
+  // Rule 23: only a COMPLETED trip can be rated. A cancelled or unfinished booking never reaches this screen from the app, but the route can be opened by hand, so the
+  // booking's own status is read from the database: anything but Completed goes back to the Dashboard. (The database refuses such a rating too: ERR_RATING_NOT_COMPLETED.)
+  React.useEffect(() => {
+    const id = booking?.booking_id;
+    if (!id) {
+      navigate('/dashboard', { replace: true });
+      return;
+    }
+    let alive = true;
+    (async () => {
+      try {
+        const { data, error } = await supabase.from('booking').select('booking_status').eq('booking_id', id).maybeSingle();
+        if (!alive || error || !data) return;
+        if ((data as { booking_status?: string }).booking_status !== 'Completed') navigate('/dashboard', { replace: true });
+      } catch {
+        // unreadable: the database still refuses a rating for a trip that is not completed
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [booking?.booking_id, navigate]);
+
   // Clear active ongoing booking session since trip is completed
   React.useEffect(() => {
     sessionStorage.removeItem('current_active_booking_id');
@@ -193,6 +216,14 @@ export const PassengerFeedback: React.FC = () => {
 
         if (error) {
           console.warn('[PassengerFeedback] Supabase upsert note:', error);
+          // A rating that the database refused is NOT shown as saved (it used to be: the thank-you appeared and the rating was lost)
+          setSubmitError(
+            /ERR_RATING_NOT_COMPLETED/.test(error.message || '')
+              ? (language === 'tl' ? 'Maaari lamang i-rate ang natapos na biyahe.' : 'Only a completed trip can be rated.')
+              : (language === 'tl' ? 'Hindi naisave ang rating. Pakisubukang muli.' : 'Your rating could not be saved. Please try again.')
+          );
+          setSubmitting(false);
+          return;
         }
       }
     } catch (err) {

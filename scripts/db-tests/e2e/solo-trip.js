@@ -29,7 +29,7 @@ const { setup, ID, DRIVERS, attempt, check, summary } = require('../b6fixtures')
   check('D1 is Online and Available', on.success === true && on.availability_status === 'Available', on);
 
   console.log('\nS2 the passenger quotes and books a SOLO trip (exactly the app\'s insert)');
-  const km = 3.3;
+  const km = 3.25; // the fixture trip bookAs() books (P65.00); since 20261110000001 a 3.3 km quote is P65.20
   const qt = await s.quote(P.uid, km, 1);
   const b = await s.bookAs('P1');
   check('the booking is created Pending with the confirmed fare and no driver', b.booking_status === 'Pending' && b.driver_id === null && Number(b.estimated_fare) === Number(qt.solo_fare), b);

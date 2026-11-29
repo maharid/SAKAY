@@ -20,6 +20,7 @@ import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import SecurityIcon from '@mui/icons-material/Security';
 import HelpOutlinedIcon from '@mui/icons-material/HelpOutlined';
+import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined';
 import StarBorderIcon from '@mui/icons-material/StarBorder';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
@@ -216,6 +217,11 @@ export const DriverSettingsPage: React.FC = () => {
         <SettingsSection title={text('Suporta at Feedback', 'Support & Feedback')}>
           <SettingsRow
             divider={false}
+            icon={<MenuBookOutlinedIcon sx={{ fontSize: 20 }} />}
+            label={text('Mga Gabay', 'User Guides')}
+            onClick={() => navigate('/driver/guides')}
+          />
+          <SettingsRow
             icon={<HelpOutlinedIcon sx={{ fontSize: 20 }} />}
             label={text('Tulong at Mga Tanong (FAQs)', 'Help & Support (FAQs)')}
             onClick={() => navigate('/driver/support')}

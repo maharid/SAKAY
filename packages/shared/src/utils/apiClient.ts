@@ -5,7 +5,11 @@
  * - The token comes from the Supabase session (getSession() refreshes it when it is about to expire).
  * - With no signed-in user the call is NOT sent; a 401 response is returned so the caller's usual "not ok" handling shows a message.
  * - A call that takes longer than `timeoutMs` (default 20 s) is aborted.
+ * - A 401 SAKAY_SESSION_EXPIRED (an LGU / TODA administrator idle for an hour) fires ADMIN_SESSION_EXPIRED_EVENT, so the portal signs out at once.
  */
+import { createSessionAwareFetch } from './adminSession';
+
+const sessionAwareFetch = createSessionAwareFetch((input, init) => fetch(input, init));
 export interface SessionCapableClient {
   auth: {
     getSession(): Promise<{ data: { session: { access_token: string } | null } }>;
@@ -62,7 +66,7 @@ export async function apiFetch(client: SessionCapableClient, path: string, init:
     else signal.addEventListener('abort', () => controller.abort(), { once: true });
   }
   try {
-    return await fetch(apiUrl(path), { ...rest, body, headers: merged, signal: controller.signal });
+    return await sessionAwareFetch(apiUrl(path), { ...rest, body, headers: merged, signal: controller.signal });
   } finally {
     clearTimeout(timer);
   }

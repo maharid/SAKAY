@@ -7,6 +7,8 @@
  */
 
 export type ExemptionOutcome = 'FULL' | 'PARTIAL' | 'DENIED';
+import { violationTitle } from './violationLabels';
+
 export type AppealSubjectType = 'passenger' | 'driver';
 
 // ── call arguments ───────────────────────────────────────────────────────────
@@ -118,7 +120,8 @@ export function mapAppealRows(
       subjectId: String(r.subject_id),
       subjectName: nameOf.get(`${type}:${String(r.subject_id)}`) ?? (type === 'driver' ? 'Driver' : 'Passenger'),
       strikeId: String(r.strike_id),
-      violation: strike ? `${described.get(String(strike.violation_code)) ?? String(strike.violation_code)}${strike.source_rule ? ` (${String(strike.source_rule)})` : ''}` : 'Strike',
+      // the plain name every app uses (violationLabels), with the rule for the administrator
+      violation: strike ? `${violationTitle(String(strike.violation_code), described.get(String(strike.violation_code)) ?? String(strike.violation_code), 'en')}${strike.source_rule ? ` (${String(strike.source_rule)})` : ''}` : 'Strike',
       strikeStatus: strike ? String(strike.status) : '',
       pointsActive: strike ? Number(strike.points_active ?? 0) : 0,
       pointsIssued: strike ? Number(strike.points_issued ?? 0) : 0,

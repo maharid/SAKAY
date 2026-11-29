@@ -8,6 +8,7 @@ import totoHeadImg from "@sakay/shared/src/assets/icons/toto-head.webp";
 import { SECONDARY_BUTTON_SX, TripDetailsPanel, type TripDetailsView } from "@sakay/shared";
 
 import type { Language } from "../../../../utils/LanguageContext";
+import { searchStageText } from "../../../../utils/searchStage";
 
 export type DriverSearchOutcome = "searching" | "noDriver";
 
@@ -17,6 +18,11 @@ interface DriverSearchPanelProps {
   outcome: DriverSearchOutcome;
   /** The search has grown past the area around the pickup (nobody close by accepted) */
   widening: boolean;
+  /** Whose drivers the database is asking right now (own_toda / all_todas; null before it says) and the pickup area's TODA */
+  scope?: "own_toda" | "all_todas" | null;
+  todaName?: string | null;
+  /** An accepted driver gave the booking back and the search runs again */
+  redispatched?: boolean;
   /** When this search round began (ms since epoch); falls back to when the panel opened */
   startedAt?: number | null;
   /** Shown above the buttons, e.g. when a cancellation could not be saved */
@@ -56,6 +62,9 @@ const DriverSearchPanel: React.FC<DriverSearchPanelProps> = ({
   language,
   outcome,
   widening,
+  scope = null,
+  todaName = null,
+  redispatched = false,
   startedAt,
   errorMessage,
   details,
@@ -66,6 +75,7 @@ const DriverSearchPanel: React.FC<DriverSearchPanelProps> = ({
 }) => {
   const isTagalog = language === "tl";
   const elapsedSeconds = useSearchClock(startedAt);
+  const stage = searchStageText({ phase: widening ? "widening" : scope ? "nearby" : null, scope, todaName, redispatched }, language);
 
   const tripDetails = details ? <TripDetailsPanel view={details} language={language} /> : null;
 
@@ -170,17 +180,12 @@ const DriverSearchPanel: React.FC<DriverSearchPanelProps> = ({
       </Box>
 
       <Box sx={{ textAlign: "center" }} role="status" aria-live="polite">
+        {/* The stage the database's search has really reached (searchStage.ts): never a stage on a timer of the app */}
         <Typography sx={{ fontSize: "17px", fontWeight: 700, color: "#0F172A", fontFamily: FONT }}>
-          {isTagalog ? "Naghahanap ng Drayber malapit sayo..." : "Finding a driver near you..."}
+          {stage.title}
         </Typography>
         <Typography sx={{ fontSize: "13px", color: "#475569", mt: 0.5, fontFamily: FONT, lineHeight: 1.5 }}>
-          {widening
-            ? isTagalog
-              ? "Walang malapit na tumanggap pa. Pinalalawak namin ang paghahanap."
-              : "No one nearby has accepted yet. We're widening the search."
-            : isTagalog
-            ? "Sinusuri ang pinakamalapit na terminal ng TODA."
-            : "Checking the nearest TODA terminal."}
+          {stage.detail}
         </Typography>
       </Box>
 

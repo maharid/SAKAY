@@ -33,8 +33,8 @@ const { setup, check, summary } = require('../b5fixtures');
   check('nothing was inserted by the refused bookings', (await one(`SELECT count(*)::int n FROM public.booking WHERE booking_status NOT IN ('Completed')`)).n === 0);
 
   b = await book(ID.P_AUTH, ID.P1, { km: 5, shared: true });
-  check('a Shared booking stores the Matched Shared Fare Estimate (36) and the Maximum Unmatched Fare (72)',
-    num(b.estimated_fare) === 36 && num(b.fare_breakdown.estimate.max_unmatched_fare) === 72 && num(b.fare_breakdown.estimate.shared_matched_estimate) === 36 && b.is_shared_trip === true, b.fare_breakdown);
+  check('a Shared booking stores the Matched Shared Fare Estimate (42 = P30 base share + 3 km x P4, the same P12 excess as the Solo fare) and the Maximum Unmatched Fare (72)',
+    num(b.estimated_fare) === 42 && num(b.fare_breakdown.estimate.max_unmatched_fare) === 72 && num(b.fare_breakdown.estimate.shared_matched_estimate) === 42 && b.is_shared_trip === true, b.fare_breakdown);
   await done(b.booking_id);
   b = await book(ID.P_AUTH, ID.P1, { km: 5, pax: 2 });
   check('a 2-passenger Solo booking is still the whole tricycle: 72', num(b.estimated_fare) === 72, b);
@@ -155,8 +155,8 @@ const { setup, check, summary } = require('../b5fixtures');
   await assign(S.booking_id, ID.D2);
   await setStatus(ID.D2_AUTH, S.booking_id, 'Trip Ongoing');
   const sArr = await setStatus(ID.D2_AUTH, S.booking_id, 'Arrived at Destination');
-  check('estimate was 36; with no partner the final is the Maximum Unmatched Fare, 72 (basis: unmatched_solo)',
-    num(S.estimated_fare) === 36 && num(sArr.actual_fare) === 72 && sArr.fare_breakdown.final.basis === 'unmatched_solo', sArr.fare_breakdown.final);
+  check('estimate was 42; with no partner the final is the Maximum Unmatched Fare, 72 (basis: unmatched_solo)',
+    num(S.estimated_fare) === 42 && num(sArr.actual_fare) === 72 && sArr.fare_breakdown.final.basis === 'unmatched_solo', sArr.fare_breakdown.final);
   check('...with no strike for either side', (await one(`SELECT count(*)::int n FROM public.strikes_ledger`)).n === 0);
   await done(S.booking_id);
 
@@ -167,8 +167,8 @@ const { setup, check, summary } = require('../b5fixtures');
   await svc((tx) => tx.query(`UPDATE public.booking SET shared_trip_match_id = $2 WHERE booking_id = $1`, [M.booking_id, match.rows[0].match_id]));
   await setStatus(ID.D_AUTH, M.booking_id, 'Trip Ongoing');
   const mArr = await setStatus(ID.D_AUTH, M.booking_id, 'Arrived at Destination');
-  check('matched: final 36 = the Matched Shared Fare Estimate (basis: matched_estimate_pending_segments)',
-    num(mArr.actual_fare) === 36 && mArr.fare_breakdown.final.basis === 'matched_estimate_pending_segments', mArr.fare_breakdown.final);
+  check('matched: final 42 = the Matched Shared Fare Estimate (basis: matched_estimate_pending_segments)',
+    num(mArr.actual_fare) === 42 && mArr.fare_breakdown.final.basis === 'matched_estimate_pending_segments', mArr.fare_breakdown.final);
   await done(M.booking_id);
 
   console.log('\nBookings made before this batch (no rule snapshot) are still settled');

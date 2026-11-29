@@ -13,7 +13,7 @@ import { CellStack, DataTableCard, DataTableMessageRow } from '../components/com
 import { StatStrip } from '../components/common/StatStrip';
 import { DashboardCard } from '../components/dashboard/DashboardCard';
 import { fetchAllBookings, BookingRecordItem, fetchTripsNeedingReconciliation, reconcileTrip, fetchFareDisputes, resolveFareDispute, endTripSafely, signLguCaseEvidence } from '../services/adminApiService';
-import { FareDisputesPanel, SafetyEndTripPanel, TripReconciliationPanel } from '@sakay/shared';
+import { FareDisputesPanel, SafetyEndTripPanel, TripReconciliationPanel, localizeCancellationReason } from '@sakay/shared';
 import type { FareDisputeRow } from '@sakay/shared';
 import type { ReconciliationTrip } from '@sakay/shared';
 import { hasRoutablePlaces, roadBetween } from '../utils/tripRoutes';
@@ -425,7 +425,7 @@ export const LiveTripsPage: React.FC = () => {
                     <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.secondary, mt: '3px', maxWidth: 240, overflowWrap: 'anywhere' }}>
                       {trip.cancelledBy ? `By ${trip.cancelledBy}` : ''}
                       {trip.cancelledBy && trip.cancellationReason ? ': ' : ''}
-                      {trip.cancellationReason ?? ''}
+                      {localizeCancellationReason(trip.cancellationReason, 'en')}
                     </Typography>
                   )}
                 </TableCell>

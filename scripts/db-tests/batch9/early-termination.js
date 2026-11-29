@@ -1,7 +1,7 @@
 // Batch 9 (20261024000001), part 2: ending a trip before the destination. Rules 13.2 - 13.10, 29.3, decisions D9-6 (End Trip (Early) is a request; the driver holds the
 // transition), D9-7 (the distance is the recorded GPS track), D9-8 (a driver's early stop: actual distance only, a review flag, no automatic strike),
 // D9-9 (personal and Safety Concern ends are counted apart). Required tests T3 (personal = greater of; safety = provisional + history + review), T4 (driver stop).
-// The estimate of the test trip is 3.3 km = PHP 65 (Solo); a 1.0 km track is PHP 60 (the base-fare floor), a 4.93 km track is PHP 72.
+// The estimate of the test trip is 3.25 km = PHP 65.00 (Solo); a 1.0 km track is PHP 60 (the base-fare floor), a 4.926 km track is PHP 71.70 (centavos kept, 20261110000001).
 // Whole migration chain on the local emulator (never Supabase).
 const { setup, ID, DRIVERS, attempt, check, summary } = require('../b9fixtures');
 
@@ -107,8 +107,8 @@ const { setup, ID, DRIVERS, attempt, check, summary } = require('../b9fixtures')
   r = await endBy(b.booking_id);
   bk = await s.bk(b.booking_id);
   lg = await s.ledger(b.booking_id);
-  check('PERSONAL, 4.93 km travelled (more than estimated): charged the actual-distance fare PHP 72', r.ok && Number(bk.actual_fare) === 72 && bk.fare_breakdown.final.distance_basis === 'actual_distance_to_early_point', { r, fare: bk.actual_fare, basis: bk.fare_breakdown && bk.fare_breakdown.final.distance_basis });
-  check('the ledger shows 65 -> 72', lg.length === 1 && Number(lg[0].previous_fare) === 65 && Number(lg[0].new_fare) === 72, lg);
+  check('PERSONAL, 4.93 km travelled (more than estimated): charged the actual-distance fare PHP 71.70 (to the centavo)', r.ok && Number(bk.actual_fare) === Math.round((60 + 4 * (Number(bk.actual_distance_km) - 2)) * 100) / 100 && Number(bk.actual_fare) > 71 && bk.fare_breakdown.final.distance_basis === 'actual_distance_to_early_point', { r, fare: bk.actual_fare, basis: bk.fare_breakdown && bk.fare_breakdown.final.distance_basis });
+  check('the ledger shows 65 -> the actual-distance fare', lg.length === 1 && Number(lg[0].previous_fare) === 65 && Number(lg[0].new_fare) === Number(bk.actual_fare), lg);
   await s.reset();
 
   b = await tripAt1km();

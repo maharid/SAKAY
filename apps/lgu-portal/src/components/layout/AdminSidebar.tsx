@@ -1,3 +1,4 @@
+import SupportAgentOutlinedIcon from '@mui/icons-material/SupportAgentOutlined';
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Box, Typography, ButtonBase, IconButton } from '@mui/material';
@@ -108,6 +109,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ collapsed, onToggleC
         { id: 'incident-reports', label: 'Incident Reports', path: '/incident-reports', icon: <ReportProblemIcon /> },
         { id: 'appeals', label: 'Strike Appeals', path: '/appeals', icon: <GavelIcon />, badge: pendingAppealCount > 0 ? pendingAppealCount : undefined },
         { id: 'announcements', label: 'Announcements', path: '/announcements', icon: <CampaignIcon /> },
+        { id: 'support-tickets', label: 'Support Tickets', path: '/support-tickets', icon: <SupportAgentOutlinedIcon /> },
       ],
     },
     {

@@ -22,6 +22,7 @@ import type { BookingLike, GeoBoundary, VolumeRow } from '@sakay/shared';
 import type { CaseEvidenceFile } from '@sakay/shared';
 import { supabase } from './supabaseClient';
 import { formatManilaDateTime } from '@sakay/shared/utils/restrictionUtils';
+import { violationTitle } from '@sakay/shared/utils/violationLabels';
 import { SIGNED_URL_TTL, apiPostJson, classifyApplication, formatShortBookingId, signIncidentEvidence, signedStorageUrlFromAny } from '@sakay/shared';
 import {
   TODA_INCIDENT_REPORT_FLAG_THRESHOLD,
@@ -313,7 +314,7 @@ export async function fetchBookingTrend(days = 7): Promise<BookingTrend> {
   const since = new Date(Date.now() - (2 * days + 1) * 86_400_000).toISOString();
   const { data, error } = await supabase
     .from('booking')
-    .select('created_at, booking_status, actual_fare, estimated_fare, is_shared_trip, trip_type')
+    .select('created_at, booking_status, actual_fare, estimated_fare, payment_status, is_shared_trip, trip_type')
     .gte('created_at', since)
     .limit(20000);
   if (error) throw new Error(error.message);
@@ -1662,7 +1663,7 @@ export async function fetchStrikeHistory(
     return {
       id: s.strike_id,
       date: new Date(s.issued_at).toLocaleDateString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: '2-digit', year: 'numeric' }),
-      reason: `${s.description} (${s.source_rule})`,
+      reason: `${violationTitle(s.violation_code, s.description, 'en')} (${s.source_rule})`,
       strikesApplied: s.points_active > 0 ? s.points_active : s.points_issued,
       status,
       issuedBy: roleLabels[s.issued_by_role] || 'SAKAY System',
@@ -2813,6 +2814,34 @@ export async function fetchAdminReviewFlags() {
     console.error('[adminApiService] fetchAdminReviewFlags error:', err);
     return [];
   }
+}
+
+/**
+ * The names behind review flags' subjects (driver, passenger, TODA), so a flag reads "Juan Dela Cruz" instead of an id. One read per kind; an id that cannot be read
+ * keeps no name (the screen then shows a short id).
+ */
+export async function fetchFlagSubjectNames(flags: Array<{ subject_type?: string | null; subject_id?: string | null }>): Promise<Record<string, string>> {
+  const ids = (kind: string) => [...new Set(flags.filter((f) => String(f.subject_type ?? '').toLowerCase() === kind && f.subject_id).map((f) => String(f.subject_id)))];
+  const out: Record<string, string> = {};
+  const read = async (table: string, idCol: string, nameCol: string, list: string[]) => {
+    if (list.length === 0) return;
+    const { data, error } = await supabase.from(table).select(`${idCol}, ${nameCol}`).in(idCol, list);
+    if (error || !data) return;
+    for (const row of data as unknown as Array<Record<string, unknown>>) {
+      const name = String(row[nameCol] ?? '').trim();
+      if (name) out[String(row[idCol])] = name;
+    }
+  };
+  try {
+    await Promise.all([
+      read('driver', 'driver_id', 'full_name', ids('driver')),
+      read('passenger', 'passenger_id', 'full_name', ids('passenger')),
+      read('toda', 'toda_id', 'toda_name', ids('toda')),
+    ]);
+  } catch {
+    // names are a convenience: the flags still show without them
+  }
+  return out;
 }
 
 /**

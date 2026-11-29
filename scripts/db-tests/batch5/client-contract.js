@@ -34,13 +34,14 @@ function loadTs(file) {
 
   console.log('fetchFareQuote against the real quote_fare()');
   const q = await client.fetchFareQuote(rpcAs(ID.P_AUTH), 5, 1);
-  check('5 km, 1 passenger: seat 18, Solo 72, matched estimate 36, Maximum Unmatched Fare 72',
-    q.seat_fare === 18 && q.solo_fare === 72 && q.shared_matched_estimate === 36 && q.max_unmatched_fare === 72 && q.minimum_fare === 15 && q.seat_capacity === 4, q);
+  check('5 km, 1 passenger: seat 18, Solo 72, matched estimate 42 (30 + 3 km x 4), Maximum Unmatched Fare 72',
+    q.seat_fare === 18 && q.solo_fare === 72 && q.shared_matched_estimate === 42 && q.max_unmatched_fare === 72 && q.minimum_fare === 15 && q.seat_capacity === 4, q);
   check('the rule snapshot has the typed fields the apps read', typeof q.rule.fare_matrix_id === 'string' && q.rule.base_fare === 15 && q.rule.base_distance_km === 2 && q.rule.succeeding_rate === 1 && q.rule.seat_capacity === 4 && /110/.test(q.rule.ordinance_reference), q.rule);
-  check('estimatedFareFor picks the right figure per trip type', client.estimatedFareFor(q, 'Solo') === 72 && client.estimatedFareFor(q, 'Shared') === 36);
-  check('componentsFor: Solo is 60 + 12; Shared is half of that', client.componentsFor(q, 'Solo').base === 60 && client.componentsFor(q, 'Solo').distance === 12 && client.componentsFor(q, 'Shared').base === 30 && client.componentsFor(q, 'Shared').distance === 6);
+  check('estimatedFareFor picks the right figure per trip type', client.estimatedFareFor(q, 'Solo') === 72 && client.estimatedFareFor(q, 'Shared') === 42);
+  check('componentsFor: Solo is 60 + 12; Shared is a 30 base share plus the SAME 12 excess charge (own 3 km x 4)', client.componentsFor(q, 'Solo').base === 60 && client.componentsFor(q, 'Solo').distance === 12 && client.componentsFor(q, 'Shared').base === 30 && client.componentsFor(q, 'Shared').distance === 12);
   const two = await client.fetchFareQuote(rpcAs(ID.P_AUTH), 5, 2);
-  check('2 passengers: the Solo fare does not change (72); the matched estimate does (2/3 of 72 = 48)', two.solo_fare === 72 && two.shared_matched_estimate === 48, two);
+  check('2 passengers: neither fare changes (Solo 72; Shared 42 = the P30 base share of the BOOKING + its own 3 km x P4), and the quote states the P60 / 2 split',
+    two.solo_fare === 72 && two.shared_matched_estimate === 42 && two.shared_components.base === 30 && two.shared_components.distance === 12 && two.shared_base_fare === 60 && two.shared_base_split === 2, two);
 
   let a = await attempt(() => client.fetchFareQuote(rpcAs(ID.P_AUTH), 0, 1));
   check('a bad distance throws the database message, which parseFareError recognises', !a.ok && client.parseFareError(a.error)?.code === 'ERR_INVALID_DISTANCE', a);

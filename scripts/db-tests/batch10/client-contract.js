@@ -65,7 +65,7 @@ const walk = (dir, out = []) => {
   const { b: B, m } = await s.propose();
   let req = await api.fetchMySharedRequest(DRV('D1'));
   check('the driver\'s request is read into the shape the modal uses', !!req && req.matchId === m.match_id && req.bookingId === B.booking_id && req.passengerFirstName === 'Pax' && req.passengerCount === 1
-    && req.currentPartySize === 1 && req.windowSeconds === 15 && req.secondsRemaining > 0 && req.pickupGapM === 150, req);
+    && req.currentPartySize === 1 && req.seatCapacity === 4 && req.windowSeconds === 20 && req.secondsRemaining > 0 && req.secondsRemaining <= 20 && req.pickupGapM === 150, req);
   check('the other driver and the passengers read none', (await api.fetchMySharedRequest(DRV('D2'))) === null && (await api.fetchMySharedRequest(PAX('P2'))) === null);
   let v2 = await api.fetchSharedMatchState(PAX('P2'), B.booking_id);
   check('the second passenger reads "proposed" and nothing about anybody', v2 && v2.state === 'proposed' && v2.role === 'second' && v2.other === null && v2.driver === null, v2);
@@ -89,7 +89,7 @@ const walk = (dir, out = []) => {
   const A2 = await s.host();
   await s.online('D2', 400);
   const p2 = await s.propose();
-  await s.matchAgo(p2.m.match_id, 25);
+  await s.matchAgo(p2.m.match_id, 35);
   r = await api.respondSharedRequest(DRV('D1'), p2.m.match_id, true);
   check('an answer after the window: ERR_REQUEST_EXPIRED with the sentence', r.ok === false && r.code === 'ERR_REQUEST_EXPIRED' && /time to answer/.test(r.error), r);
   r = await api.respondSharedMatch(PAX('P1'), p2.m.match_id, true);

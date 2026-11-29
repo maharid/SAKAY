@@ -5,13 +5,14 @@ import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import HelpOutlinedIcon from '@mui/icons-material/HelpOutlined';
 import GavelIcon from '@mui/icons-material/Gavel';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined';
 
 import { useLanguage } from '../../hooks/useLanguage';
 import type { TranslationKey } from '../../utils/translations';
 import { CONTROL, FONT } from '../../styles/density';
 import { OPS_TEXT } from '../operations/operationsTheme';
 
-export type SettingsCategoryId = 'preferences' | 'account' | 'support' | 'legal' | 'about';
+export type SettingsCategoryId = 'preferences' | 'account' | 'guides' | 'support' | 'legal' | 'about';
 
 export interface SettingsCategory {
   id: SettingsCategoryId;
@@ -26,7 +27,8 @@ export interface SettingsCategory {
 export const SETTINGS_CATEGORIES: SettingsCategory[] = [
   { id: 'preferences', labelKey: 'nav.preferences', description: 'How this portal reads.', icon: <TuneIcon /> },
   { id: 'account', labelKey: 'nav.account', description: 'Your sign-in, password and session.', icon: <LockOutlinedIcon /> },
-  { id: 'support', labelKey: 'nav.support', description: 'Get help from the SAKAY team or tell us how the portal is working.', icon: <HelpOutlinedIcon /> },
+  { id: 'guides', labelKey: 'nav.guides', description: 'Step-by-step help for each page of the portal.', icon: <MenuBookOutlinedIcon /> },
+  { id: 'support', labelKey: 'nav.support', description: 'Answers to common questions, a ticket to the SAKAY team, and feedback.', icon: <HelpOutlinedIcon /> },
   { id: 'legal', labelKey: 'nav.legal', description: 'The rules of using SAKAY and how it looks after personal information.', icon: <GavelIcon /> },
   { id: 'about', labelKey: 'nav.about', description: 'What SAKAY is and who built it.', icon: <InfoOutlinedIcon /> },
 ];

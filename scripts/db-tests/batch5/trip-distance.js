@@ -179,11 +179,13 @@ const { setup, check, summary } = require('../b5fixtures');
   check('tolerance for a 5 km trip is 0.75 km (15% beats the 0.5 km floor)', num(x.f.tolerance_km) === 0.75, x.f);
 
   x = await flow({ km: 3.5, track: { n: 100 } });
-  check('A driver who covered 4.95 km on a 3.5 km route (tolerance 0.525): the fare follows the ACTUAL distance, 72 instead of 66',
-    num(x.b.estimated_fare) === 66 && num(x.fin.actual_fare) === 72 && x.f.distance_basis === 'actual_distance' && x.f.deviation === true, { est: x.b.estimated_fare, fin: x.fin.actual_fare, f: x.f });
+  // 20261110000001: the fare keeps its centavos, so the actual-distance fare is the exact Solo fare of the recorded track (about 4.95 km: P71.8x), not P72
+  const soloOf = (km) => Math.round((60 + 4 * Math.max(0, Number(km) - 2)) * 100) / 100;
+  check('A driver who covered 4.95 km on a 3.5 km route (tolerance 0.525): the fare follows the ACTUAL distance (about P71.8, to the centavo) instead of 66',
+    num(x.b.estimated_fare) === 66 && num(x.fin.actual_fare) === soloOf(x.f.billed_distance_km) && num(x.fin.actual_fare) > 71 && x.f.distance_basis === 'actual_distance' && x.f.deviation === true, { est: x.b.estimated_fare, fin: x.fin.actual_fare, f: x.f });
   check('the estimate on the booking is untouched (what the passenger accepted stays on record)', num((await getBooking(x.b.booking_id)).estimated_fare) === 66);
-  check('Rule 6.2.4: the deviation is recorded - previous 66, new 72, estimated 3.5, actual about 4.95, direction longer, written by the system',
-    x.ledger.length === 1 && x.ledger[0].reason_code === 'ROUTE_DEVIATION' && num(x.ledger[0].previous_fare) === 66 && num(x.ledger[0].new_fare) === 72
+  check('Rule 6.2.4: the deviation is recorded - previous 66, new the actual-distance fare, estimated 3.5, actual about 4.95, direction longer, written by the system',
+    x.ledger.length === 1 && x.ledger[0].reason_code === 'ROUTE_DEVIATION' && num(x.ledger[0].previous_fare) === 66 && num(x.ledger[0].new_fare) === num(x.fin.actual_fare)
       && num(x.ledger[0].estimated_distance_km) === 3.5 && near(x.ledger[0].actual_distance_km, LEG) && x.ledger[0].details.direction === 'longer' && x.ledger[0].actor_role === 'system', x.ledger);
   const ledgerId = x.ledger[0].adjustment_id;
   const lv = async (run) => (await run((tx) => tx.query(`SELECT count(*)::int n FROM public.fare_adjustment_history WHERE adjustment_id = $1`, [ledgerId]))).rows[0].n;
@@ -200,8 +202,8 @@ const { setup, check, summary } = require('../b5fixtures');
   check('nobody can write, edit or delete the ledger from a client', lbad.length === 0, lbad);
 
   x = await flow({ km: 6.5, dropoff: endOf(100), track: { n: 100 } });
-  check('A shorter trip than estimated (4.95 vs 6.5 km) whose track REACHES the destination is believed: 72 instead of 78, recorded as a deviation',
-    num(x.b.estimated_fare) === 78 && num(x.fin.actual_fare) === 72 && x.f.distance_basis === 'actual_distance' && x.ledger.length === 1 && x.ledger[0].details.direction === 'shorter' && num(x.ledger[0].previous_fare) === 78, { fin: x.fin.actual_fare, f: x.f, ledger: x.ledger });
+  check('A shorter trip than estimated (4.95 vs 6.5 km) whose track REACHES the destination is believed: the actual-distance fare (about P71.8) instead of 78, recorded as a deviation',
+    num(x.b.estimated_fare) === 78 && num(x.fin.actual_fare) === soloOf(x.f.billed_distance_km) && x.f.distance_basis === 'actual_distance' && x.ledger.length === 1 && x.ledger[0].details.direction === 'shorter' && num(x.ledger[0].previous_fare) === 78, { fin: x.fin.actual_fare, f: x.f, ledger: x.ledger });
 
   x = await flow({ km: 6.5, dropoff: endOf(100), track: { n: 100, skip: [40, 41, 42, 43, 44, 45, 46, 47] } });
   check('...but with a hole in the track (45 s without a fix) it cannot prove the trip was shorter: the estimate is kept, 78, no ledger row',

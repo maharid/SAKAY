@@ -60,7 +60,7 @@ describe('reading the database\'s rows', () => {
   it('joins the strike, the catalog description and the right person (a passenger and a driver may share an id string)', () => {
     const [r] = mapAppealRows({ requests: [request()], ...lookup }, NOW);
     assert.equal(r.subjectName, 'Pax One');
-    assert.equal(r.violation, 'No-show at pickup (Rule 10.4)');
+    assert.equal(r.violation, 'Did not show up at the pickup (Rule 10.4)', 'the plain name every app uses, with the rule for the administrator');
     assert.deepEqual([r.pointsActive, r.pointsIssued, r.strikeStatus], [2, 2, 'ACTIVE']);
     const [d] = mapAppealRows({ requests: [request({ subject_type: 'driver' })], ...lookup }, NOW);
     assert.equal(d.subjectName, 'A Driver With The Same Id');

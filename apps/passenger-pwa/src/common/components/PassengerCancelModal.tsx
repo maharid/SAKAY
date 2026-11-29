@@ -16,7 +16,7 @@ export interface PassengerCancelModalProps {
   language?: "tl" | "en";
   loading?: boolean;
   /** Where the booking is, so the reminder tells the truth about the strike (Rules 12.1 / 12.2): still searching, driver accepted but not yet on the way (once they are on the way the booking can no longer be cancelled, so there is no later phase) */
-  phase?: "searching" | "accepted";
+  phase?: "searching" | "accepted" | "driver_stalled";
 }
 
 /**
@@ -24,8 +24,14 @@ export interface PassengerCancelModalProps {
  * has not reached the pickup, one strike after that, and no cancelling at all once the driver is on the way (panel comment, decision D-P1).
  * (The database decides; this only tells the passenger first.)
  */
-const reminderText = (phase: "searching" | "accepted", language: "tl" | "en"): string => {
+const reminderText = (phase: "searching" | "accepted" | "driver_stalled", language: "tl" | "en"): string => {
   const minutes = Math.max(1, Math.round(PASSENGER_CANCEL_GRACE_SECONDS / 60));
+  if (phase === "driver_stalled") {
+    // Rules 8.2 / 8.4 / 12.6: the driver did not make progress toward the pickup (or cannot be reached), so leaving is not the passenger's fault
+    return language === "tl"
+      ? "Hindi gumalaw ang drayber papunta sa iyo (o hindi siya makontak), kaya walang strike sa pagkansela ngayon."
+      : "Your driver has not made progress toward you (or cannot be reached), so cancelling now adds no strike.";
+  }
   if (phase === "searching") {
     return language === "tl" ? "Libre ang pagkansela hangga't wala pang drayber na tumatanggap." : "Free to cancel until a driver accepts.";
   }
