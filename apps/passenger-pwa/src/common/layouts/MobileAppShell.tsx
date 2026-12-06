@@ -1,7 +1,7 @@
 import React from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import Box from "@mui/material/Box";
-import { ConnectionLostBanner } from "@sakay/shared";
+import { ConnectionLostBanner, forgetSignedInPerson } from "@sakay/shared";
 import { supabase } from "../../services/supabaseClient";
 import SakayToast from "../../common/components/SakayToast";
 import { useLanguage } from "../../utils/LanguageContext";
@@ -56,12 +56,8 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({ children }) => {
 
         if (profile?.session_id && profile.session_id !== localToken) {
           await supabase.auth.signOut();
-          localStorage.removeItem('sakay_session_token');
-          localStorage.removeItem('sakay_passenger_id');
-          localStorage.removeItem('sakay_passenger_name');
-          localStorage.removeItem('sakay_passenger_phone');
-          localStorage.removeItem('sakay_passenger_status');
-          
+          forgetSignedInPerson();
+
           setSessionToastMsg(language === 'tl' ? 'Ang iyong account ay na-log in sa ibang device.' : 'Your account was logged in from another device.');
           setSessionToastOpen(true);
           

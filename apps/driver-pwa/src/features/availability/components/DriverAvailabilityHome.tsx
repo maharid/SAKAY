@@ -25,6 +25,7 @@ import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import MyLocationIcon from '@mui/icons-material/MyLocation';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
+import { startPoller } from '@sakay/shared';
 
 import MapView from '../../../common/components/MapView';
 import SakayToast from '../../../common/components/SakayToast';
@@ -238,11 +239,11 @@ export const DriverAvailabilityHome: React.FC = () => {
   useEffect(() => {
     let alive = true;
     const ask = () => fetchOwnTodaSuspension(supabase).then((s) => { if (alive && s) setTodaSuspension(s); });
-    ask();
-    const timer = window.setInterval(ask, 60000);
+    // one read at a time, none while the page is hidden, one at once when it is seen again (@sakay/shared startPoller)
+    const poller = startPoller(ask, { intervalMs: 60000 });
     return () => {
       alive = false;
-      window.clearInterval(timer);
+      poller.stop();
     };
   }, [presence.status]);
 

@@ -41,7 +41,7 @@ import { GpsAreasCard } from '../components/admin/GpsAreasCard';
 import { FareDisputesPanel, ReportDriverAvailabilityDialog, ReviewFlagsPanel, SafetyEndTripPanel, TripReconciliationPanel, VehicleSubstitutionsPanel, CoverageGapsPanel, DeclineHistoryDialog, fetchCoverageGaps, fetchDeclineHistory, asSubstitutionClient, decideVehicleSubstitution, endVehicleSubstitution, fetchVehicleSubstitutions } from '@sakay/shared';
 import type { CoverageGaps, DeclineHistory, FareDisputeRow, ReconciliationTrip, ReviewFlagRow, VehicleSubstitution } from '@sakay/shared';
 import { supabase } from '../services/supabaseClient';
-import { driverActivity, volumeByPeriod } from '@sakay/shared';
+import { driverActivity, startPoller, volumeByPeriod } from '@sakay/shared';
 import type { BookingLike } from '@sakay/shared';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -66,7 +66,7 @@ export const TodaOperationsPage: React.FC = () => {
   );
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const loadApplicants = () => {
-    fetchDriverApplicants()
+    return fetchDriverApplicants()
       .then((apps) => setApplicantCount(apps ? apps.length : 0))
       .catch(() => {});
   };
@@ -160,14 +160,11 @@ export const TodaOperationsPage: React.FC = () => {
     loadSubstitutions();
     fetchCoverageGaps(supabase, 30).then((g) => { setCoverageGaps(g); setCoverageLoading(false); });
     loadApplicants();
-    const timer = setInterval(() => {
-      loadReconciliation();
-      loadFareDisputes();
-      loadReviewFlags();
-      loadSubstitutions();
-      loadApplicants();
-    }, 15000);
-    return () => clearInterval(timer);
+    // one round of the reads at a time (a slow answer slows the asking down instead of stacking requests), none while the tab is hidden
+    const poller = startPoller(async () => {
+      await Promise.all([loadReconciliation(), loadFareDisputes(), loadReviewFlags(), loadSubstitutions(), loadApplicants()].map((r) => Promise.resolve(r)));
+    }, { intervalMs: 15000, immediate: false });
+    return () => poller.stop();
   }, [targetTodaId]);
 
   const totalDrivers = drivers.length;

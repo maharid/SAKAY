@@ -46,6 +46,7 @@ import {
   useSharedMatch,
   useSkeletonAnimation,
   messageForLanguage,
+  forgetSignedInPerson,
 } from "@sakay/shared";
 
 import MapView from "../../../../common/components/MapView";
@@ -1441,9 +1442,7 @@ const NewTrip: React.FC = () => {
         onLogout={async () => {
           try {
             await supabase.auth.signOut();
-            localStorage.removeItem("sakay_passenger_phone");
-            localStorage.removeItem("sakay_passenger_password");
-            sessionStorage.clear();
+            forgetSignedInPerson();
           } catch (e) {
             console.warn("Logout error:", e);
           }

@@ -17,7 +17,7 @@ import { useLanguage } from '../../utils/LanguageContext';
 import { supabase } from '../../services/supabaseClient';
 import { fetchDriverNotifications } from '../../services/driverApiService';
 import { DriverSessionProvider } from '../../contexts/DriverSessionContext';
-import { ConnectionLostBanner } from '@sakay/shared';
+import { ConnectionLostBanner, forgetSignedInPerson, startPoller } from '@sakay/shared';
 import { DriverIncomingRequestModal } from '../components/DriverIncomingRequestModal';
 import { DriverSharedRequestModal } from '../components/DriverSharedRequestModal';
 import DriverPresenceNotices from '../components/DriverPresenceNotices';
@@ -52,10 +52,7 @@ export const DriverMobileAppShell: React.FC = () => {
   // (on navigation) and by the presence engine, whose database calls are refused for a superseded device.
   const invalidateLocalSession = React.useCallback(async () => {
     await supabase.auth.signOut();
-    localStorage.removeItem('sakay_driver_session_token');
-    localStorage.removeItem('sakay_driver_id');
-    localStorage.removeItem('sakay_driver_profile');
-    localStorage.removeItem('sakay_driver_phone');
+    forgetSignedInPerson();
     const msg = language === 'tl'
       ? 'Natapos ang inyong session dahil nag-login ang account sa ibang device. Mag-login muli.'
       : 'Your session was invalidated because the account logged in on another device. Please log in again.';
@@ -122,17 +119,17 @@ export const DriverMobileAppShell: React.FC = () => {
     }
     let stopped = false;
     const load = () => {
-      fetchDriverNotifications()
+      return fetchDriverNotifications()
         .then((items) => {
           if (!stopped) setServerUnreadIds((items || []).filter((n) => n.read !== true).map((n) => String(n.id)));
         })
         .catch(() => {});
     };
-    load();
-    const refresh = setInterval(load, 60000);
+    // one read at a time, none while the page is hidden, one at once when it is seen again (@sakay/shared startPoller)
+    const poller = startPoller(load, { intervalMs: 60000 });
     return () => {
       stopped = true;
-      clearInterval(refresh);
+      poller.stop();
     };
   }, [location.pathname]);
 

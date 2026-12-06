@@ -1,5 +1,6 @@
 import { logServerEnv } from './config/env'; // first: loads server/.env from an explicit path before the modules below run
 import { createApp } from './app';
+import { hardenServer } from './lifecycle';
 
 logServerEnv();
 
@@ -9,7 +10,7 @@ const PORT = process.env.PORT || 5000;
 const app = createApp();
 
 // Start listening
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`=============================================`);
   console.log(`🚀 SAKAY Admin Backend Server running on:`);
   console.log(`   ➜ Local: http://localhost:${PORT}`);
@@ -19,5 +20,8 @@ app.listen(PORT, () => {
   // The hourly SLA, expiry and strike duties are scheduled INSIDE the database (pg_cron job 'sakay-policy-sweeps', migration
   // 20261028000001): a free-plan server sleeps, and a sleeping server runs no timers. POST /api/scheduler/run-sla-checks stays for "run it now".
 });
+
+// Longer keep-alive than the host's proxy, a limit on slow requests, a clean stop on SIGTERM, and no silent death on a stray rejection (see ./lifecycle).
+hardenServer(server);
 
 export default app;

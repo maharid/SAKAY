@@ -5,7 +5,7 @@ import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import ManageAccountsIcon from '@mui/icons-material/ManageAccounts';
 import LogoutIcon from '@mui/icons-material/Logout';
-import { LGU_RECIPIENT, ProfileAvatar, compactNotificationMessage, formatNotificationTime, localizeSystemNotification, noticeDestination, portalNotice, selectImportantNotifications } from '@sakay/shared';
+import { LGU_RECIPIENT, ProfileAvatar, compactNotificationMessage, formatNotificationTime, localizeSystemNotification, noticeDestination, portalNotice, selectImportantNotifications, startPoller } from '@sakay/shared';
 
 import { NotificationPopover } from '../popovers/NotificationPopover';
 import { NotificationItem } from '../../types/admin';
@@ -267,12 +267,12 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
       }
     };
 
-    fetchNotifications();
-    const interval = setInterval(fetchNotifications, 15000);
+    // one read at a time, none while the tab is hidden (@sakay/shared startPoller)
+    const poller = startPoller(fetchNotifications, { intervalMs: 15000 });
 
     return () => {
       isMounted = false;
-      clearInterval(interval);
+      poller.stop();
     };
   }, []);
 

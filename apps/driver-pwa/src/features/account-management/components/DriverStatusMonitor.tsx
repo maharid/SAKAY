@@ -12,7 +12,7 @@ import PrimaryButton from '../../../common/components/PrimaryButton';
 import { useLanguage } from '../../../utils/LanguageContext';
 import { supabase } from '../../../services/supabaseClient';
 import { fetchMyApplicationReview, fetchOwnDriverRecord } from '../../../services/driverApiService';
-import { classifyApplication, rejectionReasonParts, REVIEW_DOCUMENT_LABEL, REVIEW_DOCUMENT_ORDER, RETURN_REASON_LABEL } from '@sakay/shared';
+import { classifyApplication, forgetSignedInPerson, rejectionReasonParts, startPoller, REVIEW_DOCUMENT_LABEL, REVIEW_DOCUMENT_ORDER, RETURN_REASON_LABEL } from '@sakay/shared';
 import type { ApplicationStatus, ReturnReasonCode, ReviewDocumentType } from '@sakay/shared';
 import { fetchMyAffiliationOptions, type AffiliationOption } from '../../../services/driverPresenceService';
 import {
@@ -226,12 +226,10 @@ export const DriverStatusMonitor: React.FC = () => {
   };
 
   React.useEffect(() => {
+    // 1. Periodic background polling every 3.5s to ensure status stays reactive (the realtime listener below is the quick path; this is the safety net).
+    //    One read at a time, none while the page is hidden, one at once when it is seen again (@sakay/shared startPoller); the first read is the loud one.
     checkStatus(false);
-
-    // 1. Periodic background polling every 3.5s to ensure status stays reactive
-    const pollInterval = setInterval(() => {
-      checkStatus(true);
-    }, 3500);
+    const poller = startPoller(() => checkStatus(true), { intervalMs: 3500, immediate: false });
 
     // 2. Realtime listener for immediate status transition
     const channel = supabase
@@ -283,7 +281,7 @@ export const DriverStatusMonitor: React.FC = () => {
       .subscribe();
 
     return () => {
-      clearInterval(pollInterval);
+      poller.stop();
       supabase.removeChannel(channel);
     };
   }, []);
@@ -1101,13 +1099,7 @@ export const DriverStatusMonitor: React.FC = () => {
           onClick={async () => {
             try {
               await supabase.auth.signOut();
-              localStorage.removeItem('sakay_driver_phone');
-              localStorage.removeItem('sakay_driver_id');
-              localStorage.removeItem('sakay_driver_profile');
-              localStorage.removeItem('sakay_driver_toda_id');
-              localStorage.removeItem('sakay_driver_toda_ids');
-              localStorage.removeItem('sakay_driver_onboarding_cache');
-              sessionStorage.clear();
+              forgetSignedInPerson();
             } catch {}
             navigate('/account-selection', { replace: true });
           }}

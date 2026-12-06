@@ -49,7 +49,7 @@ import {
 import { isTodaLocked } from '../utils/accreditation';
 import { useAuth } from '../contexts/AuthContext';
 import type { DocumentReturnInput } from '../services/todaApiService';
-import { REJECTION_REASON_CODES, REJECTION_REASON_LABEL, VerificationHistoryList, rejectionReasonParts } from '@sakay/shared';
+import { REJECTION_REASON_CODES, REJECTION_REASON_LABEL, VerificationHistoryList, rejectionReasonParts, startPoller } from '@sakay/shared';
 import type { VerificationHistoryEvent } from '@sakay/shared';
 import type { RejectionReasonCode, ReturnReasonCode, ReviewDocumentType } from '@sakay/shared';
 import { DataTableCard, DataTableMessageRow, CellStack, PersonCell, StatusPill } from '../components/common/DataTable';
@@ -245,15 +245,17 @@ export const TodaDriverVerificationPage: React.FC = () => {
     if (!silent) setIsLoading(true);
     const targetId = effectiveTodaId || todaAdminProfile?.toda_id;
 
-    fetchTodaProfile(targetId).then((profile) => {
+    const profileRead = fetchTodaProfile(targetId).then((profile) => {
       if (profile) setTodaStatus(profile.accreditationStatus);
-    });
+    }).catch(() => {});
 
-    Promise.all([
+    // returned, so the shared poller waits for the whole read before the next one is asked
+    return Promise.all([
+      profileRead,
       fetchDriverApplicants(targetId),
       fetchTodaDrivers(targetId),
     ])
-      .then(([apps, drvs]) => {
+      .then(([, apps, drvs]) => {
         // The roster match comes with each application, from the database (the same rule as the endorsement): no guessing by name here.
         const loaded = apps || [];
         setApplicants(loaded);
@@ -264,7 +266,8 @@ export const TodaDriverVerificationPage: React.FC = () => {
       })
       .catch((err) => {
         console.error('[TodaVerification] Failed to fetch applicants from database:', err);
-        setApplicants([]);
+        // a quiet refresh that fails keeps the list on screen (it used to empty it on one dropped request)
+        if (!silent) setApplicants([]);
       })
       .finally(() => {
         setIsLoading(false);
@@ -273,9 +276,9 @@ export const TodaDriverVerificationPage: React.FC = () => {
 
   useEffect(() => {
     loadApplicants();
-    // Every 30 seconds, quietly: a returned application that the driver resubmits appears here without reloading the page.
-    const timer = setInterval(() => loadApplicants(true), 30000);
-    return () => clearInterval(timer);
+    // Every 30 seconds, quietly: a returned application that the driver resubmits appears here without reloading the page (one read at a time, none while hidden).
+    const poller = startPoller(async () => { await Promise.resolve(loadApplicants(true)); }, { intervalMs: 30000, immediate: false });
+    return () => poller.stop();
   }, [effectiveTodaId]);
 
   // a notice opens this application: ?application=<id> (read once, then removed from the address)

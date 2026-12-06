@@ -168,6 +168,7 @@ export * from './utils/tripEnd';
 export * from './utils/sharedMatch';
 export * from './utils/serverDeadlineClock';
 export * from './utils/poller';
+export * from './utils/signedInBrowserData';
 export * from './utils/mapAttribution';
 export * from './utils/markerGlide';
 export * from './utils/tripDetails';

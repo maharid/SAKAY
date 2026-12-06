@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Box, Chip } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
+import { startPoller } from '@sakay/shared';
 
 import { fetchDriverOpenBookings, legStageOf, type DriverOpenBooking, type LegStage } from '../../services/openBookingService';
 import { useLanguage } from '../../utils/LanguageContext';
@@ -37,11 +38,11 @@ export const SharedLegSwitcher: React.FC<SharedLegSwitcherProps> = ({ bookingId,
       const found = await fetchDriverOpenBookings();
       if (!stopped) setLegs((prev) => (prev.length === found.length && prev.every((p, i) => p.bookingId === found[i].bookingId && p.status === found[i].status) ? prev : found));
     };
-    void read();
-    const timer = setInterval(read, POLL_MS);
+    // one read at a time, none while the page is hidden (@sakay/shared startPoller)
+    const poller = startPoller(read, { intervalMs: POLL_MS });
     return () => {
       stopped = true;
-      clearInterval(timer);
+      poller.stop();
     };
   }, []);
 

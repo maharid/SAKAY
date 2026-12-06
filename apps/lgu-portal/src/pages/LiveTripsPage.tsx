@@ -13,7 +13,7 @@ import { CellStack, DataTableCard, DataTableMessageRow } from '../components/com
 import { StatStrip } from '../components/common/StatStrip';
 import { DashboardCard } from '../components/dashboard/DashboardCard';
 import { fetchAllBookings, BookingRecordItem, fetchTripsNeedingReconciliation, reconcileTrip, fetchFareDisputes, resolveFareDispute, endTripSafely, signLguCaseEvidence } from '../services/adminApiService';
-import { FareDisputesPanel, SafetyEndTripPanel, TripReconciliationPanel, localizeCancellationReason } from '@sakay/shared';
+import { FareDisputesPanel, SafetyEndTripPanel, TripReconciliationPanel, localizeCancellationReason, startPoller } from '@sakay/shared';
 import type { FareDisputeRow } from '@sakay/shared';
 import type { ReconciliationTrip } from '@sakay/shared';
 import { hasRoutablePlaces, roadBetween } from '../utils/tripRoutes';
@@ -96,15 +96,11 @@ export const LiveTripsPage: React.FC = () => {
   const loadFareDisputes = async () => setFareDisputes(await fetchFareDisputes());
 
   useEffect(() => {
-    loadTrips();
-    loadReconciliation();
-    loadFareDisputes();
-    const interval = setInterval(() => {
-      loadTrips();
-      loadReconciliation();
-      loadFareDisputes();
-    }, 10000);
-    return () => clearInterval(interval);
+    // One round of the three reads at a time (a slow answer slows the asking down instead of stacking requests), none while the tab is hidden, one at once when it is seen again
+    const poller = startPoller(async () => {
+      await Promise.all([Promise.resolve(loadTrips()), Promise.resolve(loadReconciliation()), Promise.resolve(loadFareDisputes())]);
+    }, { intervalMs: 10000 });
+    return () => poller.stop();
   }, []);
 
   // Categorize bookings

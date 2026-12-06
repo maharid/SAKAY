@@ -6,7 +6,7 @@ import VerifiedIcon from '@mui/icons-material/Verified';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import ManageAccountsIcon from '@mui/icons-material/ManageAccounts';
 import LogoutIcon from '@mui/icons-material/Logout';
-import { ProfileAvatar, compactNotificationMessage, formatNotificationTime, localizeSystemNotification, noticeDestination, selectImportantNotifications, todaRecipient } from '@sakay/shared';
+import { ProfileAvatar, compactNotificationMessage, formatNotificationTime, localizeSystemNotification, noticeDestination, selectImportantNotifications, startPoller, todaRecipient } from '@sakay/shared';
 
 import { NotificationPopover } from '../popovers/NotificationPopover';
 import { NotificationItem } from '../../types/toda';
@@ -113,10 +113,9 @@ export const TodaHeader: React.FC<TodaHeaderProps> = ({
         console.warn('[TodaHeader] Error loading notifications:', err);
       }
     };
-    loadData();
-    // every 30 seconds, quietly: "driver resubmitted" notices arrive without reloading the page
-    const timer = setInterval(loadData, 30000);
-    return () => { isMounted = false; clearInterval(timer); };
+    // every 30 seconds, quietly: "driver resubmitted" notices arrive without reloading the page (one read at a time, none while the tab is hidden)
+    const poller = startPoller(loadData, { intervalMs: 30000 });
+    return () => { isMounted = false; poller.stop(); };
   }, [todaAdminProfile]);
 
   const adminName = todaAdminProfile?.full_name || 'TODA Administrator';

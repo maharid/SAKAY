@@ -30,7 +30,7 @@ import PersonOffOutlinedIcon from '@mui/icons-material/PersonOffOutlined';
 import PageHeader from '../../../common/components/PageHeader';
 import { useLanguage } from '../../../utils/LanguageContext';
 import { supabase } from '../../../services/supabaseClient';
-import { DeactivateAccountDialog, activateWithKeyboard } from '@sakay/shared';
+import { DeactivateAccountDialog, activateWithKeyboard, forgetSignedInPerson } from '@sakay/shared';
 
 // Every icon in Settings is this gray, the selected ones too; the chevrons use it as well.
 const ICON_GRAY = '#64748B';
@@ -116,10 +116,7 @@ export const DriverSettingsPage: React.FC = () => {
       if (supabase && supabase.auth) {
         await supabase.auth.signOut();
       }
-      localStorage.removeItem('sakay_driver_phone');
-      localStorage.removeItem('sakay_driver_id');
-      localStorage.removeItem('sakay_driver_profile');
-      sessionStorage.clear();
+      forgetSignedInPerson();
       navigate('/driver/login');
     } catch (err) {
       console.warn('Logout error:', err);

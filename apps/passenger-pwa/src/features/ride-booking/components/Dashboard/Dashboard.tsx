@@ -11,7 +11,7 @@ import Alert from "@mui/material/Alert";
 import MyLocationIcon from "@mui/icons-material/MyLocation";
 
 import { supabase } from "../../../../services/supabaseClient";
-import { CalamityBanner, SIGNED_URL_TTL, signedStorageUrl, useActiveCalamity, useSafeAreaInsets, localizeSystemNotification, notificationCategory, selectImportantNotifications } from "@sakay/shared";
+import { CalamityBanner, SIGNED_URL_TTL, signedStorageUrl, useActiveCalamity, useSafeAreaInsets, localizeSystemNotification, notificationCategory, selectImportantNotifications, forgetSignedInPerson, startPoller } from "@sakay/shared";
 import MapView from "../../../../common/components/MapView";
 import HomeHeader from "./HomeHeader";
 import HomeBottomSheet from "./HomeBottomSheet";
@@ -183,11 +183,7 @@ const Dashboard: React.FC = () => {
     setDrawerOpen(false);
     try {
       await supabase.auth.signOut();
-      localStorage.removeItem("sakay_passenger_phone");
-      localStorage.removeItem("sakay_passenger_name");
-      localStorage.removeItem("sakay_passenger_id");
-      localStorage.removeItem("sakay_passenger_password");
-      sessionStorage.clear();
+      forgetSignedInPerson();
     } catch (e) {
       console.warn("Logout error:", e);
     }
@@ -386,11 +382,11 @@ const Dashboard: React.FC = () => {
       // the announcements stay; only the notices of this source are replaced
       setNotifications((prev) => [...prev.filter((p) => !p.id.startsWith("db:")), ...items].sort(byNewest));
     };
-    void load();
-    const timer = setInterval(() => void load(), 60000);
+    // one read at a time, none while the page is hidden, one at once when it is seen again (@sakay/shared startPoller)
+    const poller = startPoller(load, { intervalMs: 60000 });
     return () => {
       alive = false;
-      clearInterval(timer);
+      poller.stop();
     };
   }, [noticesAttempt]);
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material';
-import { VehicleSubstitutionsPanel, asSubstitutionClient, decideVehicleSubstitution, endVehicleSubstitution, fetchVehicleSubstitutions } from '@sakay/shared';
+import { VehicleSubstitutionsPanel, asSubstitutionClient, decideVehicleSubstitution, endVehicleSubstitution, fetchVehicleSubstitutions, startPoller } from '@sakay/shared';
 import type { VehicleSubstitution } from '@sakay/shared';
 
 import { supabase } from '../services/supabaseClient';
@@ -31,9 +31,9 @@ export const VehicleSubstitutionsPage: React.FC = () => {
   };
 
   useEffect(() => {
-    load();
-    const timer = setInterval(load, 15000);
-    return () => clearInterval(timer);
+    // one read at a time, none while the tab is hidden (@sakay/shared startPoller)
+    const poller = startPoller(load, { intervalMs: 15000 });
+    return () => poller.stop();
   }, []);
 
   return (
