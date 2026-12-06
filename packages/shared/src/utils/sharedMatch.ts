@@ -1,7 +1,7 @@
 /**
- * Ride-sharing on the screens (Section 14; migration 20261025000001). Every rule is the DATABASE's: these functions only call it and read what it answers.
- *   - the first passenger's Accept Shared Match / Decline Shared Match (Rule 14.5)
- *   - the driver's Additional Shared Passenger Request (Rule 14.3)
+ * Ride-sharing on the screens (Section 14; migrations 20261025000001 and 20261111000001). Every rule is the DATABASE's: these functions only call it and read what it answers.
+ *   - the driver's Additional Shared Passenger Request (Rule 14.3): his Accept completes the match (the first passenger agreed to share when booking Shared and is not
+ *     asked again; there is no first-passenger answer)
  *   - the limited facts about the other passenger the Passenger PWA may show (Rule 14.2.1): Mobile-Verified status, declared party size, approximate pickup area,
  *     general destination direction, and the driver's name, vehicle details and plate number. get_shared_match_state() answers NOTHING else (no name, phone number,
  *     address, coordinate or id of the other passenger), so nothing here can show more.
@@ -15,7 +15,8 @@ import type { TripEndResult } from './tripEnd';
 
 export type SharedLanguage = 'en' | 'tl';
 /** Where the pairing of a booking stands, for THIS passenger (get_shared_match_state) */
-export type SharedMatchState = 'none' | 'proposed' | 'awaiting_my_consent' | 'awaiting_first_passenger' | 'matched' | 'closed';
+export type SharedMatchState = 'none' | 'proposed' | 'matched' | 'closed';
+const SHARED_MATCH_STATES: readonly SharedMatchState[] = ['none', 'proposed', 'matched', 'closed'];
 export type CompassPoint = 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW';
 /** The answer of a button: the same shape as every other call of the apps (ok, the database's ERR_ code, its own sentence) */
 export type SharedResult = TripEndResult;
@@ -44,14 +45,12 @@ export interface SharedMatchView {
   role: 'first' | 'second' | null;
   state: SharedMatchState;
   matchId: string | null;
-  /** Why the pairing ended (only for the first passenger: 'passenger_declined', 'passenger_timeout', 'cutoff', ...) */
+  /** Why the pairing ended (only for the first passenger: 'driver_declined', 'driver_timeout', 'cutoff', ...) */
   closedReason: string | null;
   /** The system is still looking for a second passenger for this booking (Rule 6.5: until the cutoff) */
   matchingOpen: boolean;
   progressPct: number | null;
   cutoffPct: number;
-  expiresAt: string | null;
-  secondsRemaining: number | null;
   other: SharedOtherParty | null;
   driver: SharedDriverBlock | null;
   serverNow: string | null;
@@ -73,14 +72,12 @@ export function parseSharedMatchState(data: unknown): SharedMatchView | null {
     bookingId: d.booking_id,
     isSharedTrip: d.is_shared_trip === true,
     role: d.role === 'first' || d.role === 'second' ? d.role : null,
-    state: (['none', 'proposed', 'awaiting_my_consent', 'awaiting_first_passenger', 'matched', 'closed'] as const).includes(state) ? state : 'none',
+    state: SHARED_MATCH_STATES.includes(state) ? state : 'none',
     matchId: str(d.match_id),
     closedReason: str(d.closed_reason),
     matchingOpen: d.matching_open === true,
     progressPct: num(d.progress_pct),
     cutoffPct: num(d.cutoff_pct) ?? 50,
-    expiresAt: str(d.expires_at),
-    secondsRemaining: num(d.seconds_remaining),
     other: o
       ? { mobileVerified: o.mobile_verified === true, partySize: num(o.party_size) ?? 1, pickupArea: str(o.pickup_area), direction: isCompass(o.direction) ? o.direction : null }
       : null,
@@ -101,10 +98,6 @@ export async function fetchSharedMatchState(client: RpcCapableClient, bookingId:
     return null;
   }
 }
-
-/** Accept Shared Match (accept = true) or Decline Shared Match (Rule 14.5). A decline, or no answer, keeps the trip Solo and strikes nobody. */
-export const respondSharedMatch = (client: RpcCapableClient, matchId: string, accept: boolean): Promise<SharedResult> =>
-  callRpc(client, 'passenger_respond_shared_match', { p_match_id: matchId, p_accept: accept });
 
 /** The driver's Additional Shared Passenger Request (Rule 14.3) */
 export interface SharedRequestView {
@@ -175,7 +168,7 @@ export async function fetchMySharedRequest(client: RpcCapableClient): Promise<Sh
   }
 }
 
-/** Accept or Decline the request (Rule 14.3). One decline is no strike; the booking returns to standard dispatch. */
+/** Accept or Decline the request (Rule 14.3). Accept makes the match at once, if the pairing still satisfies every rule; one decline is no strike and the booking returns to standard dispatch. */
 export const respondSharedRequest = (client: RpcCapableClient, matchId: string, accept: boolean): Promise<SharedResult> =>
   callRpc(client, 'driver_respond_shared_request', { p_match_id: matchId, p_accept: accept });
 
@@ -209,7 +202,7 @@ export function pickupAreaLabel(area: string | null | undefined): string {
   return area ? `Brgy. ${area}` : 'Calapan City';
 }
 
-/** The one line that describes the other passenger on a consent or disclosure screen (Rule 14.2.1): nothing in it can identify anybody. */
+/** The one line that describes the other passenger on the shared-ride card (Rule 14.2.1): nothing in it can identify anybody. */
 export function describeOtherParty(other: SharedOtherParty, language: SharedLanguage): string {
   const tl = language === 'tl';
   const people = tl ? `${other.partySize} pasahero` : `${other.partySize} passenger${other.partySize === 1 ? '' : 's'}`;

@@ -65,9 +65,10 @@ async function setup(until = null) {
   };
   // The sweep (what the scheduled job and every online driver's poll run)
   const sweep = () => s.sweep();
-  // The driver's pending shared request, the driver's answer, the passenger's answer, the disclosure
+  // The driver's pending shared request, the driver's answer, (the first passenger's answer: legacy), the disclosure
   const myRequest = (key) => rpc(DRIVERS[key].uid, 'get_my_shared_request()');
   const driverAnswer = (key, matchId, accept) => rpc(DRIVERS[key].uid, 'driver_respond_shared_request($1, $2)', [matchId, accept]);
+  // The first passenger's answer existed only up to 20261025000001 (it was removed by 20261111000001): only the suites that stop at that migration may call it
   const paxAnswer = (pax, matchId, accept) => rpc(ALL_PAX[pax].uid, 'passenger_respond_shared_match($1, $2)', [matchId, accept]);
   const state = (pax, bookingId) => rpc(ALL_PAX[pax].uid, 'get_shared_match_state($1)', [bookingId]);
   const report = (key, bookingId, actual, note = null) => rpc(DRIVERS[key].uid, 'driver_report_passenger_count($1, $2, $3)', [bookingId, actual, note]);
@@ -84,12 +85,10 @@ async function setup(until = null) {
     const b = await sharedBook(pax, { pax: count, pickup: at(pickupNorth), dropoff, ...o });
     return { b, m: await matchOf(b.booking_id) };
   };
-  // The whole agreement: driver Accept, first passenger Accept
-  const agree = async (m, { driver = 'D1', first = 'P1' } = {}) => {
+  // The whole agreement: since 20261111000001 the host driver's Accept completes the match (the first passenger is not asked again)
+  const agree = async (m, { driver = 'D1' } = {}) => {
     const d = await driverAnswer(driver, m.match_id, true);
     if (!d.success) throw new Error('driver answer: ' + JSON.stringify(d));
-    const p = await paxAnswer(first, m.match_id, true);
-    if (!p.success) throw new Error('passenger answer: ' + JSON.stringify(p));
     return match(m.match_id);
   };
 

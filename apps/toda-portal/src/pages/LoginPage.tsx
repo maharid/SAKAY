@@ -22,6 +22,7 @@ import logoTextOrange from '@sakay/shared/assets/images/webp/logo-text-orange.we
 import splashBg from '@sakay/shared/assets/images/webp/splash-bg.webp';
 import { useAuth } from '../contexts/AuthContext';
 import { SakayToast } from '../components/common/SakayToast';
+import { ReactivateAccountDialog } from '../components/auth/ReactivateAccountDialog';
 import { consumeSessionExpiredFlag } from '@sakay/shared';
 
 const inputStyles = {
@@ -70,7 +71,7 @@ const primaryButtonStyles = {
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { signIn, error: authError, loading: authLoading } = useAuth();
+  const { signIn, error: authError, loading: authLoading, pendingReactivation, reactivateAccount, signOut } = useAuth();
 
   const [acronym, setAcronym] = useState('');
   const [password, setPassword] = useState('');
@@ -106,6 +107,9 @@ export const LoginPage: React.FC = () => {
         setTimeout(() => {
           navigate(fromLocation, { replace: true });
         }, 1800);
+      } else if (res.pendingReactivation) {
+        // the administrator paused their own account: the dialog below offers Reactivate (it is open while the context says so)
+        setPassword('');
       } else {
         setLocalError(res.error || 'Incorrect credentials. Please check your details and try again.');
       }
@@ -390,15 +394,15 @@ export const LoginPage: React.FC = () => {
         {!authSuccessLoading && (
           <Fade in={true} timeout={800}>
             <Typography sx={{ mt: 3, textAlign: 'center', fontSize: '13px', color: '#86868B' }}>
-              By clicking continue, you agree to our{' '}
-              <Box component="span" sx={{ color: '#1D1D1F', textDecoration: 'underline', cursor: 'pointer' }}>
+              By signing in, you agree to our{' '}
+              <Box component="span" sx={{ color: '#1D1D1F', fontWeight: 600 }}>
                 Terms of Service
               </Box>{' '}
               and{' '}
-              <Box component="span" sx={{ color: '#1D1D1F', textDecoration: 'underline', cursor: 'pointer' }}>
+              <Box component="span" sx={{ color: '#1D1D1F', fontWeight: 600 }}>
                 Privacy Policy
               </Box>
-              .
+              {' '}(both are in Settings once you are signed in).
             </Typography>
           </Fade>
         )}
@@ -407,6 +411,19 @@ export const LoginPage: React.FC = () => {
       {/* Global Snackbar for Form-Level Warnings */}
       <SakayToast message={displayError || localSuccess || null} severity={displayError ? 'error' : 'success'} autoHideDuration={5000} onClose={handleCloseSnackbar} anchorOrigin={{ vertical: 'top', horizontal: 'center' }} />
       <SakayToast message={displayError || localSuccess ? null : sessionNotice} severity="info" autoHideDuration={8000} onClose={() => setSessionNotice(null)} anchorOrigin={{ vertical: 'top', horizontal: 'center' }} />
+      <ReactivateAccountDialog
+        open={Boolean(pendingReactivation)}
+        since={pendingReactivation?.since ?? null}
+        onReactivate={async () => {
+          const result = await reactivateAccount();
+          if (result.ok) {
+            setAuthSuccessLoading(true);
+            setTimeout(() => navigate(fromLocation, { replace: true }), 900);
+          }
+          return result;
+        }}
+        onCancel={() => signOut()}
+      />
     </Box>
   );
 };

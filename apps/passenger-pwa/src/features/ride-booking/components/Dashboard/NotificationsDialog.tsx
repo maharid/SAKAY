@@ -15,7 +15,7 @@ import NotificationsOutlinedIcon from "@mui/icons-material/NotificationsOutlined
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 
 import { useLanguage } from "../../../../utils/LanguageContext";
-import { AnnouncementEventIcon, TYPOGRAPHY_TOKENS, activateWithKeyboard, formatNotificationTime, noticeActions } from "@sakay/shared";
+import { AnnouncementEventIcon, LoadErrorState, PersonListSkeleton, TYPOGRAPHY_TOKENS, activateWithKeyboard, formatNotificationTime, noticeActions } from "@sakay/shared";
 import type { NoticeAction } from "@sakay/shared";
 
 export interface NotificationItem {
@@ -43,6 +43,11 @@ interface NotificationsDialogProps {
   open: boolean;
   onClose: () => void;
   notifications?: NotificationItem[];
+  /** The notices have not answered yet: placeholders in the shape of the rows, never "no notifications" */
+  loading?: boolean;
+  /** They could not be read and there is nothing to show: a sentence and Try again */
+  failed?: boolean;
+  onRetry?: () => void;
   onMarkAsRead?: (id: string) => void;
   onMarkAllAsRead?: () => void;
 }
@@ -51,6 +56,9 @@ const NotificationsDialog: React.FC<NotificationsDialogProps> = ({
   open,
   onClose,
   notifications = [],
+  loading = false,
+  failed = false,
+  onRetry = () => {},
   onMarkAsRead = () => {},
   onMarkAllAsRead = () => {},
 }) => {
@@ -414,7 +422,17 @@ const NotificationsDialog: React.FC<NotificationsDialogProps> = ({
         </Box>
 
         {/* 4. Notification List Rows (Matching Image 1: soft light-orange icon circle with red unread badge) */}
-        {filteredNotifications.length === 0 ? (
+        {loading && filteredNotifications.length === 0 ? (
+          <Box sx={{ px: 2, py: 1 }}>
+            <PersonListSkeleton label={language === "tl" ? "Kinukuha ang mga notification" : "Loading notifications"} count={5} />
+          </Box>
+        ) : failed && filteredNotifications.length === 0 ? (
+          <LoadErrorState
+            language={language === "tl" ? "tl" : "en"}
+            message={language === "tl" ? "Hindi ma-load ang mga notification ngayon." : "Your notifications could not be loaded right now."}
+            onRetry={onRetry}
+          />
+        ) : filteredNotifications.length === 0 ? (
           <Box sx={{ p: 4, textAlign: "center" }}>
             <Typography
               sx={{

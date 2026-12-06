@@ -3,7 +3,7 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
-import CircularProgress from '@mui/material/CircularProgress';
+import { PersonListSkeleton } from './LoadingStates';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
@@ -109,7 +109,7 @@ export const OwnFareDisputesView: React.FC<OwnFareDisputesViewProps> = ({ langua
     return tl ? 'Sistema' : 'System';
   };
 
-  if (loading) return <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}><CircularProgress size={28} /></Box>;
+  if (loading) return <PersonListSkeleton label={tl ? 'Kinukuha ang mga kaso' : 'Loading the cases'} count={2} />;
   if (failed || disputes === null) {
     return <Alert severity="warning" sx={{ borderRadius: '12px' }}>{tl ? 'Hindi mabasa ang mga kaso ngayon.' : 'The cases could not be read right now.'}</Alert>;
   }

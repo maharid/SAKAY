@@ -129,6 +129,22 @@ const SELF_SERVICE_MESSAGES: Record<string, { tl: string; en: string }> = {
     tl: 'Na-deactivate o suspendido na ang inyong account.',
     en: 'Your account is already deactivated or suspended.',
   },
+  ERR_PENDING_APPLICATION: {
+    tl: 'Sinusuri pa ang inyong aplikasyon bilang drayber. Maaari kayong mag-deactivate kapag nadesisyunan na ito.',
+    en: 'Your driver application is still being reviewed. You can deactivate your account once it has been decided.',
+  },
+  ERR_PENDING_APPLICATIONS: {
+    tl: 'May mga aplikasyon ng drayber na naghihintay sa review ng inyong TODA. Desisyunan muna ang mga ito bago i-deactivate ang account.',
+    en: 'Driver applications are waiting for your TODA\'s review. Decide them first, then deactivate your account.',
+  },
+  ERR_OPEN_REVIEW_ITEMS: {
+    tl: 'May mga bukas na review item para sa inyong TODA. Tapusin muna ang mga ito bago i-deactivate ang account.',
+    en: 'There are review items open for your TODA. Resolve them first, then deactivate your account.',
+  },
+  ERR_NOT_ACTIVE: {
+    tl: 'Active na account ng TODA administrator lamang ang maaaring i-deactivate. Ang LGU ang namamahala sa status ng account kapag hindi Active ang inyong TODA.',
+    en: 'Only an active TODA administrator account can be deactivated. When your TODA is not Active, its account status is managed by the LGU.',
+  },
 };
 
 async function callSelfService(client: RpcCapableClient, fn: string, args: Record<string, unknown>, language: NoticeLanguage): Promise<SelfServiceResult> {
@@ -145,13 +161,16 @@ async function callSelfService(client: RpcCapableClient, fn: string, args: Recor
   }
 }
 
-/** Deactivates the signed-in user's own account (decision D-P5). The database refuses while a booking, trip or dispute is open; nothing is deleted. */
-export function deactivateOwnAccount(client: RpcCapableClient, role: 'passenger' | 'driver', reason: string | null, language: NoticeLanguage): Promise<SelfServiceResult> {
+/** The accounts that can pause themselves: a passenger, a driver, a TODA administrator */
+export type SelfServiceRole = 'passenger' | 'driver' | 'toda_admin';
+
+/** Deactivates the signed-in user's own account (decision D-P5). The database refuses while a booking, trip, application or dispute is open; nothing is deleted. */
+export function deactivateOwnAccount(client: RpcCapableClient, role: SelfServiceRole, reason: string | null, language: NoticeLanguage): Promise<SelfServiceResult> {
   return callSelfService(client, 'deactivate_my_account', { p_role: role, p_reason: reason }, language);
 }
 
 /** Brings the signed-in user's own deactivated account back. A penalty or suspension that applies is NOT lifted: the result says what still restricts the account. */
-export function reactivateOwnAccount(client: RpcCapableClient, role: 'passenger' | 'driver', language: NoticeLanguage): Promise<SelfServiceResult> {
+export function reactivateOwnAccount(client: RpcCapableClient, role: SelfServiceRole, language: NoticeLanguage): Promise<SelfServiceResult> {
   return callSelfService(client, 'reactivate_my_account', { p_role: role }, language);
 }
 

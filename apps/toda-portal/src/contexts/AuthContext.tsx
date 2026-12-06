@@ -5,21 +5,32 @@ import {
   AdminIdleWarningDialog,
   clearActivity,
   clearSessionExpiredFlag,
+  describeRestriction,
   flagSessionExpired,
   isIdleExpired,
   markActivity,
+  reactivateOwnAccount,
   useAdminIdleSession,
 } from '@sakay/shared';
 import { supabase } from '../services/supabaseClient';
 import { TodaAdminProfile } from '../types/toda';
 
+/** The administrator paused their own account: they are signed in but may use nothing until they choose Reactivate (or sign out) */
+export interface PendingReactivation {
+  since: string | null;
+}
+
 interface AuthContextType {
   user: User | null;
   session: Session | null;
   todaAdminProfile: TodaAdminProfile | null;
+  /** Set while a signed-in administrator's own pause is in force: the sign-in page offers Reactivate */
+  pendingReactivation: PendingReactivation | null;
   loading: boolean;
   error: string | null;
-  signIn: (email: string, password: string) => Promise<{ success: boolean; error?: string; role?: 'toda_admin' }>;
+  signIn: (email: string, password: string) => Promise<{ success: boolean; error?: string; role?: 'toda_admin'; pendingReactivation?: boolean }>;
+  /** Brings the paused account back (the database lifts only the administrator's own pause). ok = the portal can be used; otherwise `message` says what still applies. */
+  reactivateAccount: () => Promise<{ ok: boolean; message?: string }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
@@ -43,6 +54,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [todaAdminProfile, setTodaAdminProfile] = useState<TodaAdminProfile | null>(null);
+  const [pendingReactivation, setPendingReactivation] = useState<PendingReactivation | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const expiringRef = useRef(false);
@@ -57,6 +69,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setSession(null);
     setUser(null);
     setTodaAdminProfile(null);
+    setPendingReactivation(null);
     try {
       await supabase.rpc('admin_session_end', { p_reason: 'inactivity' });
     } catch {}
@@ -101,6 +114,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       email: data.email || authUser.email || '',
       contact_number: data.contact_number || '',
       account_status: data.account_status as TodaAdminProfile['account_status'],
+      self_deactivated_at: data.self_deactivated_at ?? null,
       toda_acronym: data.toda_acronym || todaData?.toda_acronym,
       toda: todaData,
     };
@@ -118,6 +132,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         setSession(null);
         setUser(null);
         setTodaAdminProfile(null);
+        setPendingReactivation(null);
         return;
       }
       setSession(activeSession);
@@ -126,7 +141,15 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       try {
         profile = await fetchTodaAdminProfile(activeSession.user);
       } catch {}
-      if (isMounted) setTodaAdminProfile(profile);
+      if (!isMounted) return;
+      if (profile?.self_deactivated_at) {
+        // the administrator's own pause: signed in, but nothing of the portal until they choose Reactivate
+        setPendingReactivation({ since: profile.self_deactivated_at });
+        setTodaAdminProfile(null);
+      } else {
+        setPendingReactivation(null);
+        setTodaAdminProfile(profile);
+      }
     };
 
     const initializeAuth = async () => {
@@ -168,6 +191,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         setSession(null);
         setUser(null);
         setTodaAdminProfile(null);
+        setPendingReactivation(null);
         setLoading(false);
       } else if (newSession?.user) {
         // Deferred: calling Supabase from inside this callback can deadlock the client.
@@ -188,7 +212,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   // Sign In with the TODA's login (its e-mail address, or its acronym) and password.
   // The e-mail is only DERIVED from what was typed ("cctoda" -> cctoda@toda.sakay.internal); nothing is looked up before the password is
   // checked, no other address or password is tried, and no account is built into the portal.
-  const signIn = async (usernameOrEmail: string, password: string): Promise<{ success: boolean; error?: string; role?: 'toda_admin' }> => {
+  const signIn = async (usernameOrEmail: string, password: string): Promise<{ success: boolean; error?: string; role?: 'toda_admin'; pendingReactivation?: boolean }> => {
     try {
       setLoading(true);
       setError(null);
@@ -239,6 +263,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       markActivity(PORTAL);
       setSession(data.session);
       setUser(data.user);
+      if (profile.self_deactivated_at) {
+        // signing in proved who they are; the way back is the Reactivate choice on the sign-in page (nothing else of the portal opens)
+        setPendingReactivation({ since: profile.self_deactivated_at });
+        setTodaAdminProfile(null);
+        setLoading(false);
+        return { success: false, role: 'toda_admin', pendingReactivation: true };
+      }
+      setPendingReactivation(null);
       setTodaAdminProfile(profile);
       setLoading(false);
 
@@ -272,9 +304,30 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setSession(null);
       setUser(null);
       setTodaAdminProfile(null);
+      setPendingReactivation(null);
       setError(null);
       setLoading(false);
     }
+  };
+
+  // Reactivate: the database lifts only the administrator's own pause. When the LGU still restricts the TODA's account the portal stays closed and the sentence says why.
+  const reactivateAccount = async (): Promise<{ ok: boolean; message?: string }> => {
+    const result = await reactivateOwnAccount(supabase, 'toda_admin', 'en');
+    if (!result.ok) return { ok: false, message: result.message };
+    if (result.restriction?.restricted) {
+      return { ok: false, message: `${describeRestriction(result.restriction, 'en')} Your own pause is lifted, but the portal stays closed until the LGU lifts that.` };
+    }
+    if (user) {
+      try {
+        const profile = await fetchTodaAdminProfile(user);
+        setPendingReactivation(null);
+        setTodaAdminProfile(profile);
+        markActivity(PORTAL);
+      } catch (err: any) {
+        return { ok: false, message: err?.message || 'The account was reactivated, but it could not be opened. Please sign in again.' };
+      }
+    }
+    return { ok: true };
   };
 
   // Refresh profile manually
@@ -310,9 +363,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         user,
         session,
         todaAdminProfile,
+        pendingReactivation,
         loading,
         error,
         signIn,
+        reactivateAccount,
         signOut,
         refreshProfile,
       }}

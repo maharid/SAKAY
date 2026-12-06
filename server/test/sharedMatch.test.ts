@@ -13,7 +13,6 @@ import {
   parseSharedRequest,
   pickupAreaLabel,
   reportPassengerCount,
-  respondSharedMatch,
   respondSharedRequest,
   type SharedOtherParty,
 } from '../../packages/shared/src/utils/sharedMatch';
@@ -23,7 +22,6 @@ import {
   RIDE_SHARING_CUTOFF_PERCENT,
   SHARED_BOOKING_MAX_PASSENGERS,
   SHARED_TRIP_MAX_BOOKINGS,
-  SHARED_TRIP_PASSENGER_RESPONSE_SECONDS,
 } from '../../packages/shared/src/config/policyConfig';
 
 type Call = { fn: string; args: Record<string, unknown> | undefined };
@@ -33,8 +31,8 @@ const fakeClient = (answer: unknown, error: unknown = null) => {
 };
 
 const matchedAnswer = (over: Record<string, unknown> = {}) => ({
-  success: true, booking_id: 'b1', is_shared_trip: true, role: 'first', state: 'awaiting_my_consent', match_id: 'm1', closed_reason: null, matching_open: false,
-  progress_pct: 12, cutoff_pct: 50, expires_at: '2026-10-12T10:00:20Z', seconds_remaining: 18, server_time: '2026-10-12T10:00:02Z',
+  success: true, booking_id: 'b1', is_shared_trip: true, role: 'first', state: 'matched', match_id: 'm1', closed_reason: null, matching_open: false,
+  progress_pct: 12, cutoff_pct: 50, expires_at: null, seconds_remaining: null, server_time: '2026-10-12T10:00:02Z',
   other: { mobile_verified: true, party_size: 2, pickup_area: 'Ilaya', direction: 'NE' },
   driver: { name: 'Driver One', vehicle: 'Tricycle', plate_number: 'ABC-1234', franchise_number: 'FR-0001' },
   ...over,
@@ -44,10 +42,9 @@ describe('the shared-match state of a booking', () => {
   it('reads the database\'s answer into the shape the screens use', () => {
     const v = parseSharedMatchState(matchedAnswer());
     assert.ok(v);
-    assert.equal(v.state, 'awaiting_my_consent');
+    assert.equal(v.state, 'matched');
     assert.equal(v.role, 'first');
     assert.equal(v.matchId, 'm1');
-    assert.equal(v.secondsRemaining, 18);
     assert.deepEqual(v.other, { mobileVerified: true, partySize: 2, pickupArea: 'Ilaya', direction: 'NE' });
     assert.deepEqual(v.driver, { name: 'Driver One', vehicle: 'Tricycle', plateNumber: 'ABC-1234', franchiseNumber: 'FR-0001' });
   });
@@ -60,6 +57,12 @@ describe('the shared-match state of a booking', () => {
     assert.ok(!/Joshua|0917|Blk 7|13\.41/.test(json), json);
   });
 
+  it('the states of the first passenger\'s old consent question no longer exist: an answer that still names one reads as "none" (never a dialog)', () => {
+    assert.equal(parseSharedMatchState(matchedAnswer({ state: 'awaiting_my_consent' }))?.state, 'none');
+    assert.equal(parseSharedMatchState(matchedAnswer({ state: 'awaiting_first_passenger' }))?.state, 'none');
+    for (const state of ['none', 'proposed', 'matched', 'closed']) assert.equal(parseSharedMatchState(matchedAnswer({ state }))?.state, state);
+  });
+
   it('a state the apps do not know is "none", an unknown compass point is no direction, a failed call is no answer', () => {
     assert.equal(parseSharedMatchState(matchedAnswer({ state: 'something_new' }))?.state, 'none');
     assert.equal(parseSharedMatchState(matchedAnswer({ other: { mobile_verified: true, party_size: 1, pickup_area: null, direction: 'UP' } }))?.other?.direction, null);
@@ -69,12 +72,11 @@ describe('the shared-match state of a booking', () => {
   });
 
   it('a state without a pairing carries no other party and no driver', () => {
-    const v = parseSharedMatchState(matchedAnswer({ state: 'none', role: null, match_id: null, other: null, driver: null, matching_open: true, seconds_remaining: null, expires_at: null }));
+    const v = parseSharedMatchState(matchedAnswer({ state: 'none', role: null, match_id: null, other: null, driver: null, matching_open: true }));
     assert.ok(v);
     assert.equal(v.other, null);
     assert.equal(v.driver, null);
     assert.equal(v.matchingOpen, true);
-    assert.equal(v.secondsRemaining, null);
   });
 
   it('asks the database with the booking id, and answers null when it cannot be read', async () => {
@@ -88,14 +90,9 @@ describe('the shared-match state of a booking', () => {
 });
 
 describe('the buttons make exactly the calls the database has', () => {
-  it('Accept / Decline Shared Match (the first passenger, Rule 14.5)', async () => {
-    const c = fakeClient({ success: true, state: 'matched' });
-    const r = await respondSharedMatch(c, 'm1', true);
-    assert.equal(r.ok, true);
-    assert.deepEqual(c.calls, [{ fn: 'passenger_respond_shared_match', args: { p_match_id: 'm1', p_accept: true } }]);
-    const d = fakeClient({ success: true, state: 'declined' });
-    await respondSharedMatch(d, 'm1', false);
-    assert.deepEqual(d.calls[0].args, { p_match_id: 'm1', p_accept: false });
+  it('the first passenger has no answer to give: the apps no longer have a call for it', async () => {
+    const mod = await import('../../packages/shared/src/utils/sharedMatch');
+    assert.equal('respondSharedMatch' in mod, false);
   });
 
   it('Accept / Decline of the driver\'s Additional Shared Passenger Request (Rule 14.3)', async () => {
@@ -113,15 +110,15 @@ describe('the buttons make exactly the calls the database has', () => {
     assert.equal(d.calls[0].args?.p_note, null);
   });
 
-  it('a refusal arrives with the database\'s code and its own sentence; a missing answer is a network failure', async () => {
-    const refused = await respondSharedMatch(fakeClient({ success: false, error_code: 'ERR_RESPONSE_EXPIRED', error: 'The time to answer has ended.' }), 'm1', true);
+  it('a refusal arrives with the database code and its own sentence; a missing answer is a network failure', async () => {
+    const refused = await respondSharedRequest(fakeClient({ success: false, error_code: 'ERR_MATCH_NOT_COMPATIBLE', error: 'This passenger can no longer share the trip.' }), 'm1', true);
     assert.equal(refused.ok, false);
-    assert.equal(refused.code, 'ERR_RESPONSE_EXPIRED');
-    assert.equal(refused.error, 'The time to answer has ended.');
-    const raised = await respondSharedMatch(fakeClient(null, { message: 'ERR_MATCH_CLOSED: This shared match is no longer open.' }), 'm1', true);
-    assert.equal(raised.code, 'ERR_MATCH_CLOSED');
-    assert.equal(raised.error, 'This shared match is no longer open.');
-    const none = await respondSharedMatch(fakeClient(null), 'm1', true);
+    assert.equal(refused.code, 'ERR_MATCH_NOT_COMPATIBLE');
+    assert.equal(refused.error, 'This passenger can no longer share the trip.');
+    const raised = await respondSharedRequest(fakeClient(null, { message: 'ERR_REQUEST_CLOSED: This request is no longer open.' }), 'm1', true);
+    assert.equal(raised.code, 'ERR_REQUEST_CLOSED');
+    assert.equal(raised.error, 'This request is no longer open.');
+    const none = await respondSharedRequest(fakeClient(null), 'm1', true);
     assert.equal(none.code, 'NETWORK');
   });
 });
@@ -213,6 +210,5 @@ describe('the numbers', () => {
     assert.equal(SHARED_BOOKING_MAX_PASSENGERS, 2);
     assert.equal(SHARED_TRIP_MAX_BOOKINGS, 2);
     assert.equal(RIDE_SHARING_CUTOFF_PERCENT, 50);
-    assert.equal(SHARED_TRIP_PASSENGER_RESPONSE_SECONDS, 20);
   });
 });

@@ -6,8 +6,10 @@
  *   the previous driver gave it back  Looking for another available driver   (the stage below as the detail)
  *   own_toda                          Searching your TODA                     (the pickup area's TODA, nearest drivers first)
  *   all_todas / widening              Expanding search area                   (other TODAs nearby / farther from the pickup)
+ *   a driver accepted                 Driver found!                           (the moment between the Accept and the trip screen: the search has ended, so it has
+ *                                                                              no stage any more, and "Finding nearby drivers" must not come back for it)
  */
-export type SearchStageKey = 'finding' | 'own_toda' | 'other_todas' | 'widening';
+export type SearchStageKey = 'finding' | 'own_toda' | 'other_todas' | 'widening' | 'found';
 
 export interface SearchStageInput {
   /** 'nearby' | 'widening' | 'ended' from the database; undefined before the first answer */
@@ -16,6 +18,8 @@ export interface SearchStageInput {
   todaName?: string | null;
   /** an accepted driver gave this booking back (the search runs again) */
   redispatched?: boolean;
+  /** a driver accepted: the search is over and the trip screen is opening */
+  found?: boolean;
 }
 
 export interface SearchStageText {
@@ -25,6 +29,7 @@ export interface SearchStageText {
 }
 
 export function searchStageKey(input: SearchStageInput): SearchStageKey {
+  if (input.found) return 'found';
   if (input.phase === 'widening') return 'widening';
   if (input.scope === 'all_todas') return 'other_todas';
   if (input.scope === 'own_toda') return 'own_toda';
@@ -38,6 +43,10 @@ export function searchStageText(input: SearchStageInput, language: 'tl' | 'en' |
   let title: string;
   let detail: string;
   switch (key) {
+    case 'found':
+      title = tl ? 'May drayber na!' : 'Driver found!';
+      detail = tl ? 'Binubuksan ang biyahe mo...' : 'Opening your trip...';
+      break;
     case 'own_toda':
       title = tl ? 'Hinahanap sa TODA mo' : 'Searching your TODA';
       detail = toda
@@ -66,6 +75,6 @@ export function searchStageText(input: SearchStageInput, language: 'tl' | 'en' |
       title = tl ? 'Naghahanap ng drayber malapit sa iyo' : 'Finding nearby drivers';
       detail = tl ? 'Sinusuri ang pinakamalapit na terminal ng TODA.' : 'Checking the nearest TODA terminal.';
   }
-  if (input.redispatched) title = tl ? 'Naghahanap ng ibang bakanteng drayber' : 'Looking for another available driver';
+  if (input.redispatched && key !== 'found') title = tl ? 'Naghahanap ng ibang bakanteng drayber' : 'Looking for another available driver';
   return { key, title, detail };
 }

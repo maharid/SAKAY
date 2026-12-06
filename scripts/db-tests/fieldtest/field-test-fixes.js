@@ -78,7 +78,10 @@ const { setup, ID, DRIVERS, attempt, check, summary } = require('../b10fixtures'
   check('400 s after accepting, but he is moving toward the pickup now: not stalled, no unlock time, cancellation refused', cs.allowed === false && cs.moving === true && cs.unlock_at === null, cs);
   await timers();                                                       // the sweep sees the movement and moves the anchor here
   cs = await cancelStatus(b.booking_id);
-  check('the sweep moved the anchor: he has set off (never_started false); standing still from NOW he must wait the Rule 8.4 time (240 s)', cs.allowed === false && cs.moving === false && cs.never_started === false && cs.wait_seconds === 240 && near(cs.seconds_remaining, 230, 240), cs);
+  check('the sweep moved the anchor a moment ago: he has just made progress, so he is still ON THE MOVE (no "stopped" message while he drives, 20261111000002), not started-never, no unlock time', cs.allowed === false && cs.moving === true && cs.never_started === false && cs.unlock_at === null && cs.wait_seconds === 240, cs);
+  await standStillFor(b.booking_id, 60);                                // 60 s without any progress (older than the 45 s of "recent progress")
+  cs = await cancelStatus(b.booking_id);
+  check('60 s later with no more progress he is standing still: from his last progress he must wait the Rule 8.4 time (240 s), 180 s to go', cs.allowed === false && cs.moving === false && cs.never_started === false && cs.wait_seconds === 240 && near(cs.seconds_remaining, 170, 185), cs);
   const rep = await s.rpcAs(D1.uid, 'public.driver_report_delay($1, $2)', [b.booking_id, 'traffic']);
   check('he reports heavy traffic (Rule 8.4): accepted', rep.success === true, rep);
   await internal(`UPDATE booking SET stall_anchor_at = stall_anchor_at - interval '200 seconds' WHERE booking_id = '${b.booking_id}'`);

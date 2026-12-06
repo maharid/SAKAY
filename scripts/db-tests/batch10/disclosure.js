@@ -27,19 +27,19 @@ const { setup, ID, check, summary } = require('../b10fixtures');
   const leaks = (json, list) => list.filter((x) => json.includes(x));
   const lat = (o) => [String(o.pickup_latitude), String(o.dropoff_latitude)];
 
-  console.log('S1 before the driver has agreed nothing about the other passenger is shown to anybody');
+  console.log('S1 before the driver has accepted nothing about the other passenger is shown to anybody');
   let st1 = await s.state('P1', A.booking_id);
   let st2 = await s.state('P2', B.booking_id);
   check('the first passenger is not disturbed yet: state "none", no data', st1.state === 'none' && st1.other === null && st1.driver === null && st1.match_id === null, st1);
   check('the second passenger only learns that a shared ride is being arranged: state "proposed", still no data about the other party or the driver', st2.state === 'proposed' && st2.other === null && st2.driver === null, st2);
   check('the top-level fields are exactly the documented ones', JSON.stringify(keys(st1)) === JSON.stringify(TOP) && JSON.stringify(keys(st2)) === JSON.stringify(TOP), { st1: keys(st1), st2: keys(st2) });
 
-  console.log('\nS2 the first passenger is asked to Accept / Decline: only the permitted facts about the second passenger and the driver block');
+  console.log('\nS2 the driver has accepted: the first passenger is TOLD (never asked); only the permitted facts about the second passenger and the driver block');
   await s.driverAnswer('D1', M.match_id, true);
   await internal(`UPDATE passenger SET account_status = 'Active' WHERE passenger_id = '${ID.P2}'`);
   st1 = await s.state('P1', A.booking_id);
   const j1 = JSON.stringify(st1);
-  check('state awaiting_my_consent, with the match id and the seconds left', st1.state === 'awaiting_my_consent' && st1.role === 'first' && st1.match_id === M.match_id && st1.seconds_remaining > 0, st1);
+  check('state matched, with the match id and nothing to answer (no seconds, no deadline)', st1.state === 'matched' && st1.role === 'first' && st1.match_id === M.match_id && st1.seconds_remaining === null && st1.expires_at === null, st1);
   check('"other" has EXACTLY the four permitted fields', JSON.stringify(keys(st1.other)) === JSON.stringify(OTHER), keys(st1.other));
   check('Mobile-Verified: true; the declared party size (1); the approximate pickup area is the BARANGAY only; the direction is one of eight compass points',
     st1.other.mobile_verified === true && st1.other.party_size === 1 && st1.other.pickup_area === 'San Vicente Central' && st1.other.direction === 'N', st1.other);
@@ -49,10 +49,10 @@ const { setup, ID, check, summary } = require('../b10fixtures');
   const found = leaks(j1, secrets('B').concat(lat(bRow)));
   check('T3: the answer contains NOTHING else about the second passenger: no name, no phone number, no address, no coordinate, no id', found.length === 0, found);
 
-  console.log('\nS3 the second passenger sees the same about the FIRST passenger, with the driver block, once the driver has agreed');
+  console.log('\nS3 the second passenger sees the same about the FIRST passenger, with the driver block, once the driver has accepted');
   st2 = await s.state('P2', B.booking_id);
   const j2 = JSON.stringify(st2);
-  check('state awaiting_first_passenger', st2.state === 'awaiting_first_passenger' && st2.role === 'second' && st2.match_id === M.match_id, st2);
+  check('state matched', st2.state === 'matched' && st2.role === 'second' && st2.match_id === M.match_id, st2);
   check('"other" has exactly the four permitted fields; the area is the first pickup\'s barangay', JSON.stringify(keys(st2.other)) === JSON.stringify(OTHER) && st2.other.pickup_area === 'Ilaya' && st2.other.party_size === 1 && st2.other.direction === 'N', st2.other);
   check('the driver block is the same permitted set', JSON.stringify(keys(st2.driver)) === JSON.stringify(DRIVER) && st2.driver.plate_number === 'ABC-1234', st2.driver);
   const aRow = await s.bk(A.booking_id);
@@ -67,7 +67,6 @@ const { setup, ID, check, summary } = require('../b10fixtures');
   })());
 
   console.log('\nS4 after the match both keep the same limited view; a closed pairing shows nothing');
-  await s.paxAnswer('P1', M.match_id, true);
   st1 = await s.state('P1', A.booking_id); st2 = await s.state('P2', B.booking_id);
   check('matched: both see state "matched" with the permitted facts only', st1.state === 'matched' && st2.state === 'matched' && JSON.stringify(keys(st1.other)) === JSON.stringify(OTHER) && JSON.stringify(keys(st2.other)) === JSON.stringify(OTHER), { st1, st2 });
   check('...and still no leak in either answer', leaks(JSON.stringify(st1), secrets('B').concat(lat(bRow))).length === 0 && leaks(JSON.stringify(st2), secrets('A').concat(lat(aRow))).length === 0);
@@ -93,11 +92,10 @@ const { setup, ID, check, summary } = require('../b10fixtures');
   console.log('\nS6 a pairing that ended shows no data about anybody (only why, to the first passenger)');
   const A2 = await s.host();
   const p2 = await s.propose();
-  await s.driverAnswer('D1', p2.m.match_id, true);
-  await s.paxAnswer('P1', p2.m.match_id, false);
+  await s.driverAnswer('D1', p2.m.match_id, false);
   const closed1 = await s.state('P1', A2.booking_id);
   const closed2 = await s.state('P2', p2.b.booking_id);
-  check('closed: no "other", no driver block; the first passenger sees the reason (their own decision)', closed1.state === 'closed' && closed1.other === null && closed1.driver === null && closed1.closed_reason === 'passenger_declined', closed1);
+  check('closed: no "other", no driver block; the first passenger sees the reason (the driver decline)', closed1.state === 'closed' && closed1.other === null && closed1.driver === null && closed1.closed_reason === 'driver_declined', closed1);
   check('the second passenger (back on the standard search) sees nothing of it', closed2.state === 'closed' && closed2.other === null && closed2.driver === null && closed2.closed_reason === null && closed2.match_id === null, closed2);
 
   process.exit(summary() ? 0 : 1);

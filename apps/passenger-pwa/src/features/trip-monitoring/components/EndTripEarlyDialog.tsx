@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Radio, RadioGroup, TextField, Typography } from '@mui/material';
-import { PASSENGER_EARLY_END_REASONS, type PassengerEarlyEndReason } from '@sakay/shared';
+import { DialogCloseButton, PASSENGER_EARLY_END_REASONS, type PassengerEarlyEndReason } from '@sakay/shared';
 
 interface EndTripEarlyDialogProps {
   open: boolean;
@@ -23,7 +23,8 @@ const EndTripEarlyDialog: React.FC<EndTripEarlyDialogProps> = ({ open, language,
 
   return (
     <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="xs" slotProps={{ paper: { sx: { borderRadius: '24px', p: 1 } } }}>
-      <DialogTitle sx={{ fontWeight: 700, fontSize: '17px', color: '#0F172A' }}>{tl ? 'Tapusin nang Maaga ang Biyahe' : 'End Trip (Early)'}</DialogTitle>
+      <DialogCloseButton sx={{ position: 'absolute', top: 10, right: 10, zIndex: 1 }} onClick={onClose} disabled={busy} label={tl ? 'Isara' : 'Close'} />
+      <DialogTitle sx={{ fontWeight: 700, fontSize: '17px', color: '#0F172A', pr: 6 }}>{tl ? 'Tapusin nang Maaga ang Biyahe' : 'End Trip (Early)'}</DialogTitle>
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
         <Typography sx={{ fontSize: '13px', color: '#64748B', lineHeight: 1.5 }}>
           {tl

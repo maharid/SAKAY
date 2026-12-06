@@ -7,6 +7,8 @@ import {
   Button,
   IconButton,
   Avatar,
+  CircularProgress,
+  Skeleton,
 } from '@mui/material';
 import NavigationIcon from '@mui/icons-material/Navigation';
 import PhoneIcon from '@mui/icons-material/Phone';
@@ -46,8 +48,16 @@ import {
   useMeasuredSize,
   useSafeAreaInsets,
   useStaleSignal,
+  LoadErrorState,
   type DriverCancelReason,
 } from '@sakay/shared';
+
+/** A coordinate as the booking stores it, or null when it has none (never a stand-in point) */
+const toCoordinate = (value: unknown): number | null => {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+};
 
 export const DriverNavigation: React.FC = () => {
   const { language } = useLanguage();
@@ -61,10 +71,10 @@ export const DriverNavigation: React.FC = () => {
   const [sharedReminderOpen, setSharedReminderOpen] = useState(() =>
     shouldShowSharedReminder(bookingId, Boolean((location.state as { sharedReminder?: boolean } | null)?.sharedReminder))
   );
-  // Shared Trip (Section 14): the stops of the pairing in the order the database planned them, and where each stands (null on an ordinary trip)
-  const sharedTripAsStored = useSharedTrip(bookingId);
-
   const [booking, setBooking] = useState<any>(null);
+  // Shared Trip (Section 14): the stops of the pairing in the order the database planned them, and where each stands (null on an ordinary trip). Only a booking made
+  // as Shared can be paired, so a solo trip never asks.
+  const sharedTripAsStored = useSharedTrip(bookingId, Boolean(booking?.is_shared_trip));
   // The direction and speed the phone reported for THIS position (never for an older one): they only turn the marker's arrow and bring the map in close
   const fixIsCurrent = liveFix !== null && liveFix.latitude === profile.currentLat && liveFix.longitude === profile.currentLng;
   const driverHeading = fixIsCurrent ? liveFix.heading ?? null : null;
@@ -105,6 +115,18 @@ export const DriverNavigation: React.FC = () => {
   // Rules 8 / 9: the system's warning to a driver who has not started, and the notice that it gave the booking to another driver
   const clocks = useAssignedBookingClocks(bookingId, true);
 
+  // The booking could not be read for 10 s (no connection): the banner says so (the passenger row offers Try again) instead of waiting for ever
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [bookingLate, setBookingLate] = useState(false);
+  useEffect(() => {
+    if (booking) {
+      setBookingLate(false);
+      return;
+    }
+    const timer = setTimeout(() => setBookingLate(true), 10_000);
+    return () => clearTimeout(timer);
+  }, [booking, loadAttempt]);
+
   useEffect(() => {
     if (!bookingId) return;
     Promise.resolve(
@@ -129,8 +151,9 @@ export const DriverNavigation: React.FC = () => {
             is_shared_trip: Boolean(data.is_shared_trip),
             passenger_count: data.passenger_count || 1,
             pickup_address: data.pickup_address || data.pickup_location_address || 'Calapan City',
-            pickup_latitude: Number(data.pickup_latitude) || 13.4117,
-            pickup_longitude: Number(data.pickup_longitude) || 121.1803,
+            // the pickup as stored (null if it ever had none): the distance, time and arrival zone are measured to it alone
+            pickup_latitude: toCoordinate(data.pickup_latitude),
+            pickup_longitude: toCoordinate(data.pickup_longitude),
             dropoff_address: data.dropoff_address || data.dropoff_location_address || 'Calapan City',
             dropoff_latitude: Number(data.dropoff_latitude) || 13.4180,
             dropoff_longitude: Number(data.dropoff_longitude) || 121.1850,
@@ -143,7 +166,7 @@ export const DriverNavigation: React.FC = () => {
         }
       })
       .catch((e: any) => console.warn('[DriverNavigation] Supabase fetch error:', e));
-  }, [bookingId]);
+  }, [bookingId, loadAttempt]);
 
   useEffect(() => {
     // The driver is on the way: Accepted -> In Transit. Only from Accepted: opening this screen again later (after arriving, or mid-trip) must
@@ -205,14 +228,17 @@ export const DriverNavigation: React.FC = () => {
 
   const passengerName = booking?.passenger_name || 'Passenger';
   const passengerPhone = booking?.passenger_phone || '';
-  const pickupAddress = booking?.pickup_address || 'JP Rizal St. Central Terminal, Calapan City';
+  // The pickup as the booking has it. While the booking is still loading there is none: the banner says it is loading and no address, distance or time is
+  // shown (they used to be a made-up terminal address and a distance measured to a fixed point, which flashed for the first half second).
+  const pickupAddress: string | null = booking?.pickup_address || null;
   const fare = booking?.estimated_fare ?? 0;
-  const pickupLat = Number(booking?.pickup_latitude) || 13.4150;
-  const pickupLng = Number(booking?.pickup_longitude) || 121.1825;
+  const pickupLat = toCoordinate(booking?.pickup_latitude);
+  const pickupLng = toCoordinate(booking?.pickup_longitude);
+  const pickup = useMemo(() => (pickupLat !== null && pickupLng !== null ? { lat: pickupLat, lng: pickupLng } : null), [pickupLat, pickupLng]);
   // Rule 10.1: Arrived is offered only from inside the pickup zone, on a fresh and accurate fix (the same reading the database applies when the tap arrives)
-  const zone = usePickupZone(liveFix, booking?.pickup_latitude ? { lat: Number(booking.pickup_latitude), lng: Number(booking.pickup_longitude) } : null);
-  const pickupDistanceKm = calculateDistanceKm(driverLocation.lat, driverLocation.lng, pickupLat, pickupLng);
-  const etaMinutes = Math.max(1, Math.round((pickupDistanceKm / 20) * 60));
+  const zone = usePickupZone(liveFix, pickup);
+  const pickupDistanceKm = pickup ? calculateDistanceKm(driverLocation.lat, driverLocation.lng, pickup.lat, pickup.lng) : null;
+  const etaMinutes = pickupDistanceKm !== null ? Math.max(1, Math.round((pickupDistanceKm / 20) * 60)) : null;
   const tl = language === 'tl';
   const passengerCount = booking?.passenger_count || 1;
   // The same facts the passenger's trip panel shows for this trip (pickup, destination, ride type, estimate, who), collapsed until asked for
@@ -263,10 +289,7 @@ export const DriverNavigation: React.FC = () => {
         ref={mapRef}
         userLocation={driverLocation}
         userStale={driverFixStale}
-        pickupLocation={{
-          lat: pickupLat,
-          lng: pickupLng,
-        }}
+        pickupLocation={pickup}
         pickupLabel={{ title: 'Pickup', address: booking?.pickup_address }}
         insets={mapInsets}
         stageKey="to-pickup"
@@ -329,17 +352,24 @@ export const DriverNavigation: React.FC = () => {
             {tl ? 'Papunta sa pickup' : 'En route to pickup'}
           </Typography>
           <Typography
-            title={pickupAddress}
-            sx={{ fontSize: '14px', fontWeight: 700, color: '#FFFFFF', lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' }}
+            title={pickupAddress ?? undefined}
+            sx={{ fontSize: '14px', fontWeight: 700, color: pickupAddress ? '#FFFFFF' : '#CBD5E1', lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' }}
           >
-            {pickupAddress}
+            {pickupAddress ?? (tl ? 'Kinukuha ang biyahe...' : 'Loading the trip...')}
           </Typography>
         </Box>
         <Box sx={{ pl: 1.25, borderLeft: '1px solid rgba(255, 255, 255, 0.18)', textAlign: 'right', flexShrink: 0 }}>
-          <Typography sx={{ fontSize: '16px', fontWeight: 800, color: '#FFFFFF', lineHeight: 1.2, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-            {etaMinutes} {tl ? 'min' : 'min'}
-          </Typography>
-          <Typography sx={{ fontSize: '12px', color: '#CBD5E1', lineHeight: 1.3, whiteSpace: 'nowrap' }}>{formatDistance(pickupDistanceKm)}</Typography>
+          {etaMinutes !== null && pickupDistanceKm !== null ? (
+            <>
+              <Typography sx={{ fontSize: '16px', fontWeight: 800, color: '#FFFFFF', lineHeight: 1.2, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                {etaMinutes} {tl ? 'min' : 'min'}
+              </Typography>
+              <Typography sx={{ fontSize: '12px', color: '#CBD5E1', lineHeight: 1.3, whiteSpace: 'nowrap' }}>{formatDistance(pickupDistanceKm)}</Typography>
+            </>
+          ) : (
+            // no time or distance until the booking's own pickup is known
+            <CircularProgress size={18} thickness={5} aria-label={tl ? 'Kinukuha ang layo sa pickup' : 'Loading the distance to the pickup'} sx={{ color: '#CBD5E1', display: 'block' }} />
+          )}
         </Box>
       </Paper>
 
@@ -366,30 +396,50 @@ export const DriverNavigation: React.FC = () => {
             <OtherPassengerEarlyEnd trip={sharedTrip} bookingId={bookingId} language={language === 'tl' ? 'tl' : 'en'} />
             {sharedTrip && <SharedTripCard trip={sharedTrip} bookingId={bookingId} language={language} driver={driverLocation} />}
 
-            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5 }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0 }}>
-                <Avatar sx={{ width: 40, height: 40, flexShrink: 0, backgroundColor: '#FF6600', color: '#FFFFFF', fontWeight: 700, fontSize: '16px' }}>
-                  {passengerName.charAt(0)}
-                </Avatar>
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography noWrap title={passengerName} sx={{ fontSize: '15px', fontWeight: 700, color: '#0F172A', lineHeight: 1.3 }}>
-                    {passengerName}
-                  </Typography>
-                  <Typography noWrap sx={{ fontSize: '12px', color: '#475569', lineHeight: 1.3 }}>
-                    {booking?.is_shared_trip ? 'Shared' : 'Solo'} · {passengerCount} {tl ? 'pasahero' : passengerCount === 1 ? 'passenger' : 'passengers'}
-                  </Typography>
+            {!booking && bookingLate ? (
+              <LoadErrorState
+                compact
+                language={tl ? 'tl' : 'en'}
+                message={tl ? 'Hindi pa makuha ang biyahe. Tingnan ang koneksyon mo.' : 'The trip has not loaded yet. Check your connection.'}
+                onRetry={() => {
+                  setBookingLate(false);
+                  setLoadAttempt((n) => n + 1);
+                }}
+              />
+            ) : !booking ? (
+              // the passenger is not known until the booking has loaded: no stand-in name, ride type or count (and nobody to call yet)
+              <Box role="status" sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minHeight: 44 }}>
+                <Skeleton variant="circular" width={40} height={40} sx={{ flexShrink: 0 }} />
+                <Typography sx={{ fontSize: '14px', fontWeight: 600, color: '#64748B', lineHeight: 1.3 }}>
+                  {tl ? 'Kinukuha ang detalye ng pasahero...' : 'Loading passenger details...'}
+                </Typography>
+              </Box>
+            ) : (
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0 }}>
+                  <Avatar sx={{ width: 40, height: 40, flexShrink: 0, backgroundColor: '#FF6600', color: '#FFFFFF', fontWeight: 700, fontSize: '16px' }}>
+                    {passengerName.charAt(0)}
+                  </Avatar>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography noWrap title={passengerName} sx={{ fontSize: '15px', fontWeight: 700, color: '#0F172A', lineHeight: 1.3 }}>
+                      {passengerName}
+                    </Typography>
+                    <Typography noWrap sx={{ fontSize: '12px', color: '#475569', lineHeight: 1.3 }}>
+                      {booking?.is_shared_trip ? 'Shared' : 'Solo'} · {passengerCount} {tl ? 'pasahero' : passengerCount === 1 ? 'passenger' : 'passengers'}
+                    </Typography>
+                  </Box>
+                </Box>
+
+                <Box sx={{ display: 'flex', gap: 1, flexShrink: 0 }}>
+                  <IconButton aria-label={tl ? 'Tawagan ang pasahero' : 'Call passenger'} onClick={() => setCommModalOpen(true)} sx={{ width: 44, height: 44, backgroundColor: '#E6F4EA', color: '#166534', '&:hover': { backgroundColor: '#D1EBD7' } }}>
+                    <PhoneIcon fontSize="small" />
+                  </IconButton>
+                  <IconButton aria-label={tl ? 'Magpadala ng mensahe sa pasahero' : 'Message passenger'} onClick={() => setCommModalOpen(true)} sx={{ width: 44, height: 44, backgroundColor: '#FFF1E6', color: '#FF6600', '&:hover': { backgroundColor: '#FFE6D2' } }}>
+                    <MessageIcon fontSize="small" />
+                  </IconButton>
                 </Box>
               </Box>
-
-              <Box sx={{ display: 'flex', gap: 1, flexShrink: 0 }}>
-                <IconButton aria-label={tl ? 'Tawagan ang pasahero' : 'Call passenger'} onClick={() => setCommModalOpen(true)} sx={{ width: 44, height: 44, backgroundColor: '#E6F4EA', color: '#166534', '&:hover': { backgroundColor: '#D1EBD7' } }}>
-                  <PhoneIcon fontSize="small" />
-                </IconButton>
-                <IconButton aria-label={tl ? 'Magpadala ng mensahe sa pasahero' : 'Message passenger'} onClick={() => setCommModalOpen(true)} sx={{ width: 44, height: 44, backgroundColor: '#FFF1E6', color: '#FF6600', '&:hover': { backgroundColor: '#FFE6D2' } }}>
-                  <MessageIcon fontSize="small" />
-                </IconButton>
-              </Box>
-            </Box>
+            )}
           </Box>
         }
         details={

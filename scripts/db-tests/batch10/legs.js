@@ -32,16 +32,12 @@ const { setup, ID, check, summary } = require('../b10fixtures');
   check('...the driver no longer has a request, the first passenger heard nothing, nobody is struck', (await s.myRequest('D1')) === null && (await q(`SELECT 1 FROM notification WHERE recipient_id = '${ID.P1}' AND notification_type LIKE 'SHARED%'`)).length === 0
     && (await s.strikesOf(ID.P2)).length === 0 && (await s.strikesOf(ID.P1)).length === 0 && (await s.strikesOf(ID.D1)).length === 0);
   check('...and the first booking is untouched', (await s.bk(A.booking_id)).booking_status === 'Accepted' && (await s.bk(A.booking_id)).driver_id === ID.D1);
+  // (since 20261111000001 there is no moment at which the first passenger is "being asked": the driver's Accept makes the match. The first passenger cancelling
+  // while the request is still with the DRIVER is the case that remains.)
   ({ b: B, m: M } = await s.propose());
-  await s.driverAnswer('D1', M.match_id, true);
-  await cancel('P2', B.booking_id);
-  m1 = await s.match(M.match_id);
-  check('the second passenger cancels while the FIRST PASSENGER is being asked: the proposal ends, the consent screen goes away', m1.match_status === 'Cancelled' && (await s.state('P1', A.booking_id)).state === 'closed');
-  ({ b: B, m: M } = await s.propose());
-  await s.driverAnswer('D1', M.match_id, true);
   await cancel('P1', A.booking_id);
   m1 = await s.match(M.match_id);
-  check('the FIRST passenger cancels while he is being asked: the proposal ends and the second booking goes back to the standard search', m1.match_status === 'Cancelled'
+  check('the FIRST passenger cancels while the driver is being asked: the proposal ends and the second booking goes back to the standard search', m1.match_status === 'Cancelled'
     && ['Pending', 'Searching Driver'].includes((await s.bk(B.booking_id)).booking_status) && (await s.bk(B.booking_id)).driver_id === null && !!(await s.pendingOffer(B.booking_id)));
   await s.reset();
 

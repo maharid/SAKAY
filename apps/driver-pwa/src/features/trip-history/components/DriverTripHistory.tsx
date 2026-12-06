@@ -6,7 +6,6 @@ import {
   Paper,
   Chip,
   Button,
-  CircularProgress,
 } from '@mui/material';
 import TwoWheelerIcon from '@mui/icons-material/TwoWheeler';
 import StarIcon from '@mui/icons-material/Star';
@@ -14,7 +13,7 @@ import StarIcon from '@mui/icons-material/Star';
 import PageHeader from '../../../common/components/PageHeader';
 import { fetchDriverTrips } from '../../../services/driverApiService';
 import { useLanguage } from '../../../utils/LanguageContext';
-import { formatShortBookingId, activateWithKeyboard, formatPeso } from '@sakay/shared';
+import { formatShortBookingId, activateWithKeyboard, formatPeso, LoadErrorState, TripListSkeleton } from '@sakay/shared';
 import { supabase } from '../../../services/supabaseClient';
 import { DriverFeedbackModal } from '../../feedback/components/DriverFeedbackModal';
 
@@ -39,6 +38,8 @@ export const DriverTripHistory: React.FC = () => {
   const { language } = useLanguage();
   const [trips, setTrips] = useState<TripRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [ratingModalOpen, setRatingModalOpen] = useState(false);
   const [selectedTripToRate, setSelectedTripToRate] = useState<TripRecord | null>(null);
   const [givenRatings, setGivenRatings] = useState<any[]>([]);
@@ -56,13 +57,17 @@ export const DriverTripHistory: React.FC = () => {
 
   useEffect(() => {
     loadGivenRatings();
+    let alive = true;
+    setLoading(true);
+    setFailed(false);
     const driverId = localStorage.getItem('sakay_driver_id') || undefined;
     fetchDriverTrips(driverId)
       .then((data) => {
+        if (!alive) return;
         const mapped: TripRecord[] = (data || []).map((b: any) => ({
           id: b.id,
           bookingCode: formatShortBookingId(b.bookingCode || b.id),
-          passengerName: b.passengerName || b.passenger_name || 'Juan Dela Cruz',
+          passengerName: b.passengerName || b.passenger_name || (language === 'tl' ? 'Pasahero' : 'Passenger'),
           pickupLocation: b.pickupLocation || 'Calapan City',
           dropoffLocation: b.dropoffLocation || 'Calapan City',
           distanceKm: b.distanceKm || 0,
@@ -86,9 +91,16 @@ export const DriverTripHistory: React.FC = () => {
           })
           .catch(() => {});
       })
-      .catch((err) => console.warn('[DriverTripHistory] Fetch error:', err))
-      .finally(() => setLoading(false));
-  }, []);
+      .catch((err) => {
+        console.warn('[DriverTripHistory] Fetch error:', err);
+        if (alive) setFailed(true);
+      })
+      .finally(() => alive && setLoading(false));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attempt]);
 
   const handleOpenRateModal = (trip: TripRecord, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -315,9 +327,13 @@ export const DriverTripHistory: React.FC = () => {
       {/* Main Content */}
       <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 2, pb: 4 }}>
         {loading ? (
-          <Box sx={{ p: 4, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-            <CircularProgress size={32} sx={{ color: '#FF6600' }} />
-          </Box>
+          <TripListSkeleton label={language === 'tl' ? 'Kinukuha ang mga biyahe' : 'Loading your trips'} />
+        ) : failed ? (
+          <LoadErrorState
+            language={language === 'tl' ? 'tl' : 'en'}
+            message={language === 'tl' ? 'Hindi ma-load ang iyong mga biyahe ngayon.' : 'Your trips could not be loaded right now.'}
+            onRetry={() => setAttempt((n) => n + 1)}
+          />
         ) : !hasTrips ? (
           <Paper
             elevation={0}

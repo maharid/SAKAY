@@ -19,6 +19,7 @@ import TextField from "@mui/material/TextField";
 import Divider from "@mui/material/Divider";
 import Chip from "@mui/material/Chip";
 import totoHeadImg from "@sakay/shared/src/assets/icons/toto-head.webp";
+import Skeleton from "@mui/material/Skeleton";
 import {
   TYPOGRAPHY_TOKENS,
   fetchFareQuote,
@@ -41,7 +42,9 @@ import {
   SHARED_BOOKING_MAX_PASSENGERS,
   FARE_SEAT_CAPACITY,
   SharedMatchPanel,
+  SkeletonRegion,
   useSharedMatch,
+  useSkeletonAnimation,
   messageForLanguage,
 } from "@sakay/shared";
 
@@ -79,6 +82,7 @@ const NewTrip: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { language } = useLanguage();
+  const fareSkeletonAnimation = useSkeletonAnimation();
 
   const navState = location.state as {
     hasGps?: boolean;
@@ -221,7 +225,7 @@ const NewTrip: React.FC = () => {
   const searchOutcome: DriverSearchOutcome = searchStatus?.bookingStatus === "No Driver Found" ? "noDriver" : "searching";
   const searching = isSearching && searchStatus?.bookingStatus !== "Cancelled";
   // Ride-sharing (Rule 14.2.1): while a Shared booking is searching, a driver on a trip nearby may be asked to take it; the database says so (nothing is shown otherwise)
-  const sharedMatch = useSharedMatch(supabase, activeBooking?.booking_id, searching && searchOutcome === "searching" && tripType === "Shared");
+  const sharedMatch = useSharedMatch(supabase, activeBooking?.booking_id, searching && searchOutcome === "searching" && tripType === "Shared", { searching: true });
   // How far the database is looking right now (null once the search ended, or when it does not say): the map draws exactly this, nothing invented
   const searchRadiusMeters = searching ? searchRadiusFromStatus(searchStatus) : null;
 
@@ -736,6 +740,7 @@ const NewTrip: React.FC = () => {
               scope={searchStatus?.scope ?? null}
               todaName={searchStatus?.priorityTodaName ?? null}
               redispatched={(searchStatus?.acceptedDriverCancelCount ?? 0) > 0}
+              driverFound={driverAssigned}
               startedAt={searchStatus?.startedAt}
               errorMessage={searchError}
               details={buildTripDetails({
@@ -750,7 +755,7 @@ const NewTrip: React.FC = () => {
               onCancel={searchOutcome === "noDriver" ? handleLeaveNoDriverFound : handleCancelBooking}
               onRetry={handleRetrySearch}
               onChangePickup={searchOutcome === "searching" && activeBooking ? () => setChangePickupOpen(true) : undefined}
-              sharedMatch={<SharedMatchPanel view={sharedMatch.view} language={language} secondsLeft={sharedMatch.secondsLeft} busy={sharedMatch.busy} errorMessage={sharedMatch.error} onRespond={(accept) => void sharedMatch.respond(accept)} />}
+              sharedMatch={<SharedMatchPanel view={sharedMatch.view} language={language} />}
             />
           </Box>
         ) : (
@@ -1342,11 +1347,13 @@ const NewTrip: React.FC = () => {
             </Box>
           );
         })() : (
-          <Box sx={{ p: 3 }}>
-            <Typography sx={{ fontSize: "13px", color: "#64748B", fontFamily: "Poppins, sans-serif", textAlign: "center" }}>
-              {language === "tl" ? "Kinakalkula ang pamasahe..." : "Calculating the fare..."}
-            </Typography>
-          </Box>
+          // the fare card's lines as placeholders (the dialog keeps its size while the quote arrives)
+          <SkeletonRegion label={language === "tl" ? "Kinakalkula ang pamasahe" : "Calculating the fare"} sx={{ p: 3 }}>
+            <Skeleton variant="text" width="45%" height={22} animation={fareSkeletonAnimation} />
+            <Skeleton variant="text" width="90%" height={18} animation={fareSkeletonAnimation} />
+            <Skeleton variant="text" width="80%" height={18} animation={fareSkeletonAnimation} />
+            <Skeleton variant="rounded" height={64} animation={fareSkeletonAnimation} sx={{ mt: 1.5, borderRadius: "14px" }} />
+          </SkeletonRegion>
         )}
       </Dialog>
 

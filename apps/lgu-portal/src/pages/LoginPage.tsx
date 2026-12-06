@@ -456,15 +456,15 @@ export const LoginPage: React.FC = () => {
         {mode === 'signin' && !authSuccessLoading && (
           <Fade in={true} timeout={800}>
             <Typography sx={{ mt: 3, textAlign: 'center', fontSize: '13px', color: '#86868B' }}>
-              By clicking continue, you agree to our{' '}
-              <Box component="span" sx={{ color: '#1D1D1F', textDecoration: 'underline', cursor: 'pointer' }}>
+              By signing in, you agree to our{' '}
+              <Box component="span" sx={{ color: '#1D1D1F', fontWeight: 600 }}>
                 Terms of Service
               </Box>{' '}
               and{' '}
-              <Box component="span" sx={{ color: '#1D1D1F', textDecoration: 'underline', cursor: 'pointer' }}>
+              <Box component="span" sx={{ color: '#1D1D1F', fontWeight: 600 }}>
                 Privacy Policy
               </Box>
-              .
+              {' '}(both are in Settings once you are signed in).
             </Typography>
           </Fade>
         )}

@@ -5,7 +5,8 @@ import Typography from "@mui/material/Typography";
 import Paper from "@mui/material/Paper";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
-import CircularProgress from "@mui/material/CircularProgress";
+import { LoadErrorState, SkeletonRegion, useSkeletonAnimation } from "@sakay/shared";
+import Skeleton from "@mui/material/Skeleton";
 import Divider from "@mui/material/Divider";
 import Rating from "@mui/material/Rating";
 import PaidOutlinedIcon from "@mui/icons-material/PaidOutlined";
@@ -46,7 +47,9 @@ export const TripDetailPage: React.FC = () => {
   const passed = (location.state as { trip?: HistoryTrip } | null)?.trip;
   const usable = passed && (!params.id || passed.id === params.id) ? passed : null;
   const [trip, setTrip] = React.useState<HistoryTrip | null>(usable);
-  const [lookup, setLookup] = React.useState<"ready" | "loading" | "missing">(usable ? "ready" : params.id ? "loading" : "missing");
+  const [lookup, setLookup] = React.useState<"ready" | "loading" | "missing" | "failed">(usable ? "ready" : params.id ? "loading" : "missing");
+  const [lookupAttempt, setLookupAttempt] = React.useState(0);
+  const skeletonAnimation = useSkeletonAnimation();
 
   React.useEffect(() => {
     if (usable) {
@@ -68,12 +71,12 @@ export const TripDetailPage: React.FC = () => {
         setTrip(found);
         setLookup(found ? "ready" : "missing");
       })
-      .catch(() => alive && setLookup("missing"));
+      .catch(() => alive && setLookup("failed"));            // the request failed: that is not "this trip does not exist"
     return () => {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params.id, usable?.id]);
+  }, [params.id, usable?.id, lookupAttempt]);
 
   const tripId = trip?.id ?? "";
 
@@ -206,9 +209,20 @@ export const TripDetailPage: React.FC = () => {
         }}
       >
         {lookup === "loading" && (
-          <Box role="status" sx={{ display: "flex", justifyContent: "center", p: 6 }}>
-            <CircularProgress sx={{ color: "#FF6600" }} aria-label={tl ? "Kinukuha ang biyahe" : "Loading the trip"} />
-          </Box>
+          // the same cards the trip will be drawn in: the route, the receipt and the driver
+          <SkeletonRegion label={tl ? "Kinukuha ang biyahe" : "Loading the trip"} sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+            <Skeleton variant="rounded" height={150} animation={skeletonAnimation} sx={{ borderRadius: "16px" }} />
+            <Skeleton variant="rounded" height={190} animation={skeletonAnimation} sx={{ borderRadius: "16px", mt: 2 }} />
+            <Skeleton variant="rounded" height={96} animation={skeletonAnimation} sx={{ borderRadius: "16px", mt: 2 }} />
+          </SkeletonRegion>
+        )}
+
+        {lookup === "failed" && (
+          <LoadErrorState
+            language={tl ? "tl" : "en"}
+            message={tl ? "Hindi ma-load ang biyahe ngayon." : "The trip could not be loaded right now."}
+            onRetry={() => setLookupAttempt((n) => n + 1)}
+          />
         )}
 
         {lookup === "missing" && (

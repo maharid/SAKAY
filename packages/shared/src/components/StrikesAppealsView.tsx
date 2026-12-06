@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Box, Button, CircularProgress, Paper, Typography } from '@mui/material';
+import { Alert, Box, Button, Paper, Typography } from '@mui/material';
+import { TripListSkeleton } from './LoadingStates';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import CalendarTodayIcon from '@mui/icons-material/CalendarToday';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
@@ -637,9 +638,7 @@ export const StrikesAppealsView: React.FC<StrikesAppealsViewProps> = ({ language
         sx={{ flex: 1, minHeight: 0, overflowY: 'auto', p: 2, pb: 'calc(var(--safe-area-bottom) + 24px)', display: 'flex', flexDirection: 'column', gap: 1.5, '& > *': { flexShrink: 0 } }}
       >
         {loading ? (
-          <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
-            <CircularProgress size={28} sx={{ color: '#FF6600' }} aria-label={tl ? 'Naglo-load' : 'Loading'} />
-          </Box>
+          <TripListSkeleton label={tl ? 'Kinukuha ang mga strike' : 'Loading your strikes'} count={2} />
         ) : failed ? (
           <Alert severity="warning" sx={{ borderRadius: '12px' }}>
             {tl ? 'Hindi makuha ang mga strike mo ngayon. Subukan muli mamaya.' : 'Your strikes could not be loaded right now. Try again in a moment.'}

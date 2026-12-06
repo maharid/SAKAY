@@ -1,6 +1,6 @@
 // The host driver's window to answer an Additional Shared Passenger Request (migration 20261108000001), on the WHOLE migration chain, local emulator only.
 //   W1  the request lasts 20 s (+ the 5 s delivery grace the app never shows), longer than a standard 15 s offer; the app is told 20 s and never more than is left
-//   W2  an answer at 19 s is still accepted (and goes on to the first passenger); after the window it is refused, recorded as the driver's timeout, no strike,
+//   W2  an answer at 19 s is still accepted (and makes the match); after the window it is refused, recorded as the driver's timeout, no strike,
 //       and the booking is back in the standard search
 //   W3  a decline costs nothing and returns the booking to the search; the request shows the seats the tricycle would have after accepting
 //   W4  the capacity is still enforced: a pairing that would exceed the 4 seats is never proposed
@@ -31,7 +31,7 @@ const { setup, ID, check, summary } = require('../b10fixtures');
   // (a refresh or reconnect cannot start the count again: it is always the database's own time left)
   check('19 s later the request is still open, with 6 s left on the app\'s count (it ends when the database closes the request, never later)', !!req && req.seconds_remaining >= 5 && req.seconds_remaining <= 6, req);
   let r = await s.driverAnswer('D1', M.match_id, true);
-  check('...and the driver\'s Accept is taken: the request goes on to the passenger on board', r.success === true && r.state === 'awaiting_passenger', r);
+  check('...and the driver\'s Accept is taken: the match is made (the passenger on board is not asked again)', r.success === true && r.state === 'matched', r);
   await s.reset();
   A = await s.host();
   await s.online('D2', 400);

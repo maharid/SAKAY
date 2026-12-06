@@ -1,10 +1,12 @@
-// Batch 10 / the approvals: the driver's Additional Shared Passenger Request (Rule 14.3) and the first passenger's Accept / Decline Shared Match (Rule 14.5).
+// Batch 10 / the approval: the driver's Additional Shared Passenger Request (Rule 14.3). Since 20261111000001 the driver's Accept completes the match: the first
+// passenger agreed to share when booking Shared (and accepting the shared fare conditions) and is not asked again.
 //   S1  the driver declines: no strike, the booking returns to the standard search, the trip under way is not harmed
-//   S2  the driver accepts: the first passenger is asked (decisions N1, N2)
-//   S3  T4  the first passenger declines: the trip stays Solo at the Maximum Unmatched Fare, the booking returns to dispatch, nobody is struck
-//   S4  the first passenger accepts: the second booking is attached to the same driver, atomically, by one function
-//   S5  windows: no answer counts as a Decline (driver 15 s + 5 s, passenger 20 s); a late answer is refused
+//   S2  the driver accepts: the pairing is Matched at once, the first passenger is not asked and not disturbed
+//   S3  the first passenger's answer, its window and its states no longer exist
+//   S4  the match: the second booking is attached to the same driver, atomically, by one function
+//   S5  the driver's window: no answer counts as a Decline (20 s + 5 s hidden grace); a late answer is refused
 //   S6  the cutoff closes a proposal that is still out
+//   S9  the match is checked again when the driver accepts (compatibility, seats, cancelled booking)
 //   S7  Rule 14.3 / F10.7: repeated declines are flagged for review, a strike only after an administrator confirms
 //   S8  who may answer, and what a phone can no longer write
 const { setup, ID, check, summary } = require('../b10fixtures');
@@ -40,72 +42,50 @@ const { setup, ID, check, summary } = require('../b10fixtures');
   check('the host trip is still open for another compatible booking', (await s.matchOf(c.booking_id))?.match_status === 'Awaiting Driver');
   await s.reset();
 
-  console.log('\nS2 the driver accepts: the first passenger is asked, the booking stays held (decisions N1, N2)');
+  console.log('\nS2 the driver accepts: the match is made at once, in one step; the first passenger is not asked again (20261111000001)');
   A = await s.host();
   await s.online('D2', 400);
   ({ b: B, m: M } = await s.propose());
   const before = await q(`SELECT 1 FROM notification WHERE notification_type = 'SHARED_MATCH_REQUEST'`);
   check('(precondition) before the driver answers the first passenger is not disturbed: no notice, state "none"', before.length === 0 && (await s.state('P1', A.booking_id)).state === 'none');
+  check('(precondition) the second passenger reads that a ride is being arranged', (await s.state('P2', B.booking_id)).state === 'proposed');
   r = await s.driverAnswer('D1', M.match_id, true);
-  check('the driver accepts', r.success === true && r.state === 'awaiting_passenger', r);
+  check('the driver accepts: the pairing is MATCHED in the same call', r.success === true && r.state === 'matched', r);
   m1 = await s.match(M.match_id);
-  check('the pairing now waits for the FIRST PASSENGER (20 s), the driver\'s answer is recorded', m1.match_status === 'Awaiting Passenger' && m1.driver_response_status === 'Accepted' && m1.first_passenger_response === 'Pending' && Math.abs((new Date(m1.passenger_expires_at) - new Date(m1.driver_responded_at)) / 1000 - 20) < 1.5, m1);
-  const note = await q(`SELECT title, message FROM notification WHERE notification_type = 'SHARED_MATCH_REQUEST' AND recipient_id = '${ID.P1}'`);
-  check('the first passenger is told (English and Filipino), without any detail about the other passenger', note.length === 1 && /Accept or Decline/.test(note[0].message) && !/Pax Two|\+63917/.test(note[0].message), note);
-  const st = await s.state('P1', A.booking_id);
-  check('the first passenger\'s screen state: awaiting_my_consent, with the seconds left', st.state === 'awaiting_my_consent' && st.match_id === M.match_id && st.seconds_remaining > 0 && st.seconds_remaining <= 20, st);
-  check('the second booking is still HELD (no standard offer)', (await s.offers(B.booking_id)).length === 0);
-  const adv = await one(`SELECT public._dispatch_advance('${B.booking_id}') AS r`);
-  check('...even when the standard search is asked to move it on: it answers "shared_hold" and offers it to nobody', adv.r === 'shared_hold' && (await s.offers(B.booking_id)).length === 0, adv);
+  check('the pairing is Matched, stamped with the driver\'s answer and the time; there is no first-passenger answer and no passenger window', m1.match_status === 'Matched' && m1.driver_response_status === 'Accepted' && !!m1.driver_responded_at && !!m1.matched_at && m1.first_passenger_response === null && m1.passenger_expires_at === null && m1.first_passenger_responded_at === null, m1);
+  check('the first passenger got NO "Accept or Decline" notice (SHARED_MATCH_REQUEST is never sent), only the confirmation', (await q(`SELECT 1 FROM notification WHERE notification_type = 'SHARED_MATCH_REQUEST'`)).length === 0 && (await q(`SELECT 1 FROM notification WHERE notification_type = 'SHARED_MATCH_CONFIRMED' AND recipient_id = '${ID.P1}' AND subject_id = '${M.match_id}'`)).length === 1);
+  const stA1 = await s.state('P1', A.booking_id);
+  check('the first passenger\'s screen state is "matched": never awaiting_my_consent, no seconds to answer in', stA1.state === 'matched' && stA1.role === 'first' && stA1.seconds_remaining === null && stA1.expires_at === null, stA1);
+  const stB1 = await s.state('P2', B.booking_id);
+  check('the second passenger\'s state is "matched" too, with the permitted facts of the other passenger and the driver block', stB1.state === 'matched' && stB1.role === 'second' && stB1.other?.party_size === 1 && !!stB1.driver?.plate_number, stB1);
+  check('the second booking is attached to the host\'s driver and no longer searched for', (await s.bk(B.booking_id)).driver_id === ID.D1 && (await s.offers(B.booking_id)).length === 0);
   r = await s.driverAnswer('D1', M.match_id, true);
-  check('a second tap on Accept changes nothing', r.success === true && r.already_answered === true && (await s.match(M.match_id)).match_status === 'Awaiting Passenger', r);
+  check('a second tap on Accept changes nothing', r.success === true && r.already_answered === true && r.state === 'matched' && (await s.match(M.match_id)).match_status === 'Matched', r);
   check('the driver no longer sees it as a request to answer', (await s.myRequest('D1')) === null);
 
-  console.log('\nS3 T4 the first passenger declines (Rule 14.5): the trip stays Solo, the booking returns to dispatch, nobody is struck');
-  r = await s.paxAnswer('P2', M.match_id, false);
-  check('the OTHER passenger cannot answer for the first', r.success === false && r.error_code === 'ERR_MATCH_NOT_FOUND', r);
-  r = await s.paxAnswer('P1', M.match_id, false);
-  check('Decline Shared Match works', r.success === true && r.state === 'declined', r);
-  m1 = await s.match(M.match_id);
-  check('the pairing is Declined by the first passenger', m1.match_status === 'Declined' && m1.first_passenger_response === 'Declined' && m1.closed_reason === 'passenger_declined' && !!m1.first_passenger_responded_at, m1);
-  check('NO strike for either passenger (nor for the driver)', await noStrikes());
-  const back2 = await s.pendingOffer(B.booking_id);
-  check('the proposed second booking returns to STANDARD dispatch: D2 holds its offer', !!back2 && back2.driver_id === ID.D2, back2);
-  const stA = await s.state('P1', A.booking_id);
-  check('the trip stays Solo for the rest of its way: matching is closed for it (the passenger declined)', stA.matching_open === false && stA.state === 'closed' && stA.closed_reason === 'passenger_declined', stA);
-  const c2 = await s.sharedBook('P3', { pickup: at(120) });
-  await s.sweep(); await s.sweep();
-  check('no other booking is proposed to that trip any more', (await s.matchOf(c2.booking_id)) === undefined);
-  r = await s.paxAnswer('P1', M.match_id, true);
-  check('Accept after Decline is refused', r.success === false && r.error_code === 'ERR_MATCH_CLOSED', r);
-  r = await s.paxAnswer('P1', M.match_id, false);
-  check('a repeated Decline is a no-op', r.success === true && r.already_answered === true, r);
-  // the trip is billed Solo (Maximum Unmatched Fare), no new confirmation
-  await s.finish(B.booking_id); await s.finish(c2.booking_id);
-  await s.walkToTrip('D1', A.booking_id);
-  const ended = await s.driverEnds('D1', A.booking_id);
-  const endA = await s.bk(A.booking_id);
-  check('the trip under way ends and is billed the SOLO fare of its distance (the Maximum Unmatched Fare it accepted), as an unmatched trip', ended.ok && endA.fare_breakdown.final.basis === 'unmatched_solo' && Number(endA.actual_fare) === (await solo()), { basis: endA.fare_breakdown.final.basis, fare: endA.actual_fare });
+  console.log('\nS3 the first passenger has no decision left: the function, its window and its states are gone');
+  r = await s.attempt(() => s.paxAnswer('P1', M.match_id, false));
+  check('passenger_respond_shared_match() does not exist any more (a stale app cannot decline a match)', !r.ok && /does not exist|passenger_respond_shared_match/.test(r.error), r);
+  check('the first passenger\'s window is not a constant any more (shared_trip_constant(passenger_response_seconds) is NULL)', (await one(`SELECT public.shared_trip_constant('passenger_response_seconds') AS v`)).v === null);
+  check('no pairing can be left waiting for a first passenger', (await q(`SELECT 1 FROM shared_trip_match WHERE match_status = 'Awaiting Passenger'`)).length === 0);
+  check('no strike for anybody', await noStrikes());
   await s.reset();
 
-  console.log('\nS4 the first passenger accepts: ONE function attaches the second booking to the same driver');
+  console.log('\nS4 the match: ONE function attaches the second booking to the same driver, atomically');
   A = await s.host();
   await s.online('D2', 400);
   ({ b: B, m: M } = await s.propose());
-  await s.driverAnswer('D1', M.match_id, true);
-  r = await s.paxAnswer('P1', M.match_id, true);
-  check('Accept Shared Match works', r.success === true && r.state === 'matched', r);
+  r = await s.driverAnswer('D1', M.match_id, true);
+  check('the driver\'s Accept works', r.success === true && r.state === 'matched', r);
   m1 = await s.match(M.match_id);
   const a2 = await s.bk(A.booking_id); const b2 = await s.bk(B.booking_id);
-  check('the pairing is Matched, stamped with the time', m1.match_status === 'Matched' && m1.first_passenger_response === 'Accepted' && !!m1.matched_at, m1);
+  check('the pairing is Matched, stamped with the time', m1.match_status === 'Matched' && m1.driver_response_status === 'Accepted' && !!m1.matched_at, m1);
   check('the second booking now belongs to the SAME driver, accepted, with the database\'s clock', b2.driver_id === ID.D1 && b2.booking_status === 'Accepted' && !!b2.accepted_at && b2.dispatch_ended_reason === 'accepted' && b2.dispatch_next_action_at === null, b2);
   check('both bookings point at the pairing (the fare of a matched trip depends on it)', a2.shared_trip_match_id === M.match_id && b2.shared_trip_match_id === M.match_id);
   check('the second booking got the driver\'s TODA and the stall starting point, as a normal acceptance does', b2.toda_id === ID.TODA1 && b2.stall_anchor_latitude !== null && b2.accept_latitude !== null, b2);
   check('the second booking is no longer searched for: D2 has no offer, the booking has no standard offer at all', (await s.myOffer('D2')) === null && (await s.offers(B.booking_id)).length === 0);
-  check('both passengers are told it is confirmed', (await q(`SELECT 1 FROM notification WHERE notification_type = 'SHARED_MATCH_CONFIRMED'`)).length === 2);
+  check('both passengers are told it is confirmed', (await q(`SELECT recipient_id FROM notification WHERE notification_type = 'SHARED_MATCH_CONFIRMED' AND subject_id = '${M.match_id}'`)).length === 2);
   check('the confirmation is audited', (await q(`SELECT 1 FROM audit_log WHERE action_type = 'SHARED_MATCH_CONFIRMED' AND target_id = '${M.match_id}'`)).length === 1);
-  r = await s.paxAnswer('P1', M.match_id, true);
-  check('a second tap on Accept changes nothing', r.success === true && r.already_answered === true && (await s.bk(B.booking_id)).driver_id === ID.D1, r);
   const open = await one(`SELECT count(*)::int n FROM booking WHERE driver_id = '${ID.D1}' AND booking_status NOT IN ('Cancelled','Completed')`);
   check('the driver carries exactly the two bookings of the pairing', open.n === 2, open);
   // nothing else can attach a second booking
@@ -122,13 +102,13 @@ const { setup, ID, check, summary } = require('../b10fixtures');
   check('...nor point his own booking at somebody\'s pairing to get its fare (ERR_MATCH_LOCKED)', !w.ok && /ERR_MATCH_LOCKED/.test(w.error), w);
   await s.reset();
 
-  console.log('\nS5 the windows: no answer counts as a Decline (the driver 25 s + 5 s since 20261108000001, the passenger 20 s); a late answer is refused');
+  console.log('\nS5 the driver\'s window: no answer counts as a Decline (20 s + 5 s hidden grace); a late answer is refused');
   A = await s.host();
   await s.online('D2', 400);
   ({ b: B, m: M } = await s.propose());
   await s.matchAgo(M.match_id, 35);
   r = await s.driverAnswer('D1', M.match_id, true);
-  check('the driver answers after his window: refused (ERR_REQUEST_EXPIRED) and the proposal is closed', r.success === false && r.error_code === 'ERR_REQUEST_EXPIRED' && (await s.match(M.match_id)).match_status === 'Declined', r);
+  check('the driver answers after his window: refused (ERR_REQUEST_EXPIRED), the proposal is closed and NOTHING is attached', r.success === false && r.error_code === 'ERR_REQUEST_EXPIRED' && (await s.match(M.match_id)).match_status === 'Declined' && (await s.bk(B.booking_id)).driver_id !== ID.D1, r);
   m1 = await s.match(M.match_id);
   check('...recorded as the driver\'s timeout (not a decline he chose), no strike', m1.driver_response_status === 'Expired' && m1.closed_reason === 'driver_timeout' && await noStrikes(), m1);
   check('...and the booking is back in the standard search (D2)', (await s.pendingOffer(B.booking_id))?.driver_id === ID.D2);
@@ -142,39 +122,24 @@ const { setup, ID, check, summary } = require('../b10fixtures');
   check('the sweep closes a request the driver ignored: Declined / driver_timeout', m1.match_status === 'Declined' && m1.closed_reason === 'driver_timeout' && m1.driver_response_status === 'Expired', m1);
   check('...and sets the booking free at once', (await s.pendingOffer(B.booking_id))?.driver_id === ID.D2);
   await s.reset();
+  // inside the hidden grace (window 20 s, grace 5 s): a driver who taps Accept at the last second still gets the match
   A = await s.host();
-  await s.online('D2', 400);
   ({ b: B, m: M } = await s.propose());
-  await s.driverAnswer('D1', M.match_id, true);
-  await s.matchAgo(M.match_id, 40);
-  r = await s.paxAnswer('P1', M.match_id, true);
-  check('the first passenger answers after 20 s: refused, nothing is matched (ERR_RESPONSE_EXPIRED)', r.success === false && r.error_code === 'ERR_RESPONSE_EXPIRED' && (await s.bk(B.booking_id)).driver_id === null, r);
-  m1 = await s.match(M.match_id);
-  check('...it counts as a DECLINE of the passenger, with no strike for anybody', m1.match_status === 'Declined' && m1.first_passenger_response === 'Expired' && m1.closed_reason === 'passenger_timeout' && await noStrikes(), m1);
-  check('...and the second booking returns to the standard search', (await s.pendingOffer(B.booking_id))?.driver_id === ID.D2);
-  check('...the trip stays Solo', (await s.state('P1', A.booking_id)).matching_open === false);
-  await s.reset();
-  A = await s.host();
-  await s.online('D2', 400);
-  ({ b: B, m: M } = await s.propose());
-  await s.driverAnswer('D1', M.match_id, true);
-  await s.matchAgo(M.match_id, 40);
-  await s.sweep();
-  m1 = await s.match(M.match_id);
-  check('the sweep closes a consent nobody gave (passenger_timeout)', m1.match_status === 'Declined' && m1.closed_reason === 'passenger_timeout');
+  await s.matchAgo(M.match_id, 22);
+  r = await s.driverAnswer('D1', M.match_id, true);
+  check('an Accept that arrives in the hidden grace (22 s after the request) still makes the match', r.success === true && r.state === 'matched' && (await s.bk(B.booking_id)).driver_id === ID.D1, r);
   await s.reset();
 
-  console.log('\nS6 Rule 14.2 / PI-10: a proposal still out when the trip reaches 50% is closed; matching never starts at 50% or later');
+  console.log('\nS6 Rule 14.2 / PI-10: a proposal still out when the trip reaches 50% is closed (an Accept after that makes no match); matching never starts at 50% or later');
   A = await s.host({ stage: 'ongoing' });
   await s.online('D2', 400);
   await s.setProgress(A.booking_id, 'D1', 30);
   ({ b: B, m: M } = await s.propose({ pickupNorth: 1000 + 120 }));
   check('(precondition) at 30% a proposal goes out', M?.match_status === 'Awaiting Driver', M);
-  await s.driverAnswer('D1', M.match_id, true);
   const p = await s.setProgress(A.booking_id, 'D1', 50);
-  check('(the trip reaches 50%)', p === 50, p);
-  r = await s.paxAnswer('P1', M.match_id, true);
-  check('the first passenger accepts too late: matching has closed (ERR_MATCHING_CLOSED), nothing is attached', r.success === false && r.error_code === 'ERR_MATCHING_CLOSED' && (await s.bk(B.booking_id)).driver_id === null, r);
+  check('(the trip reaches 50% while the request is still open)', p === 50, p);
+  r = await s.driverAnswer('D1', M.match_id, true);
+  check('the driver accepts too late: matching has closed (ERR_MATCHING_CLOSED), nothing is attached', r.success === false && r.error_code === 'ERR_MATCHING_CLOSED' && (await s.bk(B.booking_id)).driver_id === null, r);
   check('...recorded as Expired / cutoff, not as anybody\'s decline', (await s.match(M.match_id)).match_status === 'Expired' && (await s.match(M.match_id)).closed_reason === 'cutoff' && await noStrikes());
   await s.reset();
 
@@ -213,15 +178,44 @@ const { setup, ID, check, summary } = require('../b10fixtures');
   check('the flag is resolved', (await s.flags('DRIVER_SHARED_REQUEST_DECLINES', ID.D1)).length === 0);
   await s.clearStrikes(); await s.reset();
 
-  console.log('\nS4b the one exception to "one open booking per driver" holds only for a pairing that is awaiting the first passenger');
+  console.log('\nS4b the one exception to "one open booking per driver" holds only for a pairing that is still open');
   A = await s.host();
   ({ b: B, m: M } = await s.propose());
-  await s.driverAnswer('D1', M.match_id, true);
-  await s.paxAnswer('P1', M.match_id, false);                                   // the pairing ends: Declined
+  await s.driverAnswer('D1', M.match_id, false);                                 // the pairing ends: Declined
   w = await s.attempt(() => s.db.exec(`SELECT set_config('sakay.internal_context', 'true', true); SELECT set_config('sakay.shared_attach', '${M.match_id}', true);
       UPDATE booking SET driver_id = '${ID.D1}', booking_status = 'Accepted' WHERE booking_id = '${B.booking_id}'`));
   check('a setting that names a pairing which has ended attaches nobody (ERR_DRIVER_HAS_OPEN_BOOKING), even for a trusted session', !w.ok && /ERR_DRIVER_HAS_OPEN_BOOKING/.test(w.error), w);
-  check('...and the second booking still has no driver', (await s.bk(B.booking_id)).driver_id === null);
+  check('...and the second booking still has no driver', (await s.bk(B.booking_id)).driver_id !== ID.D1);
+  await s.reset();
+
+  console.log('\nS9 the match is checked AGAIN when the driver accepts: a request that stopped satisfying the rules makes no match');
+  // (a) the vehicle drifted away: the second pickup is now farther than F10.3 allows from the stop the trip is heading to
+  A = await s.host({ stage: 'ongoing' });
+  await s.online('D2', 400);
+  await s.setProgress(A.booking_id, 'D1', 30);
+  ({ b: B, m: M } = await s.propose({ pickupNorth: 1000 + 120 }));
+  check('(precondition) at 30% a compatible request is out', M?.match_status === 'Awaiting Driver', M);
+  await s.driverIsAt('D1', 3500);                                                  // the vehicle is now far from that pickup
+  r = await s.driverAnswer('D1', M.match_id, true);
+  check('the driver accepts: refused (ERR_MATCH_NOT_COMPATIBLE), the match is NOT made', r.success === false && r.error_code === 'ERR_MATCH_NOT_COMPATIBLE' && (await s.bk(B.booking_id)).driver_id !== ID.D1, r);
+  m1 = await s.match(M.match_id);
+  check('...the pairing is closed (not_compatible), nobody is struck, the first passenger was never asked anything', m1.match_status === 'Expired' && m1.closed_reason === 'not_compatible' && await noStrikes() && (await q(`SELECT 1 FROM notification WHERE notification_type IN ('SHARED_MATCH_REQUEST','SHARED_MATCH_CONFIRMED') AND subject_id = '${M.match_id}'`)).length === 0, m1);
+  check('...and the second booking returns to the standard search at once (D2 holds its offer)', (await s.pendingOffer(B.booking_id))?.driver_id === ID.D2);
+  check('...the host trip is untouched', (await s.bk(A.booking_id)).booking_status === 'Trip Ongoing');
+  await s.reset();
+  // (b) the seats: 2 + 2 passengers fill the tricycle exactly (the most a Shared Trip carries, Rule 14.1) and are matched; a Shared booking is never more than 2
+  A = await s.host({ count: 2 });
+  ({ b: B, m: M } = await s.propose({ count: 2 }));
+  check('(precondition) 2 + 2 passengers fit: the request is out', M?.match_status === 'Awaiting Driver', M);
+  r = await s.driverAnswer('D1', M.match_id, true);
+  check('the driver accepts: 4 of 4 seats are taken and the match is made', r.success === true && r.state === 'matched' && (await s.bk(B.booking_id)).driver_id === ID.D1, r);
+  await s.reset();
+  // (c) a booking that was cancelled while the request was open
+  A = await s.host();
+  ({ b: B, m: M } = await s.propose());
+  await s.finish(B.booking_id);
+  r = await s.driverAnswer('D1', M.match_id, true);
+  check('the second passenger cancelled meanwhile: Accept makes no match', r.success === false && (await s.bk(B.booking_id)).driver_id === null, r);
   await s.reset();
 
   console.log('\nS8 who may answer, and what the screens may read');

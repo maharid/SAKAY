@@ -7,13 +7,13 @@ import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import Divider from "@mui/material/Divider";
 import Rating from "@mui/material/Rating";
-import CircularProgress from "@mui/material/CircularProgress";
+import Skeleton from "@mui/material/Skeleton";
 import PaidOutlinedIcon from "@mui/icons-material/PaidOutlined";
 import PaymentsOutlinedIcon from "@mui/icons-material/PaymentsOutlined";
 import StarIcon from "@mui/icons-material/Star";
 
 import appIconImg from "@sakay/shared/src/assets/icons/app-icon-toto.webp";
-import { ContactCard, ReportIssueButton, TripRoute, TripStatusChip, formatShortBookingId, formatTripWhen, activateWithKeyboard, formatPeso } from "@sakay/shared";
+import { ContactCard, LoadErrorState, ReportIssueButton, SkeletonRegion, TripRoute, TripStatusChip, formatShortBookingId, formatTripWhen, activateWithKeyboard, formatPeso, useSkeletonAnimation } from "@sakay/shared";
 import PageHeader from "../../../common/components/PageHeader";
 import SakayToast from "../../../common/components/SakayToast";
 import { useLanguage } from "../../../utils/LanguageContext";
@@ -59,7 +59,9 @@ export const DriverTripDetailPage: React.FC = () => {
   const passed = (location.state as { trip?: DriverTripView } | null)?.trip;
   const usable = passed && (!params.id || passed.id === params.id) ? passed : null;
   const [trip, setTrip] = useState<DriverTripView | null>(usable);
-  const [lookup, setLookup] = useState<"ready" | "loading" | "missing">(usable ? "ready" : params.id ? "loading" : "missing");
+  const [lookup, setLookup] = useState<"ready" | "loading" | "missing" | "failed">(usable ? "ready" : params.id ? "loading" : "missing");
+  const [lookupAttempt, setLookupAttempt] = useState(0);
+  const skeletonAnimation = useSkeletonAnimation();
   useEffect(() => {
     if (!params.id) {
       setLookup(usable ? "ready" : "missing");
@@ -78,12 +80,12 @@ export const DriverTripDetailPage: React.FC = () => {
           setLookup("missing");
         }
       })
-      .catch(() => alive && !usable && setLookup("missing"));
+      .catch(() => alive && !usable && setLookup("failed"));
     return () => {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params.id]);
+  }, [params.id, lookupAttempt]);
 
   const rawTripId = trip?.id ?? params.id ?? "";
   const passengerName = trip?.passengerName ?? "";
@@ -209,9 +211,23 @@ export const DriverTripDetailPage: React.FC = () => {
         }}
       >
         {lookup === "loading" && (
-          <Box role="status" sx={{ display: "flex", justifyContent: "center", p: 6 }}>
-            <CircularProgress sx={{ color: "#FF6600" }} aria-label={tl ? "Kinukuha ang biyahe" : "Loading the trip"} />
-          </Box>
+          // the same cards the trip will be drawn in: the passenger, the route and the receipt
+          <SkeletonRegion label={tl ? "Kinukuha ang biyahe" : "Loading the trip"} sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+            <Skeleton variant="rounded" height={96} animation={skeletonAnimation} sx={{ borderRadius: "16px" }} />
+            <Skeleton variant="rounded" height={150} animation={skeletonAnimation} sx={{ borderRadius: "16px", mt: 2 }} />
+            <Skeleton variant="rounded" height={170} animation={skeletonAnimation} sx={{ borderRadius: "16px", mt: 2 }} />
+          </SkeletonRegion>
+        )}
+
+        {lookup === "failed" && (
+          <LoadErrorState
+            language={tl ? "tl" : "en"}
+            message={tl ? "Hindi ma-load ang biyahe ngayon." : "The trip could not be loaded right now."}
+            onRetry={() => {
+              setLookup("loading");
+              setLookupAttempt((n) => n + 1);
+            }}
+          />
         )}
 
         {lookup === "missing" && (
@@ -224,7 +240,7 @@ export const DriverTripDetailPage: React.FC = () => {
           </Paper>
         )}
 
-        {trip && lookup !== "missing" && (
+        {trip && lookup !== "missing" && lookup !== "failed" && (
           <>
             {/* 1. The passenger comes first, and says so */}
             <ContactCard

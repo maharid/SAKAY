@@ -1,5 +1,7 @@
 import React from 'react';
-import { Alert, Box, CircularProgress, Typography } from '@mui/material';
+import { Alert, Box, Typography } from '@mui/material';
+
+import { PersonListSkeleton } from './LoadingStates';
 
 import { formatHistoryTime, verificationActorLine, verificationOutcomeTone } from '../utils/verificationHistory';
 import type { VerificationHistoryEvent, VerificationOutcomeTone } from '../utils/verificationHistory';
@@ -24,12 +26,7 @@ const TONE: Record<VerificationOutcomeTone, { dot: string; chipBg: string; chipF
  */
 export const VerificationHistoryList: React.FC<VerificationHistoryListProps> = ({ events, loading = false, error = null }) => {
   if (loading && !events) {
-    return (
-      <Box role="status" sx={{ display: 'flex', alignItems: 'center', gap: '10px', py: '24px', justifyContent: 'center' }}>
-        <CircularProgress size={20} sx={{ color: '#C75000' }} />
-        <Typography sx={{ fontSize: '13px', color: '#4d4d52' }}>Loading the verification history...</Typography>
-      </Box>
-    );
+    return <PersonListSkeleton label="Loading the verification history" count={3} />;
   }
   if (error) return <Alert severity="warning" sx={{ borderRadius: '10px' }}>{error}</Alert>;
   if (!events || events.length === 0) {

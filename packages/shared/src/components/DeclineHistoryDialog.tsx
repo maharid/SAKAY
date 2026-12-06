@@ -2,7 +2,7 @@ import React from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import CircularProgress from '@mui/material/CircularProgress';
+import { PersonListSkeleton } from './LoadingStates';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
@@ -43,7 +43,7 @@ export const DeclineHistoryDialog: React.FC<DeclineHistoryDialogProps> = ({ open
   <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
     <SakayDialogTitle onClose={onClose} sx={{ fontWeight: 700, fontSize: '16px' }}>Booking offers of {driverName}</SakayDialogTitle>
     <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-      {loading && <Box sx={{ display: 'flex', justifyContent: 'center', p: 3 }}><CircularProgress size={28} /></Box>}
+      {loading && <PersonListSkeleton label="Loading the booking offers" count={4} />}
       {failed && !loading && <Alert severity="warning">The history could not be read. It is available only for a driver of your own TODA, or to the LGU Administrator.</Alert>}
       {history && !loading && (
         <>

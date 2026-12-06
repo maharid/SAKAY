@@ -1,46 +1,44 @@
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
+import { usePoller } from '@sakay/shared';
 
 import { createSharedTripReader } from '../services/sharedTripService';
 import type { SharedTrip } from '../utils/sharedTripPlan';
 
-/** How often the pairing is read again: the same rhythm the old leg switcher used (a status changes when the driver taps, not every second) */
-const POLL_MS = 4000;
+/** How often the pairing is read again (a status changes when the driver taps, not every second); one read at a time, nothing while the screen is hidden */
+const POLL_MS = 5000;
 
 /**
  * The Shared Trip this booking is part of (the stops in the order the database stored, and where each stands), or null on an ordinary trip. It follows the
  * database: when the second passenger is matched, boards or is dropped off, the next read shows it. Nothing is invented while it cannot be read: the last answer stays.
+ *
+ * `enabled`: only a booking made as Shared can ever be paired, so a solo trip never asks (it used to read its own booking row every 4 seconds for nothing).
  */
-export function useSharedTrip(bookingId: string): SharedTrip | null {
-  const [trip, setTrip] = useState<SharedTrip | null>(null);
+export function useSharedTrip(bookingId: string, enabled: boolean = true): SharedTrip | null {
+  const [latest, setLatest] = useState<{ id: string; trip: SharedTrip | null } | null>(null);
+  const readerRef = useRef<{ id: string; read: () => Promise<SharedTrip | null> } | null>(null);
+  const signatureRef = useRef('');
+  const on = Boolean(bookingId) && enabled;
 
-  useEffect(() => {
-    if (!bookingId) return undefined;
-    let stopped = false;
-    let lastSignature = '';
-    const read = createSharedTripReader(bookingId);
-
-    const tick = async () => {
+  usePoller(
+    async () => {
+      if (!readerRef.current || readerRef.current.id !== bookingId) {
+        readerRef.current = { id: bookingId, read: createSharedTripReader(bookingId) };
+        signatureRef.current = '';
+      }
       let next: SharedTrip | null;
       try {
-        next = await read();
+        next = await readerRef.current.read();
       } catch {
         return; // the read failed: the screen keeps what it shows
       }
-      if (stopped) return;
       // an unchanged answer does not redraw the screen
       const signature = JSON.stringify(next);
-      if (signature === lastSignature) return;
-      lastSignature = signature;
-      setTrip(next);
-    };
+      if (signature === signatureRef.current) return;
+      signatureRef.current = signature;
+      setLatest({ id: bookingId, trip: next });
+    },
+    { enabled: on, resetKey: bookingId, intervalMs: POLL_MS }
+  );
 
-    void tick();
-    const timer = setInterval(tick, POLL_MS);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
-  }, [bookingId]);
-
-  return trip;
+  return on && latest?.id === bookingId ? latest.trip : null;
 }

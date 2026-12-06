@@ -388,7 +388,9 @@ export interface TodaAdminProfile {
   email: string;
   toda_acronym?: string;
   contact_number?: string;
-  account_status: 'Active' | 'Suspended';
+  account_status: 'Active' | 'Suspended' | 'Deactivated';
+  /** When the administrator paused their own account (migration 20261111000003); null while it is in use */
+  self_deactivated_at?: string | null;
   created_at?: string;
   toda?: {
     toda_id: string;

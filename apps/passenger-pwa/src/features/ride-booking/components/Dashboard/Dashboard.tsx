@@ -54,6 +54,8 @@ const Dashboard: React.FC = () => {
   });
   const [profilePhoto, setProfilePhoto] = useState<string>("");
   const [contactNumber, setContactNumber] = useState<string>("");
+  // The profile has been read (or could not be): until then, and with no name kept on this phone, the greeting is a placeholder rather than "Hello, Passenger"
+  const [profileRead, setProfileRead] = useState<boolean>(false);
 
   // Drawer and Modal States
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
@@ -123,6 +125,8 @@ const Dashboard: React.FC = () => {
         }
       } catch (err) {
         console.error("Error fetching passenger profile:", err);
+      } finally {
+        setProfileRead(true);
       }
     };
     fetchProfile();
@@ -173,7 +177,7 @@ const Dashboard: React.FC = () => {
   }, [permissionModalOpen]);
 
   // Extract first name for personalized greeting
-  const firstName = profileName.trim().split(" ")[0] || (language === "tl" ? "Pasahero" : "Passenger");
+  const firstName: string | null = profileName.trim().split(" ")[0] || (profileRead ? (language === "tl" ? "Pasahero" : "Passenger") : null);
 
   const handleLogout = async () => {
     setDrawerOpen(false);
@@ -283,11 +287,17 @@ const Dashboard: React.FC = () => {
   // Notifications State & Handlers with localStorage persistence
   // Only what the database holds for this passenger (the announcements and the notices written for them): there is no made-up welcome notice
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  // Whether each source has answered once (or failed): until both have, the notification list shows placeholders instead of "no notifications"; if a source failed
+  // and there is nothing to show, it says so with Try again
+  const [announcementsState, setAnnouncementsState] = useState<"loading" | "ready" | "failed">("loading");
+  const [noticesState, setNoticesState] = useState<"loading" | "ready" | "failed">("loading");
+  const [noticesAttempt, setNoticesAttempt] = useState(0);
 
   // the two sources arrive separately and are listed together, newest first
   const byNewest = (a: NotificationItem, b: NotificationItem) => (Date.parse(b.createdAt || "") || 0) - (Date.parse(a.createdAt || "") || 0);
 
   useEffect(() => {
+    setAnnouncementsState("loading");
     // an announcement is for everybody or for passengers (not the ones meant for drivers or TODA administrators), only a published one, and only a city-wide one:
     // a TODA's notices are for that TODA's members, and a passenger belongs to no TODA (the database applies the same rule)
     void supabase
@@ -298,8 +308,12 @@ const Dashboard: React.FC = () => {
       .neq("is_published", false)
       .order("created_at", { ascending: false })
       .limit(20)
-      .then(({ data }) => {
-        if (!data) return;
+      .then(({ data, error }) => {
+        if (error || !data) {
+          setAnnouncementsState("failed");
+          return;
+        }
+        setAnnouncementsState("ready");
         const rawRead = localStorage.getItem("sakay_read_notifications");
         let readIds: string[] = [];
         try {
@@ -323,8 +337,8 @@ const Dashboard: React.FC = () => {
         }));
         // the notices of the other source stay; only the announcements are replaced
         setNotifications((prev) => [...prev.filter((p) => p.id.startsWith("db:")), ...fetched].sort(byNewest));
-      });
-  }, []);
+      }, () => setAnnouncementsState("failed"));
+  }, [noticesAttempt]);
 
   // The notices (Abiso) the database wrote for this passenger: the report outcomes, the strikes, the trip notices (row security returns only their own)
   useEffect(() => {
@@ -335,7 +349,12 @@ const Dashboard: React.FC = () => {
         .select("notification_id, title, message, notification_type, subject_id, sent_at")
         .order("sent_at", { ascending: false })
         .limit(30);
-      if (!alive || error || !data) return;
+      if (!alive) return;
+      if (error || !data) {
+        setNoticesState((prev) => (prev === "ready" ? prev : "failed"));          // a refresh that fails keeps the list already shown
+        return;
+      }
+      setNoticesState("ready");
       let readIds: string[] = [];
       try {
         readIds = JSON.parse(localStorage.getItem("sakay_read_notifications") || "[]");
@@ -373,7 +392,7 @@ const Dashboard: React.FC = () => {
       alive = false;
       clearInterval(timer);
     };
-  }, []);
+  }, [noticesAttempt]);
 
   const handleMarkAsRead = (id: string) => {
     setNotifications((prev) => {
@@ -557,6 +576,13 @@ const Dashboard: React.FC = () => {
         open={notificationsOpen}
         onClose={() => setNotificationsOpen(false)}
         notifications={notifications}
+        loading={announcementsState === "loading" || noticesState === "loading"}
+        failed={notifications.length === 0 && (announcementsState === "failed" || noticesState === "failed")}
+        onRetry={() => {
+          setAnnouncementsState("loading");
+          setNoticesState("loading");
+          setNoticesAttempt((n) => n + 1);
+        }}
         onMarkAsRead={handleMarkAsRead}
         onMarkAllAsRead={handleMarkAllAsRead}
       />

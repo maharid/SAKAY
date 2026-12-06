@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useState, useEffect, useMemo, useRef, ReactNode } from 'react';
 import { supabase } from '../services/supabaseClient';
 import type { BookingRecord } from '@sakay/shared';
-import { DRIVER_OFFER_TIMEOUT_SECONDS, getCachedDevicePosition, type DispatchDeclineReason, type LocationCoords } from '@sakay/shared';
+import { DRIVER_OFFER_TIMEOUT_SECONDS, getCachedDevicePosition, startPoller, type DispatchDeclineReason, type LocationCoords } from '@sakay/shared';
 import type { DriverProfile } from '../mockData/driverMockData';
 import { useDriverPresenceEngine } from '../hooks/useDriverPresenceEngine';
 import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
@@ -225,6 +225,15 @@ export const DriverSessionProvider: React.FC<{
     currentAttemptIdRef.current = currentAttemptId;
   }, [currentAttemptId]);
 
+  // Offers this screen has finished with: answered, or run out ON THE SCREEN. The database keeps an offer open for a few more seconds after the countdown the driver
+  // saw (the delivery grace, dispatch_constant offer_grace_seconds, so a late tap still counts), and get_my_pending_offer still returns it during that grace; without
+  // this memory the 3-second poll brought the card back for a second or two after it had run out ("the card reappears in the hidden five seconds").
+  const settledAttemptIdsRef = useRef<string[]>([]);
+  const settleAttempt = (attemptId: string | null | undefined) => {
+    if (!attemptId || settledAttemptIdsRef.current.includes(attemptId)) return;
+    settledAttemptIdsRef.current = [...settledAttemptIdsRef.current.slice(-19), attemptId];
+  };
+
   /** The offer is over (answered, ran out, or taken back): clear it from the screen. */
   const clearOffer = () => {
     setIncomingRequest(null);
@@ -236,6 +245,7 @@ export const DriverSessionProvider: React.FC<{
   const handleDeclineRequest = async (reason: DispatchDeclineReason): Promise<boolean> => {
     const attemptId = currentAttemptId;
     if (!attemptId) return false;
+    settleAttempt(attemptId);
     const { data, error } = await supabase.rpc('decline_booking_offer', { p_attempt_id: attemptId, p_reason: reason });
     if (error && !data) {
       console.warn('Failed to decline the offer:', error.message);
@@ -251,6 +261,7 @@ export const DriverSessionProvider: React.FC<{
   useEffect(() => {
     if (!incomingRequest) return;
     if (countdown <= 0) {
+      settleAttempt(currentAttemptIdRef.current);                      // it ran out on the screen: the grace the database still holds open never shows it again
       clearOffer();
       engine.refresh();
       return;
@@ -322,6 +333,8 @@ export const DriverSessionProvider: React.FC<{
         return;
       }
       if (currentAttemptIdRef.current === offer.attempt_id) return;          // the same offer: the countdown keeps running
+      if (settledAttemptIdsRef.current.includes(offer.attempt_id)) return;   // answered, or ran out on this screen: it stays gone while the database finishes its grace
+      if (!(Number(offer.seconds_remaining) > 0)) return;                    // nothing left to answer
 
       const mapped: BookingRecord = {
         booking_id: offer.booking_id,
@@ -349,23 +362,23 @@ export const DriverSessionProvider: React.FC<{
       setOfferInfo({ etaSeconds: offer.eta_seconds, distanceM: offer.distance_m });
     };
 
-    fetchOffer();
-    const interval = setInterval(fetchOffer, OFFER_POLL_INTERVAL_MS);
+    // One read at a time (a slow answer slows the asking down instead of stacking requests), never paused: an offer must reach a driver whose screen is not in front
+    const poller = startPoller(fetchOffer, { intervalMs: OFFER_POLL_INTERVAL_MS, pauseWhenHidden: false });
 
     // The offer row is pushed too (the table is in the realtime publication), so an offer reaches the phone at once; the poll recovers a missed event.
     const channel = supabase
       .channel(`driver_offers_${offerDriverId}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dispatch_attempt', filter: `driver_id=eq.${offerDriverId}` }, () => {
-        fetchOffer();
+        poller.poke();
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'dispatch_attempt', filter: `driver_id=eq.${offerDriverId}` }, () => {
-        fetchOffer();
+        poller.poke();
       })
       .subscribe();
 
     return () => {
       stopped = true;
-      clearInterval(interval);
+      poller.stop();
       supabase.removeChannel(channel);
     };
   }, [isOnline, offerDriverId]);

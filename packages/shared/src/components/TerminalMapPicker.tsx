@@ -188,12 +188,13 @@ export const TerminalMapPicker: React.FC<TerminalMapPickerProps> = ({
       center: [startLat, startLng],
       zoom: 15,
       zoomControl: true,
-      attributionControl: false,
+      attributionControl: true,
     });
     mapInstanceRef.current = map;
 
     // The shared base map (utils/mapTiles.ts): OpenStreetMap's single host, and the site's origin as the Referer its tile policy requires (no "Access blocked" tiles)
     L.tileLayer(OSM_TILE_URL, OSM_TILE_OPTIONS).addTo(map);
+    map.attributionControl.setPrefix(false);                    // the credit OpenStreetMap's tile policy requires
 
     // The terminal in the Pickup / Destination marker system (2026-11-29): "T" from afar, the word "Terminal" at street level; the tip of the stem is the coordinate
     const pinIconFor = (labelled: boolean) => {

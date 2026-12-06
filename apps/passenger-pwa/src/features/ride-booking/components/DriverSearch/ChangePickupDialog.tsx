@@ -13,7 +13,7 @@ import ListItemText from "@mui/material/ListItemText";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import MyLocationIcon from "@mui/icons-material/MyLocation";
-import { PIN_ROAD_SEARCH_MAX_DISTANCE_M, estimatedFareFor, fetchFareQuote, formatPeso, offRoadMessage, snapToRoad } from "@sakay/shared";
+import { DialogCloseButton, PIN_ROAD_SEARCH_MAX_DISTANCE_M, estimatedFareFor, fetchFareQuote, formatPeso, offRoadMessage, snapToRoad } from "@sakay/shared";
 
 import { supabase } from "../../../../services/supabaseClient";
 import { changeBookingPickup, describePickupRefusal } from "../../../../services/dispatchService";
@@ -180,7 +180,8 @@ const ChangePickupDialog: React.FC<ChangePickupDialogProps> = ({
 
   return (
     <Dialog open={open} onClose={() => !saving && onClose()} fullWidth maxWidth="xs" slotProps={{ paper: { sx: { borderRadius: "20px", p: 0.5 } } }}>
-      <DialogTitle sx={{ fontWeight: 700, fontSize: "17px", fontFamily: FONT }}>{tl ? "Baguhin ang pickup" : "Change pickup"}</DialogTitle>
+      <DialogCloseButton sx={{ position: 'absolute', top: 10, right: 10, zIndex: 1 }} onClick={onClose} disabled={saving} label={tl ? "Isara" : "Close"} />
+      <DialogTitle sx={{ fontWeight: 700, fontSize: "17px", fontFamily: FONT, pr: 6 }}>{tl ? "Baguhin ang pickup" : "Change pickup"}</DialogTitle>
       <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
         <Typography sx={{ fontSize: "12.5px", color: "#475569", fontFamily: FONT, lineHeight: 1.45 }}>
           {tl

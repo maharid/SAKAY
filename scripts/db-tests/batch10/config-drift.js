@@ -12,7 +12,7 @@ const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8').replace(/\
 const config = read('packages', 'shared', 'src', 'config', 'policyConfig.ts');
 const migration = read('supabase', 'migrations', '20261025000001_batch10_ride_sharing.sql');
 // the newest definition of shared_trip_constant() (20261108000001 added the host driver's request window); its keys are the ones compared with the apps'
-const latestConstants = read('supabase', 'migrations', '20261108000001_shared_request_window_and_toda_first_search.sql');
+const latestConstants = read('supabase', 'migrations', '20261111000001_shared_match_driver_accept_confirms.sql');
 const tsNumber = (name) => {
   const m = config.match(new RegExp(`export const ${name} = ([\\d.]+);`));
   return m ? Number(m[1]) : undefined;
@@ -33,7 +33,6 @@ const PAIRS = {
   detour_max_m: 'SHARED_TRIP_DETOUR_MAX_METERS',
   bearing_max_deg: 'SHARED_TRIP_BEARING_MAX_DEGREES',
   bearing_min_trip_m: 'SHARED_TRIP_BEARING_MIN_TRIP_METERS',
-  passenger_response_seconds: 'SHARED_TRIP_PASSENGER_RESPONSE_SECONDS',
   request_window_seconds: 'SHARED_TRIP_REQUEST_WINDOW_SECONDS',
   decline_flag_count: 'SHARED_TRIP_DECLINE_FLAG_COUNT',
   decline_flag_window_hours: 'SHARED_TRIP_DECLINE_FLAG_WINDOW_HOURS',

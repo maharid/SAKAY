@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import { fetchTripEndState, type TripEndState } from '../utils/tripEnd';
 import { monotonicNow } from '../utils/serverDeadlineClock';
 import type { RpcCapableClient } from '../utils/restrictionUtils';
+import { usePoller } from './usePoller';
 import { useServerCountdown } from './useServerCountdown';
 
 /** How often the screens ask the database for the state of the end of the trip (nothing is kept on the phone: a second phone, a restart or a wrong clock change nothing) */
-const POLL_MS = 2500;
+const POLL_MS = 3000;
 
 export interface LiveTripEndState {
   state: TripEndState | null;
@@ -50,19 +51,8 @@ export function useTripEndState(client: RpcCapableClient, bookingId: string | nu
     return state;
   }, [beginRequest, apply]);
 
-  useEffect(() => {
-    if (!bookingId || !active) return;
-    let stopped = false;
-    const poll = () => {
-      if (!stopped) void read();
-    };
-    poll();
-    const timer = setInterval(poll, POLL_MS);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
-  }, [bookingId, active, read]);
+  // one read at a time, none while the screen is hidden, one at once when it is seen again (usePoller)
+  usePoller(read, { enabled: Boolean(bookingId) && active, resetKey: bookingId ?? null, intervalMs: POLL_MS });
 
   const state = live && bookingId && latest?.bookingId === bookingId ? latest.state : null;
   const running = Boolean(state?.canConfirmFare) && countdown.hasValue;

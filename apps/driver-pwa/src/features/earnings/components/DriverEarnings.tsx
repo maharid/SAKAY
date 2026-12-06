@@ -9,6 +9,7 @@ import {
   Divider,
   Chip,
   Avatar,
+  Skeleton,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
@@ -21,7 +22,7 @@ import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import PageHeader from '../../../common/components/PageHeader';
 import { fetchDriverTrips, fetchDriverEarningsSummary, type DriverEarningsSummary } from '../../../services/driverApiService';
 import { useLanguage } from '../../../utils/LanguageContext';
-import { activateWithKeyboard, RouteTimeline, formatPeso } from '@sakay/shared';
+import { activateWithKeyboard, LoadErrorState, RouteTimeline, TripListSkeleton, formatPeso } from '@sakay/shared';
 
 interface TripItem {
   id: string;
@@ -61,6 +62,8 @@ export const DriverEarnings: React.FC = () => {
   const justCompleted = state?.completedTrip;
   const [trips, setTrips] = useState<TripItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [tripsFailed, setTripsFailed] = useState(false);
+  const [tripsAttempt, setTripsAttempt] = useState(0);
   // The earnings are the DATABASE's (Completed + Paid, by Philippine day / week / month / overall); this screen adds nothing up itself
   const [summary, setSummary] = useState<DriverEarningsSummary | null>(null);
   const [summaryFailed, setSummaryFailed] = useState(false);
@@ -79,14 +82,16 @@ export const DriverEarnings: React.FC = () => {
 
   useEffect(() => {
     const driverId = localStorage.getItem('sakay_driver_id') || undefined;
+    setIsLoading(true);
+    setTripsFailed(false);
     fetchDriverTrips(driverId)
       .then((data) => {
         let list: TripItem[] = (data || []).map((t: any) => ({
           id: t.id,
           bookingCode: t.bookingCode || `BKG-${t.id.slice(0, 6)}`,
-          passengerName: t.passengerName || t.passenger_name || 'Juan Dela Cruz',
-          pickupLocation: t.pickupLocation || 'JP Rizal Central Terminal',
-          dropoffLocation: t.dropoffLocation || 'Calapan Public Market',
+          passengerName: t.passengerName || t.passenger_name || (language === 'tl' ? 'Pasahero' : 'Passenger'),
+          pickupLocation: t.pickupLocation || 'Calapan City',
+          dropoffLocation: t.dropoffLocation || 'Calapan City',
           fareAmount: Number(t.fareAmount) || 0,
           tripMode: t.tripMode || 'Solo Trip',
           status: t.status || 'Completed',
@@ -120,9 +125,12 @@ export const DriverEarnings: React.FC = () => {
 
         setTrips(list);
       })
-      .catch((err) => console.warn('[DriverEarnings] Trips fetch note:', err))
+      .catch((err) => {
+        console.warn('[DriverEarnings] Trips fetch note:', err);
+        setTripsFailed(true);
+      })
       .finally(() => setIsLoading(false));
-  }, [justCompleted]);
+  }, [justCompleted, tripsAttempt]);
 
   // The trips listed here: the completed ones, each marked by what the database says about its payment
   const completedList = trips.filter((t) => t.status === 'Completed');
@@ -186,10 +194,10 @@ export const DriverEarnings: React.FC = () => {
           ) : (
             <>
               <Typography sx={{ fontSize: '28px', fontWeight: 700, color: '#FFFFFF', lineHeight: 1.1, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
-                {summary ? formatPeso(summary.today.amount) : '...'}
+                {summary ? formatPeso(summary.today.amount) : <Skeleton variant="text" width={132} height={40} sx={{ bgcolor: 'rgba(255,255,255,0.14)' }} />}
               </Typography>
               <Typography sx={{ fontSize: '12px', color: '#94A3B8', mt: 0.5 }}>
-                {summary ? summary.today.trips : 0} {language === 'tl' ? 'nabayarang biyahe ngayong araw' : 'paid trips today'}
+                {summary ? `${summary.today.trips} ${language === 'tl' ? 'nabayarang biyahe ngayong araw' : 'paid trips today'}` : <Skeleton variant="text" width={150} height={16} sx={{ bgcolor: 'rgba(255,255,255,0.1)' }} />}
               </Typography>
 
               <Divider sx={{ my: 2, borderColor: 'rgba(255, 255, 255, 0.1)' }} />
@@ -202,9 +210,9 @@ export const DriverEarnings: React.FC = () => {
                 ] as const).map(([label, period]) => (
                   <Box key={label} sx={{ minWidth: 0 }}>
                     <Typography noWrap sx={{ fontSize: '12px', color: '#94A3B8' }}>{label}</Typography>
-                    <Typography noWrap sx={{ fontSize: '15px', fontWeight: 700, color: '#FFFFFF', fontVariantNumeric: 'tabular-nums' }}>{period ? formatPeso(period.amount) : '...'}</Typography>
+                    <Typography noWrap sx={{ fontSize: '15px', fontWeight: 700, color: '#FFFFFF', fontVariantNumeric: 'tabular-nums' }}>{period ? formatPeso(period.amount) : <Skeleton variant="text" width="80%" height={22} sx={{ bgcolor: 'rgba(255,255,255,0.14)' }} />}</Typography>
                     <Typography noWrap sx={{ fontSize: '12px', color: '#34D399' }}>
-                      {period ? period.trips : 0} {language === 'tl' ? 'biyahe' : period && period.trips === 1 ? 'trip' : 'trips'}
+                      {period ? `${period.trips} ${language === 'tl' ? 'biyahe' : period.trips === 1 ? 'trip' : 'trips'}` : <Skeleton variant="text" width="50%" height={16} sx={{ bgcolor: 'rgba(255,255,255,0.1)' }} />}
                     </Typography>
                   </Box>
                 ))}
@@ -279,7 +287,15 @@ export const DriverEarnings: React.FC = () => {
             </Button>
           </Box>
 
-          {completedList.length === 0 ? (
+          {isLoading && completedList.length === 0 ? (
+            <TripListSkeleton label={language === 'tl' ? 'Kinukuha ang mga biyahe' : 'Loading your trips'} count={3} />
+          ) : tripsFailed && completedList.length === 0 ? (
+            <LoadErrorState
+              language={language === 'tl' ? 'tl' : 'en'}
+              message={language === 'tl' ? 'Hindi ma-load ang iyong mga biyahe ngayon.' : 'Your trips could not be loaded right now.'}
+              onRetry={() => setTripsAttempt((n) => n + 1)}
+            />
+          ) : completedList.length === 0 ? (
             <Paper
               elevation={0}
               sx={{

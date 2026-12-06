@@ -22,13 +22,15 @@ export const LiveTripsMapCard: React.FC<LiveTripsMapCardProps> = ({ ongoingTrips
       center: [13.4117, 121.1803],
       zoom: 14,
       zoomControl: false,
-      attributionControl: false,
+      attributionControl: true,
     });
 
     // OpenStreetMap Tile Layer
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors',
     }).addTo(map);
+    map.attributionControl.setPrefix(false);
 
     // Zoom control in bottom right
     L.control.zoom({ position: 'bottomright' }).addTo(map);

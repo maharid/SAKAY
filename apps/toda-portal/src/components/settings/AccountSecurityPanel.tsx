@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Alert, Button } from '@mui/material';
+import PowerSettingsNewIcon from '@mui/icons-material/PowerSettingsNew';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import LogoutIcon from '@mui/icons-material/Logout';
 import ManageAccountsIcon from '@mui/icons-material/ManageAccounts';
 
+import { DeactivateAccountDialog } from '@sakay/shared';
+import { supabase } from '../../services/supabaseClient';
 import { LogoutConfirmModal } from '../admin/LogoutConfirmModal';
 import { ChangePasswordDialog } from '../common/ChangePasswordCard';
 import { SettingRow } from '../common/SettingRow';
@@ -20,8 +23,9 @@ import { FONT } from '../../styles/density';
 export const AccountSecurityPanel: React.FC = () => {
   const navigate = useNavigate();
   const { todaAdminProfile, user, signOut } = useAuth();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [logoutOpen, setLogoutOpen] = useState(false);
+  const [deactivateOpen, setDeactivateOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [passwordChanged, setPasswordChanged] = useState(false);
 
@@ -69,6 +73,20 @@ export const AccountSecurityPanel: React.FC = () => {
         )}
       </SettingRow>
       <SettingRow
+        title="Deactivate my account"
+        description="Pause this administrator account. Nothing is deleted, and you can reactivate it whenever you sign in. Not possible while driver applications or review items are waiting for your TODA."
+        control={
+          <Button
+            variant="outlined"
+            startIcon={<PowerSettingsNewIcon sx={{ fontSize: 16 }} />}
+            onClick={() => setDeactivateOpen(true)}
+            sx={{ ...secondaryButtonSx, color: OPS_TEXT.danger, borderColor: 'rgba(185, 28, 28, 0.35)', '&:hover': { backgroundColor: '#FEF2F2', borderColor: OPS_TEXT.danger } }}
+          >
+            Deactivate account
+          </Button>
+        }
+      />
+      <SettingRow
         title={t('logout.title')}
         description="End your session on this device. You will need to sign in again."
         control={
@@ -85,6 +103,18 @@ export const AccountSecurityPanel: React.FC = () => {
 
       <ChangePasswordDialog open={passwordOpen} onClose={() => setPasswordOpen(false)} onChanged={() => setPasswordChanged(true)} />
       <LogoutConfirmModal open={logoutOpen} onClose={() => setLogoutOpen(false)} onConfirm={handleSignOutConfirm} />
+      <DeactivateAccountDialog
+        open={deactivateOpen}
+        onClose={() => setDeactivateOpen(false)}
+        role="toda_admin"
+        language={language === 'tl' ? 'tl' : 'en'}
+        client={supabase}
+        onDeactivated={async () => {
+          setDeactivateOpen(false);
+          await signOut();
+          navigate('/login', { replace: true });
+        }}
+      />
     </>
   );
 };

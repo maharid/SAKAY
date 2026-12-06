@@ -7,6 +7,7 @@ import {
   Button,
   IconButton,
   CircularProgress,
+  Skeleton,
   Dialog,
   DialogTitle,
   DialogContent,
@@ -51,6 +52,8 @@ import {
   useMeasuredSize,
   useSafeAreaInsets,
   useStaleSignal,
+  startPoller,
+  LoadErrorState,
   type DriverCancelReason,
 } from '@sakay/shared';
 import { DriverFeedbackModal } from '../../feedback/components/DriverFeedbackModal';
@@ -86,10 +89,10 @@ export const DriverActiveTrip: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const bookingId = (location.state as { bookingId?: string })?.bookingId || '';
-  // Shared Trip (Section 14): the stops of the pairing in the order the database planned them, and where each stands (null on an ordinary trip)
-  const sharedTripAsStored = useSharedTrip(bookingId);
-
   const [booking, setBooking] = useState<any>(null);
+  // Shared Trip (Section 14): the stops of the pairing in the order the database planned them, and where each stands (null on an ordinary trip). Only a booking made
+  // as Shared can be paired, so a solo trip never asks.
+  const sharedTripAsStored = useSharedTrip(bookingId, Boolean(booking?.is_shared_trip));
   const [exitGuardOpen, setExitGuardOpen] = useState(false);
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   // "Can't Continue" (the road, the vehicle or safety stops the driver on the way): its own short sheet, the same database call as a cancel
@@ -162,6 +165,18 @@ export const DriverActiveTrip: React.FC = () => {
     [safeArea.top, banner.height, bottomPanel.height]
   );
 
+  // The booking could not be read for 10 s (no connection): the loading line says so and offers Try again instead of waiting for ever
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [bookingLate, setBookingLate] = useState(false);
+  useEffect(() => {
+    if (booking) {
+      setBookingLate(false);
+      return;
+    }
+    const timer = setTimeout(() => setBookingLate(true), 10_000);
+    return () => clearTimeout(timer);
+  }, [booking, loadAttempt]);
+
   // Fetch live booking & passenger details
   useEffect(() => {
     if (!bookingId) return;
@@ -222,7 +237,7 @@ export const DriverActiveTrip: React.FC = () => {
     };
 
     fetchBookingDetails();
-  }, [bookingId, language]);
+  }, [bookingId, language, loadAttempt]);
 
   // The rating prompt opens once, however many times the database (the poll, the realtime change, the driver's own tap) says the trip is completed
   const completedShownRef = useRef(false);
@@ -272,8 +287,8 @@ export const DriverActiveTrip: React.FC = () => {
       }
     };
 
-    checkBookingInDb();
-    const interval = setInterval(checkBookingInDb, 2000);
+    // One read at a time and none while the screen is hidden (utils/poller.ts); a change of the booking row (realtime below) asks again at once
+    const poller = startPoller(checkBookingInDb, { intervalMs: 3000 });
 
     // Subscribe to the booking's realtime changes (the end of the trip itself is read from the database: nothing is announced over a public channel)
     const syncChannel = supabase
@@ -289,6 +304,7 @@ export const DriverActiveTrip: React.FC = () => {
         (payload: any) => {
           const row = payload.new;
           if (!row) return;
+          poller.poke();
           if (row.booking_status === 'Completed') {
             if (row.actual_fare !== null && row.actual_fare !== undefined) setCurrentFare(Number(row.actual_fare));
             setBooking((prev: any) => (prev ? { ...prev, booking_status: 'Completed' } : prev));
@@ -303,7 +319,7 @@ export const DriverActiveTrip: React.FC = () => {
       .subscribe();
 
     return () => {
-      clearInterval(interval);
+      poller.stop();
       supabase.removeChannel(syncChannel);
     };
   }, [bookingId, language, navigate, showCompleted]);
@@ -336,9 +352,8 @@ export const DriverActiveTrip: React.FC = () => {
   const connectivity = useTripConnectivity(bookingId, tripIsOn);
   useEffect(() => {
     if (!tripIsOn) return;
-    readServerProgress();
-    const timer = setInterval(readServerProgress, 3000);
-    return () => clearInterval(timer);
+    const poller = startPoller(readServerProgress, { intervalMs: 4000 });
+    return () => poller.stop();
   }, [tripIsOn, readServerProgress]);
 
   // (The driver's position is no longer broadcast to the passenger from this screen: it used to go out over a public realtime channel. The passenger reads
@@ -712,6 +727,18 @@ export const DriverActiveTrip: React.FC = () => {
               />
             )}
 
+            {!booking ? (
+              // the passenger is not known until the booking has loaded: no stand-in initial, name or ride type, and nobody to call yet (the same height as the real row)
+              <Box role="status" sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minHeight: 56 }}>
+                <Skeleton variant="circular" width={40} height={40} sx={{ flexShrink: 0 }} />
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Skeleton variant="text" width="34%" height={14} />
+                  <Skeleton variant="text" width="58%" height={20} />
+                  <Skeleton variant="text" width="40%" height={14} />
+                </Box>
+                <Box component="span" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{tl ? 'Kinukuha ang detalye ng pasahero' : 'Loading passenger details'}</Box>
+              </Box>
+            ) : (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
               <Avatar sx={{ width: 40, height: 40, flexShrink: 0, backgroundColor: '#FF6600', color: '#FFFFFF', fontWeight: 700, fontSize: '16px' }}>
                 {passengerName.charAt(0)}
@@ -747,6 +774,7 @@ export const DriverActiveTrip: React.FC = () => {
               {/* Rules 16.5, 26.2, 26.3: an emergency during the trip (an accident, a passenger who needs a doctor, a threat): one tap, filed as an emergency incident */}
               {booking && !isArrived && <DriverEmergencyReport bookingId={bookingId} language={language} variant="icon" />}
             </Box>
+            )}
           </Box>
         }
         details={
@@ -812,7 +840,17 @@ export const DriverActiveTrip: React.FC = () => {
           </>
         }
         actions={
-          !booking ? (
+          !booking && bookingLate ? (
+            <LoadErrorState
+              compact
+              language={tl ? 'tl' : 'en'}
+              message={tl ? 'Hindi pa makuha ang biyahe. Tingnan ang koneksyon mo.' : 'The trip has not loaded yet. Check your connection.'}
+              onRetry={() => {
+                setBookingLate(false);
+                setLoadAttempt((n) => n + 1);
+              }}
+            />
+          ) : !booking ? (
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1.25, minHeight: 52 }} role="status">
               <CircularProgress size={20} sx={{ color: '#FF6600' }} />
               <Typography sx={{ fontSize: '14px', color: '#475569', fontFamily: 'Poppins, sans-serif' }}>{tl ? 'Kinukuha ang biyahe...' : 'Loading the trip...'}</Typography>

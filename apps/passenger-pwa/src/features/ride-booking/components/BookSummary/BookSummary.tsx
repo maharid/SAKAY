@@ -10,6 +10,8 @@ import AccountBalanceWalletIcon from "@mui/icons-material/AccountBalanceWallet";
 import RouteIcon from "@mui/icons-material/Route";
 import PersonIcon from "@mui/icons-material/Person";
 import CircularProgress from "@mui/material/CircularProgress";
+import Skeleton from "@mui/material/Skeleton";
+import { SkeletonRegion, useSkeletonAnimation } from "@sakay/shared";
 import Paper from "@mui/material/Paper";
 import Alert from "@mui/material/Alert";
 import GroupsIcon from "@mui/icons-material/Groups";
@@ -44,6 +46,7 @@ interface LocationState {
 
 const BookSummary: React.FC = () => {
   const { language } = useLanguage();
+  const skeletonAnimation = useSkeletonAnimation();
   const navigate = useNavigate();
 
   // Retrieve states from sessionStorage
@@ -261,12 +264,18 @@ const BookSummary: React.FC = () => {
       )}
 
       {loading ? (
-        <Box sx={{ flexGrow: 1, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", gap: "16px" }}>
-          <CircularProgress sx={{ color: "#FF6600" }} />
-          <Typography sx={{ fontSize: "14px", fontWeight: 600, color: "#64748B" }}>
+        // the summary's own cards (route, ride type, fare) as placeholders: the screen keeps its shape while the distance and fare are worked out
+        <SkeletonRegion
+          label={language === "tl" ? "Kinakalkula ang distansya at pamasahe" : "Calculating distance and fare"}
+          sx={{ flexGrow: 1, display: "flex", flexDirection: "column", gap: "20px", padding: "0 20px 16px 20px" }}
+        >
+          <Skeleton variant="rounded" height={150} animation={skeletonAnimation} sx={{ borderRadius: "20px" }} />
+          <Skeleton variant="rounded" height={64} animation={skeletonAnimation} sx={{ borderRadius: "20px", mt: "20px" }} />
+          <Skeleton variant="rounded" height={190} animation={skeletonAnimation} sx={{ borderRadius: "20px", mt: "20px" }} />
+          <Typography sx={{ fontSize: "13px", fontWeight: 600, color: "#64748B", textAlign: "center", mt: "20px" }}>
             {language === "tl" ? "Kinakalkula ang distansya at pamasahe..." : "Calculating distance & fare..."}
           </Typography>
-        </Box>
+        </SkeletonRegion>
       ) : (
         <Box
           className="hide-scrollbar"

@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import Button from "@mui/material/Button";
-import CircularProgress from "@mui/material/CircularProgress";
+import { LoadErrorState, TripListSkeleton } from "@sakay/shared";
 
 import type { HistoryTrip } from "../../../services/tripService";
 import { fetchTripHistory } from "../../../services/tripService";
@@ -17,12 +17,22 @@ const PassengerHistory: React.FC = () => {
   const navigate = useNavigate();
   const [trips, setTrips] = useState<HistoryTrip[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [failed, setFailed] = useState<boolean>(false);
+  const [attempt, setAttempt] = useState<number>(0);
 
+  // The request ends one way or the other, so the skeleton below can never stay on: the trips, "no past trips yet", or "could not be loaded" with Try again
   useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setFailed(false);
     fetchTripHistory()
-      .then((data) => setTrips(data))
-      .finally(() => setLoading(false));
-  }, []);
+      .then((data) => alive && setTrips(data))
+      .catch(() => alive && setFailed(true))
+      .finally(() => alive && setLoading(false));
+    return () => {
+      alive = false;
+    };
+  }, [attempt]);
 
   // Rebook: this trip's own pickup and destination go to the new-trip screen; the passenger still confirms the booking there
   const handleRebook = (trip: HistoryTrip) => {
@@ -134,9 +144,13 @@ const PassengerHistory: React.FC = () => {
         }}
       >
         {loading ? (
-          <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", padding: "40px" }}>
-            <CircularProgress sx={{ color: "#FF6600" }} />
-          </Box>
+          <TripListSkeleton label={language === "tl" ? "Kinukuha ang iyong mga biyahe" : "Loading your trips"} />
+        ) : failed ? (
+          <LoadErrorState
+            language={language === "tl" ? "tl" : "en"}
+            message={language === "tl" ? "Hindi ma-load ang iyong mga biyahe ngayon." : "Your trips could not be loaded right now."}
+            onRetry={() => setAttempt((n) => n + 1)}
+          />
         ) : !hasTrips ? (
           <Box sx={{ textAlign: "center", py: 8, px: 2 }}>
             <Typography sx={{ fontSize: "16px", fontWeight: 700, color: "#0F172A", fontFamily: "Poppins, sans-serif" }}>

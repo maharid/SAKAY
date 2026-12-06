@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { usePoller } from "@sakay/shared";
 
 import { fetchOpenBooking, type OpenBooking } from "../../../services/bookingService";
 
-const POLL_MS = 5000;
+const POLL_MS = 6000;
 
 /**
  * The passenger's one open booking (a search that is running, or a trip that is not finished) as the DATABASE has it, refreshed every few
@@ -12,23 +13,16 @@ const POLL_MS = 5000;
 export const useOpenBooking = (): { openBooking: OpenBooking | null; loaded: boolean } => {
   const [state, setState] = useState<{ openBooking: OpenBooking | null; loaded: boolean }>({ openBooking: null, loaded: false });
 
-  useEffect(() => {
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const load = async () => {
+  // One read at a time, none while the screen is hidden, one at once when it is seen again (@sakay/shared usePoller)
+  usePoller(
+    async () => {
       const open = await fetchOpenBooking();
-      if (stopped) return;
       setState((prev) => (prev.loaded && prev.openBooking?.booking_id === open?.booking_id && prev.openBooking?.booking_status === open?.booking_status
         ? prev
         : { openBooking: open, loaded: true }));
-      timer = setTimeout(load, POLL_MS);
-    };
-    load();
-    return () => {
-      stopped = true;
-      if (timer) clearTimeout(timer);
-    };
-  }, []);
+    },
+    { intervalMs: POLL_MS }
+  );
 
   return state;
 };

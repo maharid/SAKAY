@@ -23,7 +23,7 @@ import { useLanguage } from "../../../utils/LanguageContext";
 import { searchPlaces } from "../../../services/locationService";
 import type { PlaceSuggestion } from "../../../services/locationService";
 import MapLocationPicker from "../../ride-booking/components/Dashboard/MapLocationPicker";
-import { activateWithKeyboard } from "@sakay/shared";
+import { DialogCloseButton, activateWithKeyboard } from "@sakay/shared";
 
 export interface SavedPlaceItem {
   id: string;
@@ -147,7 +147,8 @@ const SavedPlaceModal: React.FC<SavedPlaceModalProps> = ({
           },
         }}
       >
-        <DialogTitle sx={{ fontWeight: 700, fontSize: "18px", color: "#0F172A", fontFamily: "Poppins, sans-serif", pb: 1 }}>
+        <DialogCloseButton sx={{ position: 'absolute', top: 10, right: 10, zIndex: 1 }} onClick={onClose} label={language === "tl" ? "Isara" : "Close"} />
+        <DialogTitle sx={{ fontWeight: 700, fontSize: "18px", color: "#0F172A", fontFamily: "Poppins, sans-serif", pb: 1, pr: 6 }}>
           {initialPlace
             ? language === "tl"
               ? "I-edit ang Naka-save na Lugar"

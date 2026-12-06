@@ -70,8 +70,24 @@ select:focus-visible {
   background-color: #f2efe9 !important;
 }
 
-.leaflet-control-attribution {
-  display: none !important;
+/* The map credit OpenStreetMap's tile policy requires: small, readable on any map, and lifted above whatever covers the map's bottom (the screens set
+   --sakay-map-attribution-bottom from the insets they already measure: packages/shared/src/utils/mapAttribution.ts) */
+.leaflet-container .leaflet-bottom {
+  bottom: var(--sakay-map-attribution-bottom, 0px);
+}
+
+.leaflet-container .leaflet-control-attribution {
+  margin: 0 0 6px 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.82);
+  color: #475569;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.leaflet-container .leaflet-control-attribution a {
+  color: #334155;
 }
 
 /* Reset Leaflet div icon default frame */

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { reportNetworkOutcome } from '@sakay/shared';
+import { reportNetworkOutcome, startPoller } from '@sakay/shared';
 
 import { supabase } from '../../../services/supabaseClient';
 
-const POLL_MS = 2500;
+const POLL_MS = 3000;
 
 export interface DriverLivePosition {
   lat: number;
@@ -82,13 +82,13 @@ export const useDriverLiveStatus = (bookingId: string, active: boolean): DriverL
         };
       });
     };
-    read();
-    const poll = setInterval(read, POLL_MS);
+    // one read at a time, none while the screen is hidden (utils/poller.ts)
+    const poller = startPoller(read, { intervalMs: POLL_MS });
     // the age keeps growing between answers
     const stopwatch = setInterval(() => setTick((n) => (n + 1) % 1_000_000), 1000);
     return () => {
       stopped = true;
-      clearInterval(poll);
+      poller.stop();
       clearInterval(stopwatch);
     };
   }, [bookingId, active]);

@@ -49,7 +49,7 @@ const walk = (dir, out = []) => {
 
   console.log('S1 every call the TypeScript makes exists in the database, with exactly the parameters it sends');
   const calls = [...tsSource.matchAll(/(?:callRpc\(client,|client\.rpc\()\s*'([a-z_]+)',\s*\{([^}]*)\}/g)].map((m) => ({ fn: m[1], params: [...m[2].matchAll(/(p_[a-z_]+)\s*:/g)].map((x) => x[1]).sort() }));
-  check('the five calls of the two apps are found in the source (state, request, two answers, the count report)', calls.map((c) => c.fn).sort().join() === 'driver_report_passenger_count,driver_respond_shared_request,get_my_shared_request,get_shared_match_state,passenger_respond_shared_match', calls.map((c) => c.fn));
+  check('the four calls of the two apps are found in the source (state, request, the driver answer, the count report; the first passenger has no answer to give)', calls.map((c) => c.fn).sort().join() === 'driver_report_passenger_count,driver_respond_shared_request,get_my_shared_request,get_shared_match_state', calls.map((c) => c.fn));
   for (const c of calls) {
     const sig = await q(`SELECT pg_get_function_identity_arguments(p.oid) AS args FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname = '${c.fn}'`);
     const dbParams = sig.length ? sig[0].args.split(',').map((x) => x.trim().split(' ')[0]).filter(Boolean).sort() : null;
@@ -70,18 +70,15 @@ const walk = (dir, out = []) => {
   let v2 = await api.fetchSharedMatchState(PAX('P2'), B.booking_id);
   check('the second passenger reads "proposed" and nothing about anybody', v2 && v2.state === 'proposed' && v2.role === 'second' && v2.other === null && v2.driver === null, v2);
   let r = await api.respondSharedRequest(DRV('D1'), m.match_id, true);
-  check('Accept (the driver): ok', r.ok === true && r.data.state === 'awaiting_passenger', r);
+  check('Accept (the driver): ok, and the pairing is matched in the same call', r.ok === true && r.data.state === 'matched', r);
   const v1 = await api.fetchSharedMatchState(PAX('P1'), A.booking_id);
-  check('the first passenger now reads the consent question with the permitted facts', v1 && v1.state === 'awaiting_my_consent' && v1.matchId === m.match_id && v1.secondsRemaining > 0
+  check('the first passenger reads "matched" with the permitted facts: no question to answer', v1 && v1.state === 'matched' && v1.matchId === m.match_id
     && v1.other.partySize === 1 && v1.other.mobileVerified === true && v1.other.direction === 'N' && v1.driver.plateNumber === 'ABC-1234', v1);
   v2 = await api.fetchSharedMatchState(PAX('P2'), B.booking_id);
-  check('the second passenger reads that the passenger on board has to agree, with the same permitted facts and the driver block', v2.state === 'awaiting_first_passenger' && v2.other.partySize === 1 && v2.driver.name === 'Driver One', v2);
-  r = await api.respondSharedMatch(PAX('P2'), m.match_id, true);
-  check('the wrong passenger\'s Accept is refused with the database\'s code and sentence', r.ok === false && r.code === 'ERR_MATCH_NOT_FOUND' && /does not exist/.test(r.error), r);
-  r = await api.respondSharedMatch(PAX('P1'), m.match_id, true);
-  check('Accept Shared Match: ok, matched', r.ok === true && r.data.state === 'matched', r);
-  check('...and the screens read "matched" after it', (await api.fetchSharedMatchState(PAX('P1'), A.booking_id)).state === 'matched' && (await api.fetchSharedMatchState(PAX('P2'), B.booking_id)).state === 'matched');
-  r = await api.respondSharedMatch(PAX('P1'), m.match_id, true);
+  check('the second passenger reads "matched" too, with the same permitted facts and the driver block', v2.state === 'matched' && v2.other.partySize === 1 && v2.driver.name === 'Driver One', v2);
+  check('the first passenger has no call to answer with: the module exports no respondSharedMatch and the database has no passenger_respond_shared_match', !('respondSharedMatch' in api)
+    && (await q(`SELECT 1 FROM pg_proc WHERE proname = 'passenger_respond_shared_match'`)).length === 0);
+  r = await api.respondSharedRequest(DRV('D1'), m.match_id, true);
   check('a second tap is ok and says it was already answered', r.ok === true && r.data.already_answered === true, r);
 
   console.log('\nS3 the refusals reach the screen in the database\'s own words');
@@ -92,8 +89,8 @@ const walk = (dir, out = []) => {
   await s.matchAgo(p2.m.match_id, 35);
   r = await api.respondSharedRequest(DRV('D1'), p2.m.match_id, true);
   check('an answer after the window: ERR_REQUEST_EXPIRED with the sentence', r.ok === false && r.code === 'ERR_REQUEST_EXPIRED' && /time to answer/.test(r.error), r);
-  r = await api.respondSharedMatch(PAX('P1'), p2.m.match_id, true);
-  check('an answer to a pairing that has ended: ERR_MATCH_CLOSED', r.ok === false && r.code === 'ERR_MATCH_CLOSED', r);
+  r = await api.respondSharedRequest(DRV('D1'), p2.m.match_id, true);
+  check('an answer to a pairing that has ended: ERR_REQUEST_CLOSED', r.ok === false && r.code === 'ERR_REQUEST_CLOSED', r);
 
   console.log('\nS4 the count report through the TypeScript');
   await s.reset();
@@ -113,8 +110,10 @@ const walk = (dir, out = []) => {
   const keepsConsent = files.filter((f) => /(localStorage|sessionStorage)[^\n]*(shared_?match|sharedMatch|shared_consent)/i.test(text(f)));
   check('no consent or match is kept on the phone (localStorage / sessionStorage)', keepsConsent.length === 0, keepsConsent);
   const panel = fs.readFileSync(path.join(SHARED, 'components', 'SharedMatchPanel.tsx'), 'utf8');
-  check('the buttons are named exactly as the policy names them (Rule 14.5), in English and in Filipino', /accept: 'Accept Shared Match'/.test(panel) && /decline: 'Decline Shared Match'/.test(panel) && /accept: 'Tanggapin ang Shared Match'/.test(panel) && /decline: 'Tanggihan ang Shared Match'/.test(panel));
-  check('Report Concern is not a consent: the consent panel never calls the incident pipeline', !/(submitIncident|createIncident|incident_report|incidentReports|fileIncident|report_concern|reportConcern\()/.test(text(path.join(SHARED, 'components', 'SharedMatchPanel.tsx'))));
+  check('the first passenger panel has NO buttons and no Accept / Decline Shared Match wording left (they agreed to share when they booked; the driver Accept makes the match)', !/Accept Shared Match|Decline Shared Match|Tanggapin ang Shared Match|Tanggihan ang Shared Match|<Button|onRespond/.test(panel));
+  check('Report Concern is not involved: the shared-match panel never calls the incident pipeline', !/(submitIncident|createIncident|incident_report|incidentReports|fileIncident|report_concern|reportConcern\()/.test(text(path.join(SHARED, 'components', 'SharedMatchPanel.tsx'))));
+  const hook = fs.readFileSync(path.join(SHARED, 'hooks', 'useSharedMatch.ts'), 'utf8');
+  check('the hook has no answer, no timer and no busy state for the first passenger', !/respond|secondsLeft|busy|setInterval/.test(text(path.join(SHARED, 'hooks', 'useSharedMatch.ts'))) && /usePoller/.test(hook));
   const dr = text(path.join(ROOT, 'apps', 'driver-pwa', 'src', 'common', 'components', 'DriverSharedRequestModal.tsx'));
   check('the driver\'s modal answers only through the database function (no direct table write)', /respondSharedRequest\(supabase/.test(dr) && !/\.from\(/.test(dr));
   const tm = text(path.join(ROOT, 'apps', 'passenger-pwa', 'src', 'features', 'trip-monitoring', 'components', 'TripMonitoring.tsx'));

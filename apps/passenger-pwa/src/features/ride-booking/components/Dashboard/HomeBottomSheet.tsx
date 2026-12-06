@@ -16,6 +16,7 @@ import WorkOutlinedIcon from "@mui/icons-material/WorkOutlined";
 import SchoolOutlinedIcon from "@mui/icons-material/SchoolOutlined";
 import FavoriteBorderOutlinedIcon from "@mui/icons-material/FavoriteBorderOutlined";
 
+import { ValueSkeleton } from "@sakay/shared";
 import { useLanguage } from "../../../../utils/LanguageContext";
 import SakayToast from "../../../../common/components/SakayToast";
 import SavedPlaceModal from "../../../account-management/components/SavedPlaceModal";
@@ -25,7 +26,8 @@ import { activateWithKeyboard } from '@sakay/shared';
 export type SavedPlace = SavedPlaceItem & { isHome?: boolean };
 
 interface HomeBottomSheetProps {
-  firstName: string;
+  /** null while the profile has not been read yet (and none was kept on this phone): the greeting shows a placeholder, never a stand-in name */
+  firstName: string | null;
   onStartNewTrip: () => void;
   onHomeTrip?: () => void;
   onSelectPlaceTrip?: (place: { address: string; lat: number; lng: number }) => void;
@@ -223,7 +225,9 @@ const HomeBottomSheet: React.FC<HomeBottomSheetProps> = ({
               fontFamily: "Poppins, sans-serif",
             }}
           >
-            {language === "tl" ? `Kamusta, ${firstName}! ` : `Hello, ${firstName}! `}
+            {language === "tl" ? "Kamusta, " : "Hello, "}
+            {firstName === null ? <ValueSkeleton width={72} height={20} /> : firstName}
+            {"! "}
             <Box component="span" sx={{ fontWeight: 700 }}>
               {language === "tl" ? "Saan tayo pupunta?" : "Where are we going?"}
             </Box>

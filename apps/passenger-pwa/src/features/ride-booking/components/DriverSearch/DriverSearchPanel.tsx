@@ -23,6 +23,8 @@ interface DriverSearchPanelProps {
   todaName?: string | null;
   /** An accepted driver gave the booking back and the search runs again */
   redispatched?: boolean;
+  /** A driver accepted: the search is over and the trip screen is opening (no stage of the search, and nothing to cancel here any more) */
+  driverFound?: boolean;
   /** When this search round began (ms since epoch); falls back to when the panel opened */
   startedAt?: number | null;
   /** Shown above the buttons, e.g. when a cancellation could not be saved */
@@ -65,6 +67,7 @@ const DriverSearchPanel: React.FC<DriverSearchPanelProps> = ({
   scope = null,
   todaName = null,
   redispatched = false,
+  driverFound = false,
   startedAt,
   errorMessage,
   details,
@@ -75,7 +78,7 @@ const DriverSearchPanel: React.FC<DriverSearchPanelProps> = ({
 }) => {
   const isTagalog = language === "tl";
   const elapsedSeconds = useSearchClock(startedAt);
-  const stage = searchStageText({ phase: widening ? "widening" : scope ? "nearby" : null, scope, todaName, redispatched }, language);
+  const stage = searchStageText({ phase: widening ? "widening" : scope ? "nearby" : null, scope, todaName, redispatched, found: driverFound }, language);
 
   const tripDetails = details ? <TripDetailsPanel view={details} language={language} /> : null;
 
@@ -223,22 +226,28 @@ const DriverSearchPanel: React.FC<DriverSearchPanelProps> = ({
         </Alert>
       )}
 
+      {/* Once a driver has accepted there is nothing to change or cancel here: the buttons keep their room (the panel does not jump) but cannot be used */}
       {onChangePickup && (
         <Button
           fullWidth
           variant="outlined"
           onClick={onChangePickup}
-          sx={SECONDARY_BUTTON_SX}
+          disabled={driverFound}
+          aria-hidden={driverFound || undefined}
+          tabIndex={driverFound ? -1 : undefined}
+          sx={{ ...SECONDARY_BUTTON_SX, visibility: driverFound ? "hidden" : "visible" }}
         >
           {isTagalog ? "Mali ang pickup? Baguhin" : "Wrong pickup? Change it"}
         </Button>
       )}
 
-      <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 0.75 }}>
+      <Box aria-hidden={driverFound || undefined} sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 0.75, visibility: driverFound ? "hidden" : "visible" }}>
         <Button
           fullWidth
           variant="outlined"
           onClick={onCancel}
+          disabled={driverFound}
+          tabIndex={driverFound ? -1 : undefined}
           sx={{
             minHeight: 52,
             borderRadius: "16px",

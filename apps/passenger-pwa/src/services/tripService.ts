@@ -115,7 +115,9 @@ export const fetchTripHistory = async (): Promise<HistoryTrip[]> => {
       .in("booking_status", ["Completed", "Cancelled"])
       .order("created_at", { ascending: false })
       .limit(100);
-    if (error || !bookings) return [];
+    // A request that failed is NOT an empty history: the screen shows "could not be loaded" with Try again instead of "No past trips yet"
+    if (error) throw new Error(error.message || 'The trip history could not be read.');
+    if (!bookings) return [];
 
     // Who drove each trip (a cancelled booking may have no driver)
     const drivers = new Map<string, { full_name?: string; franchise_number?: string; plate_number?: string; toda_name?: string; contact_number?: string }>();

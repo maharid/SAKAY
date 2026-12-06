@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography } from '@mui/material';
 import ReportProblemIcon from '@mui/icons-material/ReportProblem';
-import { formatPeso } from '@sakay/shared';
+import { DialogCloseButton, formatPeso } from '@sakay/shared';
 
 interface FareDiscrepancyDialogProps {
   open: boolean;
@@ -34,7 +34,8 @@ const FareDiscrepancyDialog: React.FC<FareDiscrepancyDialogProps> = ({ open, lan
 
   return (
     <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="xs" slotProps={{ paper: { sx: { borderRadius: '24px', p: 1.5 } } }}>
-      <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, pb: 1 }}>
+      <DialogCloseButton sx={{ position: 'absolute', top: 10, right: 10, zIndex: 1 }} onClick={onClose} disabled={busy} label={tl ? 'Isara' : 'Close'} />
+      <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, pb: 1, pr: 6 }}>
         <ReportProblemIcon sx={{ color: '#EF4444' }} />
         <Typography component="span" sx={{ fontSize: '17px', fontWeight: 700, color: '#0F172A' }}>
           {mode === 'safety' ? (tl ? 'Humiling ng Pagsusuri' : 'Ask for a Review') : tl ? 'I-report ang Pamasahe' : 'Report Fare Discrepancy'}

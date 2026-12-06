@@ -5,7 +5,6 @@ import {
   Typography,
   Button,
   Divider,
-  CircularProgress,
 } from '@mui/material';
 import LocalTaxiIcon from '@mui/icons-material/LocalTaxi';
 import CampaignOutlinedIcon from '@mui/icons-material/CampaignOutlined';
@@ -15,7 +14,7 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import PageHeader from '../../../common/components/PageHeader';
 import { fetchDriverNotifications } from '../../../services/driverApiService';
 import { useLanguage } from '../../../utils/LanguageContext';
-import { AnnouncementEventIcon, activateWithKeyboard, formatNotificationTime, localizeSystemNotification, noticeActions, notificationCategory } from '@sakay/shared';
+import { AnnouncementEventIcon, LoadErrorState, PersonListSkeleton, activateWithKeyboard, formatNotificationTime, localizeSystemNotification, noticeActions, notificationCategory } from '@sakay/shared';
 import type { NoticeAction } from '@sakay/shared';
 
 export interface NotificationItem {
@@ -55,6 +54,8 @@ export const DriverNotifications: React.FC = () => {
 
   const [fetchedNotifs, setFetchedNotifs] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [activeFilter, setActiveFilter] = useState<'all' | 'trips' | 'advisories'>('all');
 
   const [localReadIds, setLocalReadIds] = useState<string[]>(() => {
@@ -75,8 +76,12 @@ export const DriverNotifications: React.FC = () => {
   }, [localReadIds]);
 
   useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setFailed(false);
     fetchDriverNotifications()
       .then((data) => {
+        if (!alive) return;
         {
           const mapped: NotificationItem[] = (data || []).map((d: any) => {
             const tl = localizeSystemNotification(d.title, d.message, 'tl', d.notificationType);
@@ -99,11 +104,16 @@ export const DriverNotifications: React.FC = () => {
         }
       })
       .catch(() => {
-        // Nothing to show is shown as nothing (no made-up notifications)
+        // Nothing to show is shown as nothing (no made-up notifications); a request that FAILED says so, with Try again
+        if (!alive) return;
         setFetchedNotifs([]);
+        setFailed(true);
       })
-      .finally(() => setLoading(false));
-  }, []);
+      .finally(() => alive && setLoading(false));
+    return () => {
+      alive = false;
+    };
+  }, [attempt]);
 
   const [selectedNotif, setSelectedNotif] = useState<NotificationItem | null>(null);
 
@@ -398,9 +408,15 @@ export const DriverNotifications: React.FC = () => {
 
         {/* Notification List Rows */}
         {loading ? (
-          <Box sx={{ p: 4, display: 'flex', justifyContent: 'center' }}>
-            <CircularProgress size={32} sx={{ color: '#FF6600' }} />
+          <Box sx={{ px: 2, py: 1 }}>
+            <PersonListSkeleton label={isTagalog ? 'Kinukuha ang mga notification' : 'Loading notifications'} count={5} />
           </Box>
+        ) : failed ? (
+          <LoadErrorState
+            language={isTagalog ? 'tl' : 'en'}
+            message={isTagalog ? 'Hindi ma-load ang mga notification ngayon.' : 'Your notifications could not be loaded right now.'}
+            onRetry={() => setAttempt((n) => n + 1)}
+          />
         ) : filteredNotifications.length === 0 ? (
           <Box sx={{ p: 4, textAlign: 'center' }}>
             <Typography sx={{ fontSize: '13px', color: '#64748B' }}>

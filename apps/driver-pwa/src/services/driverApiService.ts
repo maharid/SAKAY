@@ -322,7 +322,9 @@ export async function fetchDriverTrips(_driverId?: string) {
       .order('created_at', { ascending: false })
       .limit(200);
 
-    if (error || !data || data.length === 0) return [];
+    // A failed read is NOT an empty history: the screens say "could not be loaded" with Try again (every caller catches it)
+    if (error) throw new Error(error.message || 'The trips could not be read.');
+    if (!data || data.length === 0) return [];
 
     // The passenger's name (and phone, only while a trip is live) comes from a function that discloses just that; the passenger table
     // itself is not readable by a driver.
@@ -366,7 +368,7 @@ export async function fetchDriverTrips(_driverId?: string) {
     });
   } catch (err) {
     console.error('[driverApiService] fetchDriverTrips error:', err);
-    return [];
+    throw err instanceof Error ? err : new Error('The trips could not be read.');
   }
 }
 
@@ -463,6 +465,9 @@ export async function fetchDriverNotifications(): Promise<any[]> {
         : Promise.resolve({ data: [] as any[], error: null }),
     ]);
 
+    // Both sources failed: that is not "no notifications" (the screen says it could not load them, with Try again; the callers catch it)
+    if (announcementsRes.error && notifsRes.error) throw new Error(notifsRes.error.message || 'The notifications could not be read.');
+
     const notifs = (notifsRes.data || []).map((n: any) => ({
       id: n.notification_id || n.id,
       title: n.title,
@@ -501,8 +506,8 @@ export async function fetchDriverNotifications(): Promise<any[]> {
     // and newest first across both sources
     return selectImportantNotifications([...notifs, ...announcements], (item: any) => ({ type: item.notificationType, title: item.title, message: item.message, sentAt: item.sentAt }))
       .sort((a: any, b: any) => (Date.parse(b.sentAt || '') || 0) - (Date.parse(a.sentAt || '') || 0));
-  } catch {
-    return [];
+  } catch (err) {
+    throw err instanceof Error ? err : new Error('The notifications could not be read.');
   }
 }
 

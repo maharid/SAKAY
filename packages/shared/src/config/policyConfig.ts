@@ -483,8 +483,6 @@ export const SHARED_TRIP_DETOUR_MAX_METERS = 1000;
 /** F10.5: when both trips are longer than SHARED_TRIP_BEARING_MIN_TRIP_METERS their destination bearings differ by at most this many degrees */
 export const SHARED_TRIP_BEARING_MAX_DEGREES = 45;
 export const SHARED_TRIP_BEARING_MIN_TRIP_METERS = 500;
-/** F10.6: the first passenger's window to Accept or Decline Shared Match; no answer counts as a Decline (no strike) */
-export const SHARED_TRIP_PASSENGER_RESPONSE_SECONDS = 20;
 /** The HOST DRIVER's window to answer an Additional Shared Passenger Request: longer than a standard offer (DRIVER_OFFER_TIMEOUT_SECONDS) because he is driving and
  * must pull over first. The database enforces it (+ the usual delivery grace, never shown) and reports it with the request. [DB shared_trip_constant('request_window_seconds'),
  * migration 20261108000001] */
@@ -619,7 +617,6 @@ export const POLICY_CONSTANTS = {
     SHARED_TRIP_DETOUR_MAX_METERS,
     SHARED_TRIP_BEARING_MAX_DEGREES,
     SHARED_TRIP_BEARING_MIN_TRIP_METERS,
-    SHARED_TRIP_PASSENGER_RESPONSE_SECONDS,
     SHARED_TRIP_REQUEST_WINDOW_SECONDS,
     SHARED_TRIP_DECLINE_FLAG_COUNT,
     SHARED_TRIP_DECLINE_FLAG_WINDOW_HOURS,

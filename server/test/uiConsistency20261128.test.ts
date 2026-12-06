@@ -57,7 +57,8 @@ describe('a Shared Trip passenger who may still cancel is told why, and what it 
 describe('both passengers of a Shared Trip get the same matched card', () => {
   it('the matched card never repeats the driver for one role only (the trip screen shows the driver to both)', () => {
     const src = read('packages/shared/src/components/SharedMatchPanel.tsx');
-    assert.ok(src.includes("if (view.state === 'matched') return card(t.matchedTitle, view.role === 'first' ? t.matchedFirstBody : t.matchedSecondBody, true, false);"));
+    // (the card shows the other passenger's facts and never the driver: the helper has no driver argument any more, since the first passenger's consent question was removed)
+    assert.ok(src.includes("if (view.state === 'matched') return card(t.matchedTitle, view.role === 'first' ? t.matchedFirstBody : t.matchedSecondBody, true);"));
     assert.doesNotMatch(src, /matchedSecondBody: 'You are sharing this ride\. The driver is on the way\.'/, 'no "on the way" for a passenger whose booking is not yet en route');
   });
 });

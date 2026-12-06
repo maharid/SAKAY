@@ -9,7 +9,7 @@ import {
   Typography,
 } from '@mui/material';
 import TimerIcon from '@mui/icons-material/Timer';
-import { PICKUP_ZONE_RADIUS_METERS, formatCountdown, monotonicNow, useServerCountdown } from '@sakay/shared';
+import { PICKUP_ZONE_RADIUS_METERS, formatCountdown, monotonicNow, startPoller, useServerCountdown } from '@sakay/shared';
 
 import { readArrivalWait, reportPassengerNoShow, type ArrivalWait } from '../../../services/bookingClockService';
 
@@ -61,11 +61,11 @@ const ArrivalWaitPanel: React.FC<ArrivalWaitPanelProps> = ({ bookingId, language
         secondsRemaining: reading.wait.secondsRemaining,
       });
     };
-    read();
-    const poll = setInterval(read, POLL_MS);
+    // One read at a time, none while the screen is hidden (utils/poller.ts)
+    const poller = startPoller(read, { intervalMs: POLL_MS });
     return () => {
       stopped = true;
-      clearInterval(poll);
+      poller.stop();
     };
   }, [bookingId, beginRequest, apply]);
 

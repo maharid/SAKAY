@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { usePoller } from '@sakay/shared';
 
 import { fetchDriverOpenBooking, type DriverOpenBooking } from '../services/openBookingService';
 
@@ -10,8 +11,8 @@ const POLL_MS = 15_000;
 let resumedThisPageLoad = false;
 
 /**
- * The driver's open booking from the database (Rule 29.2), refreshed every few seconds while `enabled`. With `autoResume` the first answer of a page
- * load that finds one sends him to its screen. `resume()` does the same on demand (the "Resume trip" card).
+ * The driver's open booking from the database (Rule 29.2), refreshed every few seconds while `enabled` (one read at a time, nothing while the screen is hidden).
+ * With `autoResume` the first answer of a page load that finds one sends him to its screen. `resume()` does the same on demand (the "Resume trip" card).
  */
 export const useDriverOpenBooking = (enabled: boolean, autoResume: boolean): { openBooking: DriverOpenBooking | null; resume: () => void } => {
   const navigate = useNavigate();
@@ -22,28 +23,17 @@ export const useDriverOpenBooking = (enabled: boolean, autoResume: boolean): { o
     navigate(openBooking.route, { replace: true, state: { bookingId: openBooking.bookingId } });
   }, [navigate, openBooking]);
 
-  useEffect(() => {
-    if (!enabled) {
-      setOpenBooking(null);
-      return;
-    }
-    let stopped = false;
-    const read = async () => {
+  usePoller(
+    async () => {
       const found = await fetchDriverOpenBooking();
-      if (stopped) return;
       setOpenBooking((prev) => (prev?.bookingId === found?.bookingId && prev?.status === found?.status ? prev : found));
       if (found && autoResume && !resumedThisPageLoad) {
         resumedThisPageLoad = true;
         navigate(found.route, { replace: true, state: { bookingId: found.bookingId } });
       }
-    };
-    read();
-    const timer = setInterval(read, POLL_MS);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
-  }, [enabled, autoResume, navigate]);
+    },
+    { enabled, intervalMs: POLL_MS }
+  );
 
-  return { openBooking, resume };
+  return { openBooking: enabled ? openBooking : null, resume };
 };

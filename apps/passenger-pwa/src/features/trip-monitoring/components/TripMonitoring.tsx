@@ -7,6 +7,8 @@ import {
   IconButton,
   Avatar,
   Chip,
+  CircularProgress,
+  Skeleton,
   Dialog,
   DialogTitle,
   DialogContent,
@@ -63,6 +65,8 @@ import {
   localizeCancellationReason,
   formatCountdown,
   PASSENGER_CANCEL_GRACE_SECONDS,
+  startPoller,
+  LoadErrorState,
 } from '@sakay/shared';
 import { supabase } from '../../../services/supabaseClient';
 import { useLanguage } from '../../../utils/LanguageContext';
@@ -95,6 +99,19 @@ const mapBookingStatus = (rawStatus: string): any => {
 };
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+interface DriverCardLoadingProps {
+  label: string;
+}
+
+/** The driver card while the trip (or the driver who just accepted) is still being read: a neutral placeholder, never a stand-in name or status */
+const DriverCardLoading: React.FC<DriverCardLoadingProps> = ({ label }) => (
+  <Box role="status" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
+    <Skeleton variant="circular" width={64} height={64} sx={{ flexShrink: 0 }} />
+    <Typography sx={{ fontSize: '14px', fontWeight: 600, color: '#64748B', lineHeight: 1.4 }}>{label}</Typography>
+  </Box>
+);
+
 export const TripMonitoring: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -157,6 +174,24 @@ export const TripMonitoring: React.FC = () => {
       updated_at: new Date().toISOString(),
     };
   });
+  // Whether the booking's status has come from the DATABASE yet (the first read, a poll or a realtime change). Until then the status pill, the driver card and
+  // the actions show a neutral loading state: the copy kept on this phone (or the empty placeholder) used to flash "Trip Completed!", "Driver" and a
+  // Cancel Booking button for the half second before the first answer.
+  const [statusKnown, setStatusKnown] = useState(false);
+  // Whether this phone kept a copy of the booking from when it was made: its pickup and destination are the real ones, so the map may draw them before the first answer
+  const [hadStoredCopy] = useState(() => getBooking(activeBookingId) !== null);
+  // A driver was just assigned and who it is (name, phone, rating) is still being read: the card says so instead of a bare "Driver"
+  const [driverDetailsLoading, setDriverDetailsLoading] = useState(false);
+  // The first answer is taking too long (the phone cannot reach the server): the loading card then says so and offers Try again, so a skeleton never stays for ever
+  const [firstAnswerLate, setFirstAnswerLate] = useState(false);
+  useEffect(() => {
+    if (statusKnown) {
+      setFirstAnswerLate(false);
+      return;
+    }
+    const timer = setTimeout(() => setFirstAnswerLate(true), 10_000);
+    return () => clearTimeout(timer);
+  }, [statusKnown, activeBookingId]);
 
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [leaveConfirmModalOpen, setLeaveConfirmModalOpen] = useState(false);
@@ -189,6 +224,8 @@ export const TripMonitoring: React.FC = () => {
   const maxProgressRef = useRef(5);
   // Asks the database for the booking's state right now (the poll below, on demand): set by the effect that owns the poll.
   const pollNowRef = useRef<(() => Promise<void>) | null>(null);
+  // asks where the ride-sharing pairing of this booking stands now (set once the shared-match hook below has run; a no-op for a booking that is not Shared)
+  const sharedRefreshRef = useRef<() => void>(() => undefined);
 
 
   const handleCopyBookingId = () => {
@@ -350,6 +387,7 @@ export const TripMonitoring: React.FC = () => {
             }
             return updated;
           });
+          setStatusKnown(true);
         }
       } catch (err) {
         console.warn('[TripMonitoring] fetchBookingFromDb note:', err);
@@ -359,6 +397,17 @@ export const TripMonitoring: React.FC = () => {
   useEffect(() => {
     fetchBookingFromDb();
   }, [fetchBookingFromDb]);
+
+  // A driver accepted (or the driver changed): read who it is; the driver card shows its loading state until the last such read is in
+  const driverLoadsInFlightRef = useRef(0);
+  const loadAssignedDriver = useCallback(() => {
+    driverLoadsInFlightRef.current += 1;
+    setDriverDetailsLoading(true);
+    void fetchBookingFromDb().finally(() => {
+      driverLoadsInFlightRef.current -= 1;
+      if (driverLoadsInFlightRef.current === 0) setDriverDetailsLoading(false);
+    });
+  }, [fetchBookingFromDb, setDriverDetailsLoading]);
 
   // The booking went back to the search because the driver who had accepted gave it up (Rules 12.3 / 12.4) or could not proceed: forget
   // that driver (details, photo, rating, position) and say so. The database is the only source of this: status Pending, no driver.
@@ -442,7 +491,7 @@ export const TripMonitoring: React.FC = () => {
           // A driver accepted (or the driver changed): load who it is
           if (d.driver_id && d.driver_id !== loadedDriverIdRef.current) {
             loadedDriverIdRef.current = d.driver_id;
-            fetchBookingFromDb();
+            loadAssignedDriver();
           }
 
           setBooking((prev) => {
@@ -465,14 +514,16 @@ export const TripMonitoring: React.FC = () => {
             }
             return merged;
           });
+          setStatusKnown(true);
         }
       } catch (err) {
         // a poll that did not get through is tried again by the next one; it is also a failed call for the "Connection lost" notice (Rule 17.4)
         reportNetworkResult(false);
       }
     };
-    pollNowRef.current = pollOnce;
-    const pollInterval = setInterval(pollOnce, 2500);
+    // One read at a time, none while the screen is hidden, and a read at once whenever the realtime channel says the row changed (utils/poller.ts)
+    const poller = startPoller(pollOnce, { intervalMs: 3000 });
+    pollNowRef.current = async () => { poller.poke(); };
 
     // (Named differently from the old broadcast topic `passenger_trip_<id>` on purpose: this channel carries only the booking's own row changes, which
     // the database's row security already limits to the people on the booking.)
@@ -489,9 +540,11 @@ export const TripMonitoring: React.FC = () => {
         (payload: any) => {
           const row = payload.new;
           if (row && row.booking_id === activeBookingId) {
+            // the pairing of this booking may have changed (a second passenger was matched, or the match ended): ask where it stands now
+            sharedRefreshRef.current();
             if (row.driver_id && row.driver_id !== loadedDriverIdRef.current) {
               loadedDriverIdRef.current = row.driver_id;
-              fetchBookingFromDb();
+              loadAssignedDriver();
             }
             if (row.booking_status === 'Cancelled' && row.cancelled_by && row.cancelled_by !== 'passenger') {
               const noShow = row.cancellation_reason === 'PASSENGER_NO_SHOW';
@@ -525,17 +578,18 @@ export const TripMonitoring: React.FC = () => {
               }
               return merged;
             });
+            if (row.booking_status) setStatusKnown(true);
           }
         }
       )
       .subscribe();
 
     return () => {
-      clearInterval(pollInterval);
+      poller.stop();
       pollNowRef.current = null;
       supabase.removeChannel(channel);
     };
-  }, [activeBookingId, language, fetchBookingFromDb, handleBackToSearch, applyDriverPos]);
+  }, [activeBookingId, language, loadAssignedDriver, handleBackToSearch, applyDriverPos]);
 
   const status = booking?.booking_status || 'Searching Driver';
   const isTripActive = status !== 'Completed' && status !== 'Cancelled';
@@ -546,9 +600,10 @@ export const TripMonitoring: React.FC = () => {
   const tripEndActive = UUID_PATTERN.test(activeBookingId) && (status === 'Trip Ongoing' || status === 'Arrived at Destination' || status === 'Completed');
   const tripEnd = useTripEndState(supabase, activeBookingId, tripEndActive);
   const endState = tripEnd.state;
-  // Ride-sharing (Section 14): whether a second passenger is being asked or is on the way, and the first passenger's Accept / Decline Shared Match (Rule 14.5).
-  // The database answers; a booking that is not Shared is never asked.
+  // Ride-sharing (Section 14): whether a second passenger is on the way. The first passenger is told, never asked: choosing Shared and accepting the shared fare
+  // conditions when booking was their consent, and the driver's Accept makes the match. The database answers; a booking that is not Shared is never asked.
   const sharedMatch = useSharedMatch(supabase, activeBookingId, UUID_PATTERN.test(activeBookingId) && Boolean(booking?.is_shared_trip) && isTripActive && status !== 'Arrived at Destination');
+  sharedRefreshRef.current = sharedMatch.refresh;
   // End Trip (Early) was asked for and the driver has not ended the trip yet (Rule 13.2)
   const earlyRequested = status === 'Trip Ongoing' && Boolean(endState?.earlyEnd && endState.earlyEnd.kind !== 'DRIVER' && endState.earlyEnd.requestedAt);
   const say = (tl: string, en: string) => (language === 'tl' ? tl : en);
@@ -705,11 +760,10 @@ export const TripMonitoring: React.FC = () => {
       const answer = await fetchServerTripProgress(supabase, activeBookingId);
       if (!stopped && answer && answer.progressPercent !== null) setServerProgress(answer.progressPercent);
     };
-    read();
-    const timer = setInterval(read, 3000);
+    const poller = startPoller(read, { intervalMs: 4000 });
     return () => {
       stopped = true;
-      clearInterval(timer);
+      poller.stop();
     };
   }, [status, activeBookingId]);
   const handleExtendWait = async () => {
@@ -763,11 +817,19 @@ export const TripMonitoring: React.FC = () => {
   const fareOrdinance = booking?.fare_breakdown?.rule.ordinance_reference ?? null;
   const fareBasis = booking?.fare_breakdown?.final?.basis ?? null;
 
+  // A status the database has not given yet counts as before the trip: the destination is not drawn until it is known to be due
   const isPreTrip =
+    !statusKnown ||
     status === 'Searching Driver' ||
     status === 'Driver Assigned' ||
     status === 'Driver En Route' ||
     status === 'Driver Arrived';
+  // The pickup is drawn once its place is the booking's own (the copy made when the booking was, or the database's answer), never the placeholder's city centre
+  const pickupKnown = statusKnown || hadStoredCopy;
+
+  // The driver card waits until the database has said where the trip is and, once a driver is assigned, who the driver is
+  const driverExpected = status !== 'Searching Driver' && status !== 'No Driver Found';
+  const driverCardLoading = !statusKnown || (driverExpected && driverDetailsLoading && !booking?.driver_name);
 
   const pickupLat = booking?.pickup_latitude || 13.4124;
   const pickupLng = booking?.pickup_longitude || 121.1834;
@@ -777,6 +839,40 @@ export const TripMonitoring: React.FC = () => {
   const totalTripKm = calculateDistanceKm(pickupLat, pickupLng, dropoffLat, dropoffLng);
   const driverToPickupKm = calculateDistanceKm(driverPos.lat, driverPos.lng, pickupLat, pickupLng);
   const driverToDropoffKm = calculateDistanceKm(driverPos.lat, driverPos.lng, dropoffLat, dropoffLng);
+
+  // The status pill: one line per status the database can give. Until its first answer (or for a status this screen does not know) it says the trip is
+  // loading; "Trip Completed!" is said only at the end of the ride (it used to be the catch-all, so it flashed while the booking was still loading).
+  const statusPill = ((): { label: string; color: string; loading: boolean } => {
+    const tl = language === 'tl';
+    const pill = (label: string, color = '#0F172A') => ({ label, color, loading: false });
+    if (statusKnown) {
+      switch (status) {
+        case 'Searching Driver':
+          return pill(tl ? 'Naghahanap ng pinakamalapit na Tricycle...' : 'Finding nearest tricycle...', '#B45309');
+        case 'No Driver Found':
+          return pill(tl ? 'Walang nahanap na drayber sa ngayon' : 'No driver available right now', '#DC2626');
+        case 'Driver Assigned':
+        case 'Driver En Route':
+          if (status === 'Driver Assigned' && booking?.is_shared_trip) return pill(tl ? 'May drayber na · Shared Trip' : 'Driver assigned · Shared Trip');
+          if (!driverKnown) return pill(tl ? 'Papunta na ang Driver' : 'Driver en route');
+          return pill(
+            tl
+              ? `Papunta na ang Driver • ${formatDistance(driverToPickupKm)} (~${Math.max(1, Math.round(driverToPickupKm * 3))} min)`
+              : `Driver en route • ${formatDistance(driverToPickupKm)} (~${Math.max(1, Math.round(driverToPickupKm * 3))} min)`
+          );
+        case 'Driver Arrived':
+          return pill(tl ? 'Nandito na ang Tricycle sa Pickup Point!' : 'Tricycle has arrived at the pickup point!', '#1E8E3E');
+        case 'Trip Ongoing':
+          return pill(tl ? 'Bumibiyahe sa Destinasyon' : 'Traveling to destination');
+        case 'Arrived at Destination':
+        case 'Completed':
+          return pill(tl ? 'Nakumpleto na ang Biyahe!' : 'Trip Completed!');
+        case 'Cancelled':
+          return pill(tl ? 'Nakansela ang booking' : 'Booking cancelled', '#DC2626');
+      }
+    }
+    return { label: tl ? 'Kinukuha ang biyahe...' : 'Loading the trip...', color: '#475569', loading: true };
+  })();
 
   // The progress reads the driver's REAL position (never the stand-in used for the distance text) and not a GPS error: a position no tricycle could have
   // reached since the last good one is held back, so one odd fix cannot drag the bar to the end of the trip.
@@ -802,7 +898,8 @@ export const TripMonitoring: React.FC = () => {
   // What the Trip Details panel shows (the same facts the driver's panel shows for this trip)
   const tripDetails = buildTripDetails({
     role: 'passenger',
-    status,
+    // no stage until the database has given one (the copy kept on the phone may be out of date)
+    status: statusKnown ? status : null,
     pickupAddress: booking?.pickup_address,
     dropoffAddress: booking?.dropoff_address,
     isSharedTrip: booking?.is_shared_trip,
@@ -822,10 +919,14 @@ export const TripMonitoring: React.FC = () => {
       {/* 1. The full-screen map, behind everything (the same layout as the New Trip screen) */}
       <MapView
         ref={mapRef}
-        pickupLocation={{
-          lat: pickupLat,
-          lng: pickupLng,
-        }}
+        pickupLocation={
+          pickupKnown
+            ? {
+                lat: pickupLat,
+                lng: pickupLng,
+              }
+            : null
+        }
         dropoffLocation={
           isPreTrip
             ? undefined
@@ -916,39 +1017,16 @@ export const TripMonitoring: React.FC = () => {
 
         {/* Status Pill Badge */}
         <Chip
-          label={
-            status === 'Searching Driver'
-              ? (language === 'tl' ? 'Naghahanap ng pinakamalapit na Tricycle...' : 'Finding nearest tricycle...')
-              : status === 'No Driver Found'
-              ? (language === 'tl' ? 'Walang nahanap na drayber sa ngayon' : 'No driver available right now')
-              : status === 'Driver Assigned' && booking?.is_shared_trip
-              ? (language === 'tl' ? 'May drayber na · Shared Trip' : 'Driver assigned · Shared Trip')
-              : status === 'Driver Assigned' || status === 'Driver En Route'
-              ? (driverKnown
-                  ? (language === 'tl'
-                      ? `Papunta na ang Driver • ${formatDistance(driverToPickupKm)} (~${Math.max(1, Math.round(driverToPickupKm * 3))} min)`
-                      : `Driver en route • ${formatDistance(driverToPickupKm)} (~${Math.max(1, Math.round(driverToPickupKm * 3))} min)`)
-                  : (language === 'tl' ? 'Papunta na ang Driver' : 'Driver en route'))
-              : status === 'Driver Arrived'
-              ? (language === 'tl' ? 'Nandito na ang Tricycle sa Pickup Point!' : 'Tricycle has arrived at the pickup point!')
-              : status === 'Trip Ongoing'
-              ? (language === 'tl' ? 'Bumibiyahe sa Destinasyon' : 'Traveling to destination')
-              : (language === 'tl' ? 'Nakumpleto na ang Biyahe!' : 'Trip Completed!')
-          }
+          label={statusPill.label}
+          icon={statusPill.loading ? <CircularProgress size={14} thickness={5} color="inherit" aria-hidden /> : undefined}
           sx={{
             position: 'absolute',
             top: `calc(var(--safe-area-top) + ${header.height + 20}px)`,
             left: '50%',
             transform: 'translateX(-50%)',
             maxWidth: 'calc(100% - 24px)',
-            backgroundColor:
-              status === 'Searching Driver'
-                ? '#B45309'
-                : status === 'No Driver Found'
-                ? '#DC2626'
-                : status === 'Driver Arrived'
-                ? '#1E8E3E'
-                : '#0F172A',
+            backgroundColor: statusPill.color,
+            '& .MuiChip-icon': { color: '#FFFFFF' },
             color: '#FFFFFF',
             fontWeight: 700,
             fontSize: '13px',
@@ -1015,11 +1093,11 @@ export const TripMonitoring: React.FC = () => {
               </Alert>
             )}
 
-            {status === 'Driver Arrived' && arrivalWait && (
+            {statusKnown && status === 'Driver Arrived' && arrivalWait && (
               <ArrivalWaitCard wait={arrivalWait} language={language} onExtend={handleExtendWait} extending={extendingWait} compact={!sheetExpanded} />
             )}
 
-            {status === 'Arrived at Destination' && (
+            {statusKnown && status === 'Arrived at Destination' && (
               <FareConfirmationCard
                 language={language}
                 state={endState}
@@ -1031,7 +1109,22 @@ export const TripMonitoring: React.FC = () => {
               />
             )}
 
-            {status === 'No Driver Found' ? (
+            {!statusKnown && firstAnswerLate ? (
+              <LoadErrorState
+                compact
+                language={language === 'tl' ? 'tl' : 'en'}
+                message={language === 'tl' ? 'Hindi pa makuha ang detalye ng biyahe. Tingnan ang koneksyon mo.' : 'The trip details have not loaded yet. Check your connection.'}
+                onRetry={() => void pollNowRef.current?.()}
+              />
+            ) : driverCardLoading ? (
+              <DriverCardLoading
+                label={
+                  !statusKnown
+                    ? (language === 'tl' ? 'Kinukuha ang detalye ng biyahe...' : 'Loading trip details...')
+                    : (language === 'tl' ? 'Kinukuha ang detalye ng drayber...' : 'Loading driver details...')
+                }
+              />
+            ) : status === 'No Driver Found' ? (
               <Box role="alert" sx={{ p: 2, backgroundColor: '#FEF2F2', borderRadius: '16px', border: '1.5px solid #FCA5A5', textAlign: 'center' }}>
                 <Typography sx={{ fontWeight: 700, fontSize: '16px', color: '#991B1B' }}>
                   {language === 'tl' ? 'Walang available na drayber sa ngayon' : 'No driver available right now'}
@@ -1106,8 +1199,8 @@ export const TripMonitoring: React.FC = () => {
               />
             )}
 
-            {/* Ride-sharing (Rules 14.2.1, 14.5): the Accept / Decline Shared Match question, and the limited facts about the passenger who shares */}
-            <SharedMatchPanel view={sharedMatch.view} language={language} secondsLeft={sharedMatch.secondsLeft} busy={sharedMatch.busy} errorMessage={sharedMatch.error} onRespond={(accept) => void sharedMatch.respond(accept)} />
+            {/* Ride-sharing (Rule 14.2.1): that a shared ride is being arranged, and the limited facts about the passenger who shares once the driver accepted (no question for this passenger) */}
+            <SharedMatchPanel view={sharedMatch.view} language={language} />
           </Box>
         }
         details={
@@ -1139,7 +1232,8 @@ export const TripMonitoring: React.FC = () => {
           </>
         }
         actions={
-          status !== 'Completed' && status !== 'Cancelled' ? (
+          // nothing to act on until the database has said where the trip is (a Cancel Booking button used to show here while it loaded)
+          statusKnown && status !== 'Completed' && status !== 'Cancelled' ? (
             <>
             <TripSafetyActions
                 bookingId={activeBookingId}
@@ -1239,7 +1333,13 @@ export const TripMonitoring: React.FC = () => {
                 /* Panel comment: once the driver is on the way (or has arrived) the booking can no longer be cancelled. The database refuses it too (ERR_DRIVER_ON_THE_WAY);
                    a driver the system has marked Unreachable can still be left, so the button comes back then. Field test: a driver who is on the way but standing still
                    does not lock the passenger in for ever: the database names the moment the cancel button opens (Rules 8.2 / 8.4) and this screen counts down to it. */
-                <Box role="status" sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, alignItems: 'center', px: 1 }}>
+                <Box role="status" aria-busy={status === 'Driver En Route' && cancelStatus === null} sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, alignItems: 'center', px: 1 }}>
+                  {status === 'Driver En Route' && cancelStatus === null ? (
+                    /* The sentence about cancelling is the database's answer (is the driver moving, is the cancel button locked?). Until the first answer is in there is nothing
+                       true to say, so the line is a placeholder of its own height: the generic "can no longer be cancelled" used to flash up the moment a driver accepted,
+                       before the passenger had asked for anything, and was then replaced by the real sentence. */
+                    <Skeleton variant="text" width="82%" sx={{ fontSize: '13px', lineHeight: 1.5, transform: 'none', mx: 'auto' }} aria-label={say('Sinusuri ang kalagayan ng booking', 'Checking the booking')} />
+                  ) : (
                   <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#475569', textAlign: 'center', lineHeight: 1.5 }}>
                     {status === 'Driver Arrived'
                       ? say('Nasa pickup na ang drayber. Hindi na maaaring ikansela ang booking: lumabas na sa pickup point.', 'Your driver is at the pickup. This booking can no longer be cancelled: please head out to meet them.')
@@ -1252,8 +1352,9 @@ export const TripMonitoring: React.FC = () => {
                             ? 'Your driver has not started moving toward you yet. You cannot cancel just yet.'
                             : 'Your driver has stopped on the way to you. You cannot cancel just yet.'
                         )
-                      : say('Papunta na ang drayber. Hindi na maaaring ikansela ang booking. May problema? Gamitin ang Urgent Safety Report.', 'Your driver is on the way. This booking can no longer be cancelled. Something wrong? Use the Urgent Safety Report.')}
+                      : say('Papunta na sa iyo ang drayber, kaya sarado ang pagkansela habang papunta siya. May problema? Gamitin ang Urgent Safety Report.', 'Your driver is on the way to you, so cancelling is closed while they head to your pickup. Something wrong? Use the Urgent Safety Report.')}
                   </Typography>
+                  )}
                   {status === 'Driver En Route' && cancelStatus?.remainingSeconds != null && (
                     <Typography sx={{ fontSize: '13px', fontWeight: 700, color: '#B45309', textAlign: 'center', lineHeight: 1.5, fontVariantNumeric: 'tabular-nums' }}>
                       {say(

@@ -12,6 +12,7 @@ import {
   FARE_SEAT_CAPACITY,
   formatDistance,
   monotonicNow,
+  usePoller,
 } from '@sakay/shared';
 import { supabase } from '../../services/supabaseClient';
 import { useDriverSession } from '../../contexts/DriverSessionContext';
@@ -21,6 +22,8 @@ import { BookingRequestDialog, type RequestStat } from './BookingRequestDialog';
 
 /** How often the app asks whether a shared-passenger request is waiting (the table is the database's: a driver cannot subscribe to it, so this is the poll) */
 const POLL_MS = 3000;
+/** Online with no open booking yet: a request can only follow his acceptance of a Shared trip, so this is the safety net, not the main path */
+const IDLE_POLL_MS = 8000;
 
 /** What the database says when it refuses an answer, in words a driver can act on. */
 const answerErrorText = (code: string | null, fallback: string | null, tl: boolean): string => {
@@ -78,7 +81,8 @@ export const SharedRequestContext: React.FC<{ request: SharedRequestView; tl: bo
 /**
  * Rule 14.3: the Additional Shared Passenger Request. While the driver is on a Shared Trip, a compatible second booking may be proposed to him; he may Accept or
  * Decline. A single decline is not a strike and the booking returns to standard dispatch; repeated or unreasonable declines may be reviewed by the TODA
- * Administrator. Accepting does not seat the passenger yet: the passenger on board answers next (Rule 14.5). Everything is decided by the database.
+ * Administrator. Accepting adds the passenger to the trip at once, if the match still satisfies every rule: the passenger on board agreed to share when booking
+ * Shared, so nobody is asked again. Everything is decided by the database.
  *
  * It is drawn with the same card as the New Booking Request (BookingRequestDialog), so both requests look and answer alike; what is particular to a shared trip
  * (the passengers already on board, the pickup's gap from the next stop, the extra distance) is added under the route.
@@ -86,7 +90,7 @@ export const SharedRequestContext: React.FC<{ request: SharedRequestView; tl: bo
 export const DriverSharedRequestModal: React.FC = () => {
   const { language } = useLanguage();
   const tl = language === 'tl';
-  const { playIncomingAlert, refreshPresence } = useDriverSession();
+  const { playIncomingAlert, refreshPresence, presence } = useDriverSession();
   const [request, setRequest] = useState<SharedRequestView | null>(null);
   const [receivedAt, setReceivedAt] = useState<number>(0);
   const [, setTick] = useState(0);
@@ -95,7 +99,16 @@ export const DriverSharedRequestModal: React.FC = () => {
   const [toast, setToast] = useState<string>('');
   // the fare the database quotes for the passenger's own distance, kept with the request it belongs to
   const [quoted, setQuoted] = useState<{ matchId: string; fare: number } | null>(null);
+  // the quote for this request could not be had (the card then shows no fare line at all: a figure is never guessed)
+  const [quoteFailedFor, setQuoteFailedFor] = useState<string | null>(null);
   const currentId = useRef<string | null>(null);
+  // Requests this screen has finished with (answered, or run out on the screen). The database keeps a request open through its delivery grace (5 s) and
+  // get_my_shared_request still returns it then, so without this the 3-second poll brought the card back after it had run out.
+  const settledIds = useRef<string[]>([]);
+  const settle = (matchId: string | null | undefined) => {
+    if (!matchId || settledIds.current.includes(matchId)) return;
+    settledIds.current = [...settledIds.current.slice(-19), matchId];
+  };
   // the alert function is recreated by the session on every render: it is read through a ref, so the poll below is not restarted by it
   const alertRef = useRef(playIncomingAlert);
   alertRef.current = playIncomingAlert;
@@ -110,6 +123,7 @@ export const DriverSharedRequestModal: React.FC = () => {
       return;
     }
     if (currentId.current === found.matchId) return;       // the same request: the countdown keeps running
+    if (settledIds.current.includes(found.matchId) || found.secondsRemaining <= 0) return;   // finished on this screen: it stays gone during the grace
     currentId.current = found.matchId;
     setRequest(found);
     setReceivedAt(monotonicNow());
@@ -117,11 +131,18 @@ export const DriverSharedRequestModal: React.FC = () => {
     alertRef.current();
   }, []);
 
+  // A request can only exist for a driver who has an open booking (the host of the trip under way). While he is online with none, he asks only slowly: the app
+  // learns of an accepted booking from the heartbeat, which can be a few seconds behind, and a request must never wait for that (it is out for 20 s). One read at a
+  // time, none while the screen is hidden (it is read the moment the screen is seen again).
+  const hasOpenBooking = presence.openBooking;
+  usePoller(read, { enabled: presence.status === 'online' || hasOpenBooking, intervalMs: () => (hasOpenBooking ? POLL_MS : IDLE_POLL_MS) });
   useEffect(() => {
-    void read();
-    const timer = setInterval(read, POLL_MS);
-    return () => clearInterval(timer);
-  }, [read]);
+    // the trip ended: a card that was still up has nothing to belong to
+    if (!hasOpenBooking && currentId.current) {
+      currentId.current = null;
+      setRequest(null);
+    }
+  }, [hasOpenBooking]);
 
   useEffect(() => {
     if (!request) return;
@@ -143,6 +164,7 @@ export const DriverSharedRequestModal: React.FC = () => {
       })
       .catch(() => {
         /* no fare line: the request can still be answered */
+        if (!cancelled) setQuoteFailedFor(quoteMatchId);
       });
     return () => {
       cancelled = true;
@@ -153,6 +175,7 @@ export const DriverSharedRequestModal: React.FC = () => {
   useEffect(() => {
     // at zero the request simply leaves this screen (the database closes it as a timeout: no strike)
     if (request && secondsLeft <= 0) {
+      settle(request.matchId);
       currentId.current = null;
       setRequest(null);
     }
@@ -162,6 +185,7 @@ export const DriverSharedRequestModal: React.FC = () => {
     if (!request || busy) return;
     setBusy(true);
     setNotice('');
+    settle(request.matchId);
     const result = await respondSharedRequest(supabase, request.matchId, accept);
     setBusy(false);
     if (!result.ok) {
@@ -178,8 +202,8 @@ export const DriverSharedRequestModal: React.FC = () => {
     setToast(
       accept
         ? tl
-          ? 'Naipadala. Hihintayin ang pahintulot ng pasaherong nakasakay. Makikita mo ang pangalawang pasahero kapag pumayag siya.'
-          : 'Sent. The passenger on board must agree first. You will see the second passenger on your trip when they do.'
+          ? 'Naidagdag na ang pangalawang pasahero sa biyahe mo. Susunduin mo siya sa daan.'
+          : 'The second passenger is now on your trip. You will pick them up on the way.'
         : tl
         ? 'Tinanggihan. Walang strike; ibabalik ang booking sa ibang drayber.'
         : 'Declined. No strike; the booking goes back to other drivers.'
@@ -213,6 +237,7 @@ export const DriverSharedRequestModal: React.FC = () => {
           passengerCount={request.passengerCount}
           rideType="shared"
           fare={quoted && quoted.matchId === request.matchId ? quoted.fare : null}
+          fareLoading={!(quoted && quoted.matchId === request.matchId) && quoteFailedFor !== request.matchId && request.estimatedDistanceKm !== null && request.estimatedDistanceKm > 0}
           fareLabel={tl ? 'Tinatayang pamasahe' : 'Estimated fare'}
           pickupAddress={request.pickupAddress}
           dropoffAddress={request.dropoffAddress}

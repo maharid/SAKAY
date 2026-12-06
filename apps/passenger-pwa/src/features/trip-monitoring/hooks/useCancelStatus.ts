@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { monotonicNow, useServerCountdown } from '@sakay/shared';
+import { monotonicNow, startPoller, useServerCountdown } from '@sakay/shared';
 
 import { readCancelStatus, type CancelStatus } from '../../../services/cancelStatusService';
 
@@ -11,7 +11,7 @@ export interface LiveCancelStatus extends CancelStatus {
   unlocked: boolean;
 }
 
-const POLL_MS = 4000;
+const POLL_MS = 5000;
 
 /**
  * Follows "may I cancel?" while a driver is assigned and has not arrived. Asks the database every few seconds, so a refresh, a second phone or a reconnect all see the
@@ -50,12 +50,12 @@ export const useCancelStatus = (bookingId: string | undefined, active: boolean):
         });
       }
     };
-    pollNowRef.current = () => { void poll(); };
-    poll();
-    const timer = setInterval(poll, POLL_MS);
+    // one read at a time, none while the screen is hidden; when the countdown ends it asks at once (utils/poller.ts)
+    const poller = startPoller(poll, { intervalMs: POLL_MS });
+    pollNowRef.current = () => poller.poke();
     return () => {
       stopped = true;
-      clearInterval(timer);
+      poller.stop();
     };
   }, [bookingId, active, beginRequest, apply]);
 

@@ -4,6 +4,7 @@ import InboxOutlinedIcon from '@mui/icons-material/InboxOutlined';
 import SearchOffOutlinedIcon from '@mui/icons-material/SearchOffOutlined';
 import RefreshIcon from '@mui/icons-material/Refresh';
 
+import { TableRowsSkeleton } from '@sakay/shared';
 import { FONT } from '../../styles/density';
 import { PAGE_DIVIDER, PAGE_TEXT, pageCardSx, pageFocusRing, secondaryButtonSx } from '../../styles/pageTheme';
 
@@ -122,15 +123,13 @@ interface DataTableMessageRowProps {
 
 // The one row that replaces the records when there is nothing to list. The three situations look different so nobody mistakes a search with no
 // matches for an empty system, or a slow load for either.
-export const DataTableMessageRow: React.FC<DataTableMessageRowProps> = ({ colSpan, kind, title, hint, loadingText = 'Loading...', onRefresh, isRefreshing = false }) => (
+export const DataTableMessageRow: React.FC<DataTableMessageRowProps> = ({ colSpan, kind, title, hint, loadingText = 'Loading...', onRefresh, isRefreshing = false }) => {
+  // Loading: rows of the same shape as the records that are coming (the table keeps its columns and its height; no spinner in a white gap)
+  if (kind === 'loading') return <TableRowsSkeleton rows={5} columns={colSpan} label={loadingText} />;
+  return (
   <TableRow sx={{ '&:hover': { backgroundColor: 'transparent !important' } }}>
     <TableCell colSpan={colSpan} align="center" sx={{ py: '38px !important' }}>
-      {kind === 'loading' ? (
-        <Box role="status" sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}>
-          <CircularProgress size={21} sx={{ color: 'var(--sakay-orange)' }} />
-          <Typography sx={{ fontSize: FONT.body, color: PAGE_TEXT.secondary }}>{loadingText}</Typography>
-        </Box>
-      ) : (
+      {(
         <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px', maxWidth: 420, mx: 'auto' }}>
           {kind === 'noResults' ? (
             <SearchOffOutlinedIcon aria-hidden sx={{ fontSize: 26, color: '#8A8A90', mb: '4px' }} />
@@ -153,7 +152,8 @@ export const DataTableMessageRow: React.FC<DataTableMessageRowProps> = ({ colSpa
       )}
     </TableCell>
   </TableRow>
-);
+  );
+};
 
 interface CellStackProps {
   primary: React.ReactNode;

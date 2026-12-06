@@ -25,6 +25,7 @@ import {
   type PlaceMarkersHandle,
   OSM_TILE_OPTIONS,
   OSM_TILE_URL,
+  setAttributionInset,
 } from "@sakay/shared";
 import { fetchOwnMarkerProfile } from "../../services/profileService";
 
@@ -222,7 +223,7 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
       center: [effectiveLat, effectiveLng],
       zoom: zoom,
       zoomControl: false,
-      attributionControl: false,
+      attributionControl: true,
       dragging: interactive,
       touchZoom: interactive,
       scrollWheelZoom: interactive,
@@ -232,6 +233,10 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
 
     // The shared base map (utils/mapTiles.ts): OpenStreetMap's single host, and the site's origin as the Referer its tile policy requires (no "Access blocked" tiles)
     L.tileLayer(OSM_TILE_URL, OSM_TILE_OPTIONS).addTo(map);
+    // The credit OpenStreetMap's tile policy requires: bottom left (the map buttons are on the right), lifted above the sheet by the insets (utils/mapAttribution.ts)
+    map.attributionControl.setPrefix(false);
+    map.attributionControl.setPosition('bottomleft');
+    setAttributionInset(map.getContainer(), insetsRef.current?.bottom);
 
     const markersLayer = L.layerGroup().addTo(map);
     markersLayerRef.current = markersLayer;
@@ -320,6 +325,7 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
   // What covers the map changed (a panel grew or shrank): the camera re-frames inside what is left
   useEffect(() => {
     cameraRef.current?.setInsets(insets ?? {});
+    setAttributionInset(mapInstanceRef.current?.getContainer(), insets?.bottom);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [insets?.top, insets?.right, insets?.bottom, insets?.left]);
 

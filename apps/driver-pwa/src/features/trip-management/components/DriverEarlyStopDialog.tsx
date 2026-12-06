@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Radio, RadioGroup, TextField, Typography } from '@mui/material';
-import { DRIVER_EARLY_STOP_REASONS, type DriverEarlyStopReason } from '@sakay/shared';
+import { DialogCloseButton, DRIVER_EARLY_STOP_REASONS, type DriverEarlyStopReason } from '@sakay/shared';
 
 interface DriverEarlyStopDialogProps {
   open: boolean;
@@ -24,7 +24,8 @@ const DriverEarlyStopDialog: React.FC<DriverEarlyStopDialogProps> = ({ open, lan
 
   return (
     <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="xs" slotProps={{ paper: { sx: { borderRadius: '24px', p: 1 } } }}>
-      <DialogTitle sx={{ fontWeight: 700, fontSize: '17px', color: '#0F172A', fontFamily: 'Poppins, sans-serif' }}>{tl ? 'Itigil ang Biyahe Bago ang Destinasyon' : 'Stop the Trip Early'}</DialogTitle>
+      <DialogCloseButton sx={{ position: 'absolute', top: 10, right: 10, zIndex: 1 }} onClick={onClose} disabled={busy} label={tl ? 'Isara' : 'Close'} />
+      <DialogTitle sx={{ fontWeight: 700, fontSize: '17px', color: '#0F172A', fontFamily: 'Poppins, sans-serif', pr: 6 }}>{tl ? 'Itigil ang Biyahe Bago ang Destinasyon' : 'Stop the Trip Early'}</DialogTitle>
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
         <Typography sx={{ fontSize: '13px', color: '#64748B', lineHeight: 1.5, fontFamily: 'Poppins, sans-serif' }}>
           {tl

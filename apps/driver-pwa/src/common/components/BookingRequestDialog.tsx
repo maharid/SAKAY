@@ -3,7 +3,7 @@ import { Alert, Box, Button, Dialog, DialogActions, DialogContent, LinearProgres
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import TimerOutlinedIcon from '@mui/icons-material/TimerOutlined';
-import { TYPOGRAPHY_TOKENS, formatPeso, messageForLanguage, RouteTimeline } from '@sakay/shared';
+import { TYPOGRAPHY_TOKENS, ValueSkeleton, formatPeso, messageForLanguage, RouteTimeline } from '@sakay/shared';
 import { RideTypeBadge, type RideType } from './RideTypeBadge';
 
 /** The seconds left turn urgent (red) for the last stretch, so the time pressure is noticed without a second alert. */
@@ -32,6 +32,8 @@ export interface BookingRequestDialogProps {
   passengerCount: number;
   rideType: RideType;
   fare: number | null;
+  /** The fare is still being worked out: its row is there (with a placeholder) so the card does not grow when the figure arrives */
+  fareLoading?: boolean;
   fareLabel: string;
   pickupAddress: string;
   dropoffAddress: string;
@@ -72,6 +74,7 @@ export const BookingRequestDialog: React.FC<BookingRequestDialogProps> = ({
   passengerCount,
   rideType,
   fare,
+  fareLoading = false,
   fareLabel,
   pickupAddress,
   dropoffAddress,
@@ -173,12 +176,16 @@ export const BookingRequestDialog: React.FC<BookingRequestDialogProps> = ({
         </Box>
 
         {/* The fare is what the driver weighs first (hidden when it could not be worked out: never a made-up figure) */}
-        {fare !== null && (
+        {(fare !== null || fareLoading) && (
           <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 2, mb: 2 }}>
             <Typography sx={{ fontSize: TYPOGRAPHY_TOKENS.fontSize.caption, fontWeight: 700, color: '#64748B' }}>{fareLabel}</Typography>
-            <Typography sx={{ fontSize: TYPOGRAPHY_TOKENS.fontSize.display, fontWeight: 800, color: '#C75000', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', lineHeight: 1.1 }}>
-              {formatPeso(fare)}
-            </Typography>
+            {fare !== null ? (
+              <Typography sx={{ fontSize: TYPOGRAPHY_TOKENS.fontSize.display, fontWeight: 800, color: '#C75000', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', lineHeight: 1.1 }}>
+                {formatPeso(fare)}
+              </Typography>
+            ) : (
+              <ValueSkeleton width={96} height={34} />
+            )}
           </Box>
         )}
 

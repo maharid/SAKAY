@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { startPoller } from "@sakay/shared";
 
 import { supabase } from "../../../services/supabaseClient";
 import { getDispatchStatus, type DispatchPhase, type DispatchStatus } from "../../../services/dispatchService";
@@ -34,25 +35,18 @@ export const useDispatchStatus = (bookingId?: string | null): { status: LiveDisp
     phaseRef.current = null;
     if (!bookingId) return;
 
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const loop = async () => {
-      await refresh();
-      if (stopped) return;
-      timer = setTimeout(loop, phaseRef.current === "ended" ? ENDED_POLL_MS : SEARCHING_POLL_MS);
-    };
-    loop();
+    // One read at a time (the wait starts when the answer arrived), none while the screen is hidden; the pace follows the phase (utils/poller.ts)
+    const poller = startPoller(refresh, { intervalMs: () => (phaseRef.current === "ended" ? ENDED_POLL_MS : SEARCHING_POLL_MS) });
 
     const channel = supabase
       .channel(`dispatch_status_${bookingId}`)
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "booking", filter: `booking_id=eq.${bookingId}` }, () => {
-        refresh();
+        poller.poke();
       })
       .subscribe();
 
     return () => {
-      stopped = true;
-      if (timer) clearTimeout(timer);
+      poller.stop();
       supabase.removeChannel(channel);
     };
   }, [bookingId, refresh]);

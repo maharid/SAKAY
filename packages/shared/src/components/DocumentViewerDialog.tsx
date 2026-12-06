@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, IconButton, Typography } from '@mui/material';
+import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, IconButton, Skeleton, Typography } from '@mui/material';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
@@ -218,8 +218,9 @@ export const DocumentViewerDialog: React.FC<DocumentViewerDialogProps> = ({
     kind === 'image' && !imageFailed ? (
       <Box sx={{ position: 'relative', width: '100%', height: '100%', minHeight: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'auto', backgroundColor: '#111114' }}>
         {imageLoading && (
-          <Box sx={{ position: 'absolute', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
-            <CircularProgress size={28} sx={{ color: ACCENT }} />
+          // a page-shaped placeholder where the document will be (it keeps the viewer's size; nothing jumps when the picture arrives)
+          <Box role="status" sx={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '10px', p: '24px' }}>
+            <Skeleton variant="rounded" animation="wave" sx={{ width: 'min(100%, 420px)', height: '70%', minHeight: 180, bgcolor: 'rgba(255,255,255,0.09)' }} />
             <Typography sx={{ fontSize: '13px', color: '#D4D4D8' }}>Loading the photo...</Typography>
           </Box>
         )}
@@ -258,7 +259,7 @@ export const DocumentViewerDialog: React.FC<DocumentViewerDialogProps> = ({
 
   const emptyState = (heading: string, text: string, loading?: boolean) => (
     <Box sx={{ width: '100%', minHeight: 300, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '8px', textAlign: 'center', p: '24px' }}>
-      {loading ? <CircularProgress size={28} sx={{ color: ACCENT }} /> : <ImageNotSupportedOutlinedIcon aria-hidden sx={{ fontSize: 36, color: '#8A8A90' }} />}
+      {loading ? <Skeleton variant="rounded" animation="wave" sx={{ width: 'min(100%, 320px)', height: 160, bgcolor: 'rgba(255,255,255,0.09)' }} /> : <ImageNotSupportedOutlinedIcon aria-hidden sx={{ fontSize: 36, color: '#8A8A90' }} />}
       <Typography sx={{ fontSize: '14px', fontWeight: 700, color: INK }}>{heading}</Typography>
       <Typography sx={{ fontSize: '13px', color: MUTED, maxWidth: 360 }}>{text}</Typography>
     </Box>

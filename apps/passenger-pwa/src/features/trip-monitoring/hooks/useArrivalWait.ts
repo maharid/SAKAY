@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { monotonicNow, useServerCountdown } from '@sakay/shared';
+import { monotonicNow, startPoller, useServerCountdown } from '@sakay/shared';
 
 import { extendArrivalWait, readArrivalWait, type ArrivalWait } from '../../../services/arrivalWaitService';
 
@@ -63,11 +63,11 @@ export const useArrivalWait = (
       }
       take(bookingId, reading.wait, request);
     };
-    poll();
-    const timer = setInterval(poll, POLL_MS);
+    // one read at a time, none while the screen is hidden (utils/poller.ts)
+    const poller = startPoller(poll, { intervalMs: POLL_MS });
     return () => {
       stopped = true;
-      clearInterval(timer);
+      poller.stop();
     };
   }, [bookingId, active, beginRequest, take]);
 

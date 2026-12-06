@@ -1,91 +1,63 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
-import { fetchSharedMatchState, respondSharedMatch, type SharedMatchView } from '../utils/sharedMatch';
-import { monotonicNow } from '../utils/serverDeadlineClock';
+import { fetchSharedMatchState, type SharedMatchView } from '../utils/sharedMatch';
 import type { RpcCapableClient } from '../utils/restrictionUtils';
+import { usePoller } from './usePoller';
 
-/** How often a passenger's screen asks the database where the pairing of the booking stands (nothing is kept on the phone: the database is the only truth) */
-const POLL_MS = 2500;
+/**
+ * How often a passenger's screen asks the database where the pairing of the booking stands (nothing is kept on the phone: the database is the only truth). The pace
+ * follows what is going on: faster only while a driver is being asked to take the second passenger (his window is 20 s), slower while a match is simply under way.
+ * A change the screen already knows about (its booking row changed) asks at once through refresh().
+ */
+const POLL_PROPOSED_MS = 3000;
+const POLL_SEARCHING_MS = 4000;
+const POLL_WATCHING_MS = 8000;
+const POLL_MATCHED_MS = 10_000;
+
+export interface SharedMatchOptions {
+  /** This booking is still looking for its driver (the second passenger's search): a proposal can appear any moment, so it asks a little faster */
+  searching?: boolean;
+}
 
 export interface LiveSharedMatch {
   view: SharedMatchView | null;
-  /** Whole seconds left to answer the first passenger's consent (Rule 14.5), counted down from the database's figure; null while no answer is awaited */
-  secondsLeft: number | null;
-  /** Asks the database now (after an answer), and returns what it said (null when it could not be read) */
-  refresh: () => Promise<SharedMatchView | null>;
-  /** Accept Shared Match (true) / Decline Shared Match (false) for the match this booking is asked about; a second tap while one is being saved is ignored */
-  respond: (accept: boolean) => Promise<void>;
-  /** An answer is being saved */
-  busy: boolean;
-  /** The database's own sentence when the last answer was refused (too late, no longer open...), else null */
-  error: string | null;
+  /** Asks the database now (a realtime change of the booking, a button the person pressed). Coalesced with a read in progress. */
+  refresh: () => void;
 }
 
 /**
- * Follows the ride-sharing state of ONE booking (Rules 14.2.1, 14.5, 6.5): whether matching is still open, whether a second passenger is being asked, and - only
- * while a match awaits consent or is confirmed - the limited facts about the other passenger. `active` turns it on while the booking is searching, assigned, at
- * the pickup or under way. The answer is the database's; this hook adds no rule.
+ * Follows the ride-sharing state of ONE booking (Rules 14.2.1, 6.5): whether matching is still open, whether a driver is being asked to take a second passenger, and
+ * - once a match is confirmed by the driver's Accept - the limited facts about the other passenger. The first passenger is never asked to answer anything: they agreed
+ * to share when they booked Shared. `active` turns it on while the booking is searching, assigned, at the pickup or under way. The answer is the database's; this hook
+ * adds no rule.
  */
-export function useSharedMatch(client: RpcCapableClient, bookingId: string | null | undefined, active: boolean): LiveSharedMatch {
-  const [latest, setLatest] = useState<{ bookingId: string; view: SharedMatchView; receivedAt: number } | null>(null);
-  const [, setTick] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const busyRef = useRef(false);
+export function useSharedMatch(client: RpcCapableClient, bookingId: string | null | undefined, active: boolean, options: SharedMatchOptions = {}): LiveSharedMatch {
+  const searchingRef = useRef(Boolean(options.searching));
+  searchingRef.current = Boolean(options.searching);
+  const [latest, setLatest] = useState<{ bookingId: string; view: SharedMatchView } | null>(null);
   const idRef = useRef<string | null | undefined>(bookingId);
   idRef.current = bookingId;
   const clientRef = useRef(client);
   clientRef.current = client;
+  const viewRef = useRef<SharedMatchView | null>(null);
 
-  const read = useCallback(async (): Promise<SharedMatchView | null> => {
+  const read = useCallback(async (): Promise<void> => {
     const id = idRef.current;
-    if (!id) return null;
+    if (!id) return;
     const view = await fetchSharedMatchState(clientRef.current, id);
-    if (!view || idRef.current !== id) return null;          // a failed read changes nothing: the last answer stays on the screen
-    setLatest({ bookingId: id, view, receivedAt: monotonicNow() });
-    return view;
+    if (!view || idRef.current !== id) return;             // a failed read changes nothing: the last answer stays on the screen
+    viewRef.current = view;
+    setLatest({ bookingId: id, view });
   }, []);
 
-  useEffect(() => {
-    if (!bookingId || !active) return;
-    let stopped = false;
-    const poll = () => {
-      if (!stopped) void read();
-    };
-    poll();
-    const timer = setInterval(poll, POLL_MS);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
-  }, [bookingId, active, read]);
+  const pace = useCallback((): number => {
+    const v = viewRef.current;
+    if (v?.state === 'proposed') return POLL_PROPOSED_MS;
+    if (v?.state === 'matched') return POLL_MATCHED_MS;
+    return searchingRef.current ? POLL_SEARCHING_MS : POLL_WATCHING_MS;
+  }, []);
 
+  const poke = usePoller(read, { enabled: Boolean(bookingId) && active, resetKey: bookingId ?? null, intervalMs: pace });
   const current = active && bookingId && latest?.bookingId === bookingId ? latest : null;
-  const waiting = current !== null && current.view.secondsRemaining !== null && current.view.state === 'awaiting_my_consent';
-  // one tick a second only while a consent is being awaited
-  useEffect(() => {
-    if (!waiting) return;
-    const timer = setInterval(() => setTick((n) => (n + 1) % 1_000_000), 1000);
-    return () => clearInterval(timer);
-  }, [waiting]);
-
-  const secondsLeft = waiting && current
-    ? Math.max(0, Math.round((current.view.secondsRemaining as number) - (monotonicNow() - current.receivedAt) / 1000))
-    : null;
-  const matchId = current ? current.view.matchId : null;
-  const respond = useCallback(
-    async (accept: boolean): Promise<void> => {
-      if (!matchId || busyRef.current) return;
-      busyRef.current = true;
-      setBusy(true);
-      setError(null);
-      const result = await respondSharedMatch(clientRef.current, matchId, accept);
-      if (!result.ok) setError(result.error);
-      await read();                                         // whatever the answer was, the database says where things stand now
-      busyRef.current = false;
-      setBusy(false);
-    },
-    [matchId, read]
-  );
-  return { view: current ? current.view : null, secondsLeft, refresh: read, respond, busy, error };
+  return { view: current ? current.view : null, refresh: poke };
 }
