@@ -1,7 +1,32 @@
 import { createClient } from "@supabase/supabase-js";
 
-const supabaseUrl = "https://thxcltvgwwluvsfpciyr.supabase.co";
-const supabaseAnonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRoeGNsdHZnd3dsdXZzZnBjaXlyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQyODE4NDQsImV4cCI6MjA5OTg1Nzg0NH0.wDqoMM8RoZKgJPbIBU2xDu8GWCqYpNDlR1V9JKd7Voo";
+// THIS SCRIPT WRITES: it signs a test passenger up in the Auth of the project it points at and inserts a booking.
+// It no longer has a project built in. It runs only against a project you name, and only when you repeat that project's id:
+//
+//   SAKAY_SCRIPT_SUPABASE_URL=https://<project-id>.supabase.co
+//   SAKAY_SCRIPT_SUPABASE_ANON_KEY=<that project's anon key>
+//   node test_db_booking.js --confirm-project <project-id>
+//
+// Use the SAKAY-Demo project or a local test project. Never the production project.
+const supabaseUrl = process.env.SAKAY_SCRIPT_SUPABASE_URL;
+const supabaseAnonKey = process.env.SAKAY_SCRIPT_SUPABASE_ANON_KEY;
+const confirmIndex = process.argv.indexOf("--confirm-project");
+const confirmedProject = confirmIndex >= 0 ? process.argv[confirmIndex + 1] : null;
+const targetProject = (() => {
+  try {
+    return new URL(supabaseUrl ?? "").hostname.split(".")[0];
+  } catch {
+    return null;
+  }
+})();
+if (!supabaseUrl || !supabaseAnonKey || !targetProject || confirmedProject !== targetProject) {
+  console.error(
+    "STOP: nothing was contacted. Set SAKAY_SCRIPT_SUPABASE_URL and SAKAY_SCRIPT_SUPABASE_ANON_KEY for a TEST project and pass --confirm-project <project-id> (the id in that URL)." +
+      " This script creates a user and a booking; it must never be pointed at the production project."
+  );
+  process.exit(1);
+}
+console.log(`Target project: ${targetProject} (confirmed on the command line)`);
 
 const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
