@@ -1,0 +1,74 @@
+/* Design tokens of the public SAKAY website (revision 4: the system of the owner's reference image, in SAKAY's own colours).
+   The page is white. Cards are a warm off-white or a very light orange tint with a hairline border and a soft shadow. SAKAY orange (#FF6600) guides the eye: buttons, number badges,
+   icons, small highlights and a warm light behind the product screens. It never fills a section. Brand colours and typeface are the ones of the apps (orange, Poppins). */
+:root {
+  /* Colour. Every solid orange that carries words is --orange-fill with WHITE type. White on the bright #FF6600 is only 2.9:1 (fails WCAG AA), so the bright orange is kept for marks
+     without words (dots, the light behind screens) and for the brand's drawings. */
+  --orange: #ff6600;
+  --orange-fill: #c44f00;        /* behind words: white is 4.7:1. The burnt orange the TODA and LGU portals use for their active items, a shade deeper */
+  --orange-fill-hover: #a94400;  /* its hover: white is 5.9:1 */
+  --orange-hover: #e65c00;       /* the button's hover: ink on it is 5:1 */
+  --orange-deep: #b84400;        /* orange as text or a line on white, sand or peach: 5.4:1, 5.0:1, 5.4:1 */
+  --ink: #1b1612;                /* road ink, the warm black of Toto's horns and vest outline: 17:1 on white */
+  --ink-soft: #5a4f46;           /* secondary text: 7.5:1 on white, 6.9:1 on sand, 6.8:1 on peach */
+  --paper: #ffffff;
+  --orange-light: #ff8a3d;       /* orange as text on the charcoal footer: 7.5:1 */
+  --on-ink: #f4eee6;             /* warm white on the charcoal footer: 15.6:1 */
+  --on-ink-soft: #b0a497;        /* secondary text on charcoal: 7.3:1 */
+  --sand: #f7f3ee;               /* the warm off-white of cards */
+  --sand-deep: #ede6dd;          /* a step deeper: inner panels and the rim of a sand card */
+  --peach: #fff1e6;              /* the very light orange tint of the cards that are meant to draw the eye */
+  --peach-deep: #ffdcc3;         /* the deeper end of that tint, and the atmosphere of the first screen */
+  --glow: rgba(255, 102, 0, 0.18);
+  --sun: #ffc13b;                /* the yellow of the illustrations, used on drawings only */
+  --rule: rgba(27, 22, 18, 0.09);
+  --rule-strong: rgba(27, 22, 18, 0.5);
+
+  /* Type: Poppins only (the brand face), self-hosted */
+  --font: 'Poppins', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --text-body: 1rem;
+  --text-lead: clamp(1rem, 0.95rem + 0.3vw, 1.1875rem);
+  --text-small: 0.875rem;
+  --text-h1: clamp(2.5rem, 1.1rem + 4.4vw, 4.25rem);
+  --text-h2: clamp(1.875rem, 1.2rem + 2.1vw, 2.875rem);
+  --text-h3: 1.1875rem;
+  --measure: 38rem;
+
+  /* Space (8px rhythm, generous) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4.5rem;
+  --section-y: clamp(4rem, 2rem + 6vw, 7rem);
+  --gutter: clamp(1.25rem, 0.5rem + 3.5vw, 3rem);
+  --container: 75rem;
+  --header-h: 4.25rem;
+
+  /* Shape: one family of radii, so every surface belongs to the same set */
+  --radius-pill: 999px;          /* buttons and role pills only */
+  --radius-card: 1.5rem;         /* every card */
+  --radius-inner: 1rem;          /* a piece of a screen, an inner panel */
+  --radius-panel: 2rem;          /* the panels that hold a product screen or the access cards */
+  --radius-frame: 1rem;                     /* a browser window */
+
+  /* Depth: borders do most of the work; shadows are soft and used where something lifts off the page */
+  --border: 1px solid var(--rule);
+  --shadow-card: 0 1px 2px rgba(27, 22, 18, 0.04), 0 16px 32px -22px rgba(27, 22, 18, 0.28);
+  --shadow-lift: 0 2px 4px rgba(27, 22, 18, 0.05), 0 22px 40px -22px rgba(27, 22, 18, 0.34);
+  --shadow-device: 0 28px 48px -26px rgba(27, 22, 18, 0.45), 0 10px 18px -12px rgba(27, 22, 18, 0.24);
+  --shadow-header: 0 1px 0 var(--rule);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 160ms;
+  --dur: 280ms;
+
+  /* Layers */
+  --z-menu: 30;
+  --z-header: 40;
+  --z-skip: 50;
+}

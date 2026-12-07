@@ -1,0 +1,464 @@
+/* Wider layouts. Mobile first: the base rules are in components.css, these only add. Breakpoints: 40rem (large phone), 48rem (tablet), 62rem (desktop), 80rem (large desktop). */
+
+html:has(.hero) {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:has(.hero) {
+    scroll-behavior: auto;
+  }
+}
+
+@media (min-width: 40rem) {
+  /* the picture stands at the outer edge of its message, level with its heading */
+  .why__stance {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: var(--space-6);
+  }
+
+  .why__toto {
+    order: 0;
+    width: 11rem;
+    margin-top: 0.25rem;
+  }
+
+  .site-footer__top {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .site-footer__col--contact {
+    grid-column: auto;
+  }
+
+  .hero__phone--left,
+  .hero__phone--right {
+    display: block;
+  }
+
+  /* the phone cards: the phone at the right, the readable piece at the lower left */
+  .part__art--phone {
+    display: block;
+    min-height: 17rem;
+    padding: 0;
+  }
+
+  .part__art--phone .part__piece {
+    position: absolute;
+    width: min(20rem, calc(100% - 9.5rem - 2.5 * var(--space-5)));
+  }
+
+  .part__art--phone .part__device {
+    position: absolute;
+    order: 0;
+    width: 9.5rem;
+    margin: 0;
+  }
+
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tile {
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
+    grid-template-areas:
+      'art text'
+      'action action';
+    row-gap: var(--space-4);
+  }
+
+  .tile__art {
+    width: 5.5rem;
+    height: 5.5rem;
+  }
+
+  .tile__lockup {
+    width: 5.5rem;
+  }
+
+}
+
+@media (min-width: 48rem) {
+  .strip__parts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  /* the features: a pair, then wide cards */
+  .bento {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .bento__card--tracking,
+  .bento__card--fare,
+  .bento__card--dispatch,
+  .bento__card--records {
+    grid-column: 1 / -1;
+  }
+
+  .bento__card--tracking {
+    min-height: 36rem;
+  }
+
+  .bento__card--fare .bento__text,
+  .bento__card--records .bento__text,
+  .bento__card--dispatch .bento__text {
+    max-width: min(26rem, 48%);
+  }
+
+  .bento__phone--wide {
+    --bezel: 0.5rem;
+    top: 2.5rem;
+    right: 3rem;
+    width: 12.5rem;
+  }
+
+  .bento__art--fare {
+    right: auto;
+    width: min(24rem, 52%);
+  }
+
+  .bento__art--records {
+    position: absolute;
+    top: var(--space-5);
+    right: var(--space-5);
+    bottom: var(--space-5);
+    left: auto;
+    width: min(27rem, 48%);
+    height: auto;
+    margin: 0;
+  }
+
+  .bento__art--dispatch {
+    position: absolute;
+    top: 2rem;
+    right: var(--space-5);
+    bottom: auto;
+    left: auto;
+    width: min(26rem, 46%);
+    min-height: 0;
+    margin: 0;
+  }
+
+  /* the steps, with reduced motion or without the script: marker, words and the step's own phone in one row */
+  .story[data-mode='static'] .story__step {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 0.9fr);
+    column-gap: var(--space-5);
+  }
+
+  .story[data-mode='static'] .story__visual {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .story[data-mode='static'] .story__text {
+    align-self: start;
+  }
+
+  .audiences {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* the survey's figures in three ruled columns */
+  .why__figures {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .why__figure {
+    padding-right: var(--space-5);
+  }
+
+  .why__figure + .why__figure {
+    padding-left: var(--space-5);
+    border-left: 1px solid var(--rule);
+  }
+
+  .reach__list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  /* Toto at the lower right, the words in their own column beside the head */
+  .contact__panel {
+    --toto: 24rem;
+    padding-bottom: clamp(1.75rem, 1rem + 3vw, 3.5rem);
+  }
+
+  .contact__copy {
+    max-width: calc(100% - var(--toto) * 0.74);
+  }
+}
+
+@media (min-width: 62rem) {
+  /* the problem: heading and lead as a spread; the records beside where SAKAY stands */
+  .why__head {
+    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+    gap: var(--space-8);
+    align-items: end;
+  }
+
+  /* two equal columns, level at the top */
+  .why__body {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    column-gap: var(--space-8);
+  }
+
+  .why__stance {
+    column-gap: var(--space-5);
+  }
+
+  .why__toto {
+    width: clamp(8rem, 12vw, 11rem);
+  }
+
+  .status__layout {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    gap: var(--space-8);
+    align-items: start;
+  }
+
+  .contact__panel {
+    --toto: clamp(26rem, 38vw, 34rem);
+    min-height: 25rem;
+  }
+
+  /* the footer in one row: the project, then its three columns */
+  .site-footer__top {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 2fr) minmax(0, 2fr) minmax(0, 3fr);
+  }
+
+  .site-footer__id {
+    grid-column: auto;
+  }
+
+  /* header: brand, links, one button */
+  .site-header__inner {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: var(--space-5);
+  }
+
+  .menu-toggle {
+    display: none;
+  }
+
+  .site-nav {
+    display: block;
+    position: static;
+    max-height: none;
+    padding: 0;
+    overflow: visible;
+    background: transparent;
+    border-top: 0;
+    box-shadow: none;
+    justify-self: center;
+  }
+
+  .site-nav[data-open='true'] {
+    animation: none;
+  }
+
+  .site-nav__list {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .site-nav__link {
+    min-height: 2.5rem;
+    padding: 0 0.875rem;
+    border-bottom: 0;
+    border-radius: var(--radius-pill);
+    font-size: 0.875rem;
+    transition: background-color var(--dur-fast) var(--ease-out);
+  }
+
+  .site-nav__link:hover {
+    background: rgba(27, 22, 18, 0.06);
+  }
+
+  .site-nav__link[aria-current='location'] {
+    background: var(--peach);
+    color: var(--orange-deep);
+  }
+
+  .site-nav__cta {
+    display: none;
+  }
+
+  .site-header__cta {
+    display: inline-flex;
+  }
+
+  /* hero */
+  .hero__phones {
+    --wc: clamp(15rem, 22vw, 20rem);
+  }
+
+  .hero__phone--center {
+    --bezel: 0.55rem;
+  }
+
+  .hero__phone--left,
+  .hero__phone--right {
+    --bezel: 0.45rem;
+  }
+
+  /* the four parts in a row: the sentence, a rule, the four pills */
+  .strip__inner {
+    grid-template-columns: 17rem minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+
+  .strip__parts {
+    padding-left: var(--space-6);
+    border-left: 1px solid var(--rule);
+  }
+
+  /* the features: three columns, the trip card tall on the right, the fare and the records wide */
+  .features {
+    padding-top: calc(var(--section-y) * 0.85);
+  }
+
+  .bento {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: 28rem;
+    gap: 1.25rem;
+  }
+
+  .bento__card {
+    min-height: 0;
+  }
+
+  .bento__card--tracking {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    min-height: 0;
+  }
+
+  .bento__card--fare {
+    grid-column: 1 / span 2;
+    grid-row: 2;
+  }
+
+  .bento__card--dispatch {
+    grid-column: 1;
+    grid-row: 3;
+  }
+
+  .bento__card--records {
+    grid-column: 2 / span 2;
+    grid-row: 3;
+  }
+
+  /* the narrow card is not a wide one: its title and its piece stack again */
+  .bento__card--dispatch .bento__text {
+    max-width: none;
+  }
+
+  .bento__art--dispatch {
+    position: relative;
+    top: auto;
+    right: auto;
+    width: auto;
+    min-height: 9rem;
+    margin-top: var(--space-5);
+  }
+
+  .bento__phone--tall {
+    --bezel: 0.55rem;
+    top: 10.75rem;
+    width: min(16.5rem, 70%);
+    margin-left: calc(min(16.5rem, 70%) / -2);
+  }
+
+  /* the chain in a row */
+  .chain-line {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+
+  .chain-line__link {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+    padding-top: var(--space-4);
+    border-top: 2px solid var(--peach-deep);
+    font-size: 0.875rem;
+  }
+
+  /* the four parts: 7 and 5, then 6 and 6, then the meeting place of the two portals */
+  .parts {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 1.25rem;
+  }
+
+  .part--lgu {
+    grid-column: span 7;
+  }
+
+  .part--toda {
+    grid-column: span 5;
+  }
+
+  .part--driver,
+  .part--passenger {
+    grid-column: span 6;
+  }
+
+  .reach {
+    grid-column: 1 / -1;
+    padding: var(--space-6);
+  }
+
+  /* the groups: four cards of two heights standing on one line */
+  .audiences {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: end;
+    gap: 1.25rem;
+  }
+
+  .audience:nth-child(odd) {
+    min-height: 24rem;
+  }
+
+  .audience:nth-child(even) {
+    min-height: 20rem;
+  }
+
+  /* with reduced motion on a wide screen the steps stay cards, each with its phone and the pieces of its screen at rest */
+  .story[data-mode='static'] .story__visual--phone {
+    width: 100%;
+    padding-left: 54%;
+  }
+
+  .story[data-mode='static'] .story__pieces {
+    display: block;
+  }
+}
+
+@media (min-width: 80rem) {
+  .tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .tile {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas:
+      'art'
+      'text'
+      'action';
+    row-gap: var(--space-4);
+  }
+
+  .tile__art {
+    width: 4.5rem;
+    height: 4.5rem;
+  }
+
+  .tile__lockup {
+    width: 7rem;
+  }
+}

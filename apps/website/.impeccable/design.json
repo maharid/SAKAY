@@ -1,0 +1,560 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-07T15:00:00.000Z",
+  "title": "Design System: SAKAY Public Website",
+  "extensions": {
+    "colorMeta": {
+      "orange": {
+        "role": "primary",
+        "displayName": "SAKAY Orange",
+        "canonical": "#ff6600",
+        "tonalRamp": [
+          "#331400",
+          "#5c2400",
+          "#8f3800",
+          "#c24d00",
+          "#ff6600",
+          "#ff8c40",
+          "#ffb98a",
+          "#ffe3d1"
+        ]
+      },
+      "orange-fill": {
+        "role": "primary",
+        "displayName": "Fill Orange",
+        "canonical": "#c44f00",
+        "tonalRamp": [
+          "#2b1100",
+          "#4f2000",
+          "#7d3200",
+          "#a94400",
+          "#c44f00",
+          "#e6752b",
+          "#f5b184",
+          "#fde7d8"
+        ]
+      },
+      "orange-fill-hover": {
+        "role": "primary",
+        "displayName": "Fill Orange Pressed",
+        "canonical": "#a94400",
+        "tonalRamp": [
+          "#250f00",
+          "#431b00",
+          "#6b2b00",
+          "#8c3800",
+          "#a94400",
+          "#d0691f",
+          "#eea777",
+          "#fbe2d1"
+        ]
+      },
+      "orange-deep": {
+        "role": "primary",
+        "displayName": "Deep Orange",
+        "canonical": "#b84400",
+        "tonalRamp": [
+          "#2b1000",
+          "#4d1c00",
+          "#7a2e00",
+          "#b84400",
+          "#d65a14",
+          "#ee8450",
+          "#f6b697",
+          "#fce3d6"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Road Ink",
+        "canonical": "#1b1612",
+        "tonalRamp": [
+          "#0d0b09",
+          "#1b1612",
+          "#3b2f25",
+          "#5a4f46",
+          "#7d726a",
+          "#a49a92",
+          "#cfc7c0",
+          "#ece8e4"
+        ]
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "Soft Ink",
+        "canonical": "#5a4f46",
+        "tonalRamp": [
+          "#1b1612",
+          "#35302a",
+          "#4a4039",
+          "#5a4f46",
+          "#7a6f66",
+          "#9c928a",
+          "#c3bbb4",
+          "#e6e1dc"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#6e6e6e",
+          "#8c8c8c",
+          "#a8a8a8",
+          "#c4c4c4",
+          "#dcdcdc",
+          "#eeeeee",
+          "#f7f7f7",
+          "#ffffff"
+        ]
+      },
+      "sand": {
+        "role": "neutral",
+        "displayName": "Sand",
+        "canonical": "#f7f3ee",
+        "tonalRamp": [
+          "#6b6359",
+          "#8a8176",
+          "#a89f94",
+          "#c4bcb2",
+          "#d8cdc1",
+          "#ede6dd",
+          "#f7f3ee",
+          "#faf8f5"
+        ]
+      },
+      "sand-deep": {
+        "role": "neutral",
+        "displayName": "Sand Deep",
+        "canonical": "#ede6dd",
+        "tonalRamp": [
+          "#5f574d",
+          "#7e756a",
+          "#9c9388",
+          "#b9b0a5",
+          "#d8cdc1",
+          "#ede6dd",
+          "#f7f3ee",
+          "#fbf9f6"
+        ]
+      },
+      "peach": {
+        "role": "secondary",
+        "displayName": "Peach",
+        "canonical": "#fff1e6",
+        "tonalRamp": [
+          "#8f3800",
+          "#c26a30",
+          "#e8935c",
+          "#ffb98a",
+          "#ffdcc3",
+          "#ffe7d4",
+          "#fff1e6",
+          "#fff8f2"
+        ]
+      },
+      "peach-deep": {
+        "role": "secondary",
+        "displayName": "Peach Deep",
+        "canonical": "#ffdcc3",
+        "tonalRamp": [
+          "#7a2e00",
+          "#b85a20",
+          "#e8844a",
+          "#ffb98a",
+          "#ffcba6",
+          "#ffdcc3",
+          "#ffe7d4",
+          "#fff1e6"
+        ]
+      },
+      "glow": {
+        "role": "secondary",
+        "displayName": "Screen Glow",
+        "canonical": "rgba(255, 102, 0, 0.18)",
+        "tonalRamp": [
+          "#ff6600",
+          "#ff8533",
+          "#ffa366",
+          "#ffc299",
+          "#ffd9bf",
+          "#ffe3d1",
+          "#fff0e6",
+          "#fff8f2"
+        ]
+      },
+      "sun": {
+        "role": "tertiary",
+        "displayName": "Sun Yellow (drawings only)",
+        "canonical": "#ffc13b",
+        "tonalRamp": [
+          "#3d2d00",
+          "#665000",
+          "#8f7000",
+          "#c79100",
+          "#ffc13b",
+          "#ffd36e",
+          "#ffe5a3",
+          "#fff4d6"
+        ]
+      },
+      "on-ink": {
+        "role": "neutral",
+        "displayName": "Warm White on Ink",
+        "canonical": "#f4eee6",
+        "tonalRamp": [
+          "#3a342d",
+          "#5f574d",
+          "#877d71",
+          "#ada294",
+          "#cdc3b6",
+          "#e4dbd0",
+          "#f4eee6",
+          "#fbf8f4"
+        ]
+      },
+      "on-ink-soft": {
+        "role": "neutral",
+        "displayName": "Soft Text on Ink",
+        "canonical": "#b0a497",
+        "tonalRamp": [
+          "#2c2722",
+          "#48413a",
+          "#665d54",
+          "#877d71",
+          "#b0a497",
+          "#c8beb3",
+          "#ded7ce",
+          "#f1ede7"
+        ]
+      },
+      "orange-light": {
+        "role": "primary",
+        "displayName": "Orange Text on Ink",
+        "canonical": "#ff8a3d",
+        "tonalRamp": [
+          "#331400",
+          "#5c2400",
+          "#8f3800",
+          "#c44f00",
+          "#ff6600",
+          "#ff8a3d",
+          "#ffb98a",
+          "#ffe3d0"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The hero H1 only; centred, max 17ch."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section H2, centred."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "H3."
+      },
+      "lead": {
+        "displayName": "Lead",
+        "purpose": "The sentence under a heading, in soft ink, max 38rem."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Reading text."
+      },
+      "small": {
+        "displayName": "Small",
+        "purpose": "Captions, source notes, footer."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Buttons, pills and tile actions."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card",
+        "value": "0 1px 2px rgba(27,22,18,0.04), 0 16px 32px -22px rgba(27,22,18,0.28)",
+        "purpose": "Live access tiles."
+      },
+      {
+        "name": "lift",
+        "value": "0 2px 4px rgba(27,22,18,0.05), 0 22px 40px -22px rgba(27,22,18,0.34)",
+        "purpose": "Screen pieces, browser windows, hovered tiles."
+      },
+      {
+        "name": "device",
+        "value": "0 28px 48px -26px rgba(27,22,18,0.45), 0 10px 18px -12px rgba(27,22,18,0.24)",
+        "purpose": "Phones."
+      },
+      {
+        "name": "accent-button",
+        "value": "0 12px 24px -16px rgba(230,92,0,0.8)",
+        "purpose": "The primary button."
+      },
+      {
+        "name": "header",
+        "value": "0 1px 0 rgba(27,22,18,0.09)",
+        "purpose": "Rule under the scrolled header."
+      },
+      {
+        "name": "menu",
+        "value": "0 24px 32px -24px rgba(27,22,18,0.4)",
+        "purpose": "The mobile menu sheet."
+      },
+      {
+        "name": "header-blur",
+        "value": "backdrop-filter: saturate(180%) blur(18px) over rgba(255,255,255,0.82)",
+        "purpose": "The scrolled header veil; the only blur."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Every transition."
+      },
+      {
+        "name": "dur-fast",
+        "value": "160ms",
+        "purpose": "Button, nav, arrow and marker states."
+      },
+      {
+        "name": "dur",
+        "value": "280ms",
+        "purpose": "Header veil, step opening, screen and piece changes, tile lift, menu."
+      },
+      {
+        "name": "parallax",
+        "value": "transform: translate3d(0, var(--py), 0); capped 20-40px; (min-width: 62rem) and (prefers-reduced-motion: no-preference)",
+        "purpose": "Hero phones and contours, bento phones and pieces, part screens and pieces, access panel contours; never text or controls."
+      },
+      {
+        "name": "story-drift",
+        "value": "transform: translate3d(0, clamp(-9rem, (var(--u) - var(--i) - 0.5) * var(--k) * -1px, 9rem), 0); k = 70 and 130",
+        "purpose": "The two pieces beside the pinned phone; the hook only reads the scroll position."
+      },
+      {
+        "name": "story-modes",
+        "value": "sticky: (min-width: 62rem) and (min-height: 38rem) and (prefers-reduced-motion: no-preference), pinned for 150svh; static: everything else",
+        "purpose": "A panel that follows the step reached, or every step open with its own phone."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "40rem"
+      },
+      {
+        "name": "md",
+        "value": "48rem"
+      },
+      {
+        "name": "lg",
+        "value": "62rem"
+      },
+      {
+        "name": "xl",
+        "value": "80rem"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Accent Button",
+      "kind": "button",
+      "refersTo": "button-accent",
+      "description": "The primary action: a deep orange pill with white type.",
+      "html": "<a class=\"ds-btn-accent\" href=\"#\">Open SAKAY</a>",
+      "css": ".ds-btn-accent { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: 0 1.5rem; border: 1px solid transparent; border-radius: 999px; font-family: Poppins, 'Segoe UI', system-ui, sans-serif; font-size: 0.9375rem; font-weight: 600; line-height: 1.25; text-decoration: none; background: #c44f00; color: #ffffff; box-shadow: 0 12px 24px -16px rgba(230,92,0,0.8); transition: background-color 160ms cubic-bezier(0.16,1,0.3,1), transform 160ms cubic-bezier(0.16,1,0.3,1); } .ds-btn-accent:hover { background: #a94400; } .ds-btn-accent:active { transform: translateY(1px); } .ds-btn-accent:focus-visible { outline: 3px solid #1b1612; outline-offset: 3px; }"
+    },
+    {
+      "name": "Ink Button",
+      "kind": "button",
+      "refersTo": "button-ink",
+      "description": "The dark pill: header and contact.",
+      "html": "<a class=\"ds-btn-ink\" href=\"#\">Open SAKAY</a>",
+      "css": ".ds-btn-ink { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: 0 1.5rem; border: 1px solid transparent; border-radius: 999px; font-family: Poppins, 'Segoe UI', system-ui, sans-serif; font-size: 0.9375rem; font-weight: 600; line-height: 1.25; text-decoration: none; background: #1b1612; color: #fff; transition: background-color 160ms cubic-bezier(0.16,1,0.3,1), transform 160ms cubic-bezier(0.16,1,0.3,1); } .ds-btn-ink:hover { background: #3b2f25; } .ds-btn-ink:active { transform: translateY(1px); } .ds-btn-ink:focus-visible { outline: 3px solid #1b1612; outline-offset: 3px; }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "The quiet second action in the hero.",
+      "html": "<a class=\"ds-btn-ghost\" href=\"#\">See how it works</a>",
+      "css": ".ds-btn-ghost { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: 0 1.5rem; border: 1px solid transparent; border-radius: 999px; font-family: Poppins, 'Segoe UI', system-ui, sans-serif; font-size: 0.9375rem; font-weight: 600; line-height: 1.25; text-decoration: none; border-color: rgba(27,22,18,0.2); background: rgba(255,255,255,0.72); color: #1b1612; transition: background-color 160ms cubic-bezier(0.16,1,0.3,1), transform 160ms cubic-bezier(0.16,1,0.3,1); } .ds-btn-ghost:hover { border-color: #1b1612; background: #fff; } .ds-btn-ghost:active { transform: translateY(1px); } .ds-btn-ghost:focus-visible { outline: 3px solid #1b1612; outline-offset: 3px; }"
+    },
+    {
+      "name": "Header Nav",
+      "kind": "nav",
+      "refersTo": "header-solid",
+      "description": "Pill links; the current section is peach with Deep Orange.",
+      "html": "<nav class=\"ds-nav\"><a href=\"#\">Features</a><a href=\"#\" aria-current=\"location\">How it works</a></nav>",
+      "css": ".ds-nav { display: flex; gap: 4px; padding: 12px; background: rgba(255,255,255,0.82); box-shadow: 0 1px 0 rgba(27,22,18,0.09); font-family: Poppins, 'Segoe UI', system-ui, sans-serif; } .ds-nav a { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0 0.875rem; border-radius: 999px; font-size: 0.875rem; font-weight: 500; color: #1b1612; text-decoration: none; transition: background-color 160ms cubic-bezier(0.16,1,0.3,1); } .ds-nav a:hover { background: rgba(27,22,18,0.06); } .ds-nav a[aria-current='location'] { background: #fff1e6; color: #b84400; font-weight: 600; } .ds-nav a:focus-visible { outline: 3px solid #1b1612; outline-offset: 3px; }"
+    },
+    {
+      "name": "Part Pill",
+      "kind": "chip",
+      "refersTo": "part-pill",
+      "description": "One of the four parts of SAKAY, with its role icon.",
+      "html": "<span class=\"ds-part-pill\"><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"8\" r=\"3.5\"/><path d=\"M5 20c.8-4 3.6-6 7-6s6.2 2 7 6\"/></svg>Passenger app</span>",
+      "css": ".ds-part-pill { display: inline-flex; align-items: center; gap: 0.625rem; min-height: 3.5rem; padding: 0 1.25rem; border: 1px solid rgba(27,22,18,0.09); border-radius: 999px; background: #fff; color: #1b1612; font-family: Poppins, 'Segoe UI', system-ui, sans-serif; font-size: 0.9375rem; font-weight: 600; } .ds-part-pill svg { color: #b84400; }"
+    },
+    {
+      "name": "Bento Card",
+      "kind": "card",
+      "refersTo": "card-sand",
+      "description": "Sand or peach card; text above, a piece of a real screen below, cut by the edge.",
+      "html": "<article class=\"ds-bento\"><h3>Follow the trip</h3><p>Follow the tricycle on the map.</p><div class=\"ds-bento-art\" aria-hidden=\"true\"></div></article>",
+      "css": ".ds-bento { display: flex; flex-direction: column; overflow: hidden; max-width: 24rem; min-height: 20rem; padding: 1.5rem; border: 1px solid rgba(27,22,18,0.09); border-radius: 24px; background: linear-gradient(180deg, #efe9e1 0%, #f7f3ee 36%, #faf8f5 100%); color: #1b1612; font-family: Poppins, 'Segoe UI', system-ui, sans-serif; } .ds-bento h3 { margin: 0; font-size: 1.25rem; font-weight: 600; letter-spacing: -0.01em; } .ds-bento p { margin: 0.5rem 0 0; font-size: 0.9375rem; line-height: 1.55; color: #5a4f46; } .ds-bento-art { flex: 1; margin: 1.5rem 0 -2rem; border-radius: 16px; background: #fff; box-shadow: 0 2px 4px rgba(27,22,18,0.05), 0 22px 40px -22px rgba(27,22,18,0.34); }"
+    },
+    {
+      "name": "Statistic Card",
+      "kind": "card",
+      "refersTo": "card-peach",
+      "description": "A survey figure on a peach or sand card with an orange dot.",
+      "html": "<div class=\"ds-stat\"><p class=\"ds-stat-value\">84%</p><p class=\"ds-stat-text\">of 50 surveyed commuters mainly rely on roadside hailing.</p></div>",
+      "css": ".ds-stat { position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: 0.5rem; max-width: 18rem; min-height: 15rem; padding: 1.5rem; border: 1px solid rgba(27,22,18,0.09); border-radius: 24px; background: linear-gradient(180deg, #ffdcc3 -10%, #fff1e6 38%, #fffaf6 100%); color: #1b1612; font-family: Poppins, 'Segoe UI', system-ui, sans-serif; } .ds-stat::before { content: ''; position: absolute; top: 1.375rem; right: 1.375rem; width: 0.875rem; height: 0.875rem; border-radius: 50%; background: #ff6600; box-shadow: 0 0 0 5px rgba(255,102,0,0.16); } .ds-stat-value { margin: 0; font-size: 3.25rem; font-weight: 600; line-height: 1; letter-spacing: -0.035em; } .ds-stat-text { margin: 0; max-width: 24ch; font-size: 0.9375rem; line-height: 1.5; color: #5a4f46; }"
+    },
+    {
+      "name": "Ride Step Row",
+      "kind": "card",
+      "description": "The six steps as one ruled list: the open row is light peach with a deep orange marker and shows its words.",
+      "html": "<ol class=\"ds-steps\"><li class=\"ds-step ds-step-open\"><span>1</span><div><h3>Set your pickup and destination</h3><p>Use your current location, or move the pin on the map.</p></div></li><li class=\"ds-step\"><span>2</span><div><h3>Choose Solo or Shared and check the fare</h3></div></li></ol>",
+      "css": ".ds-steps { list-style: none; margin: 0; padding: 0; max-width: 30rem; border-top: 1px solid rgba(27,22,18,0.09); font-family: Poppins, 'Segoe UI', system-ui, sans-serif; color: #1b1612; } .ds-step { display: grid; grid-template-columns: 36px 1fr; gap: 16px; padding: 18px 16px; border-bottom: 1px solid rgba(27,22,18,0.09); } .ds-step > span { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(27,22,18,0.4); font-weight: 600; font-size: 0.875rem; } .ds-step h3 { margin: 6px 0 0; font-size: 1.125rem; font-weight: 600; } .ds-step p { margin: 8px 0 0; font-size: 0.9375rem; line-height: 1.6; color: #5a4f46; } .ds-step-open { background: #fff1e6; } .ds-step-open > span { background: #c44f00; color: #ffffff; box-shadow: none; }"
+    },
+    {
+      "name": "Chain Link",
+      "kind": "custom",
+      "refersTo": "number-badge",
+      "description": "A numbered link of the chain inside a part card.",
+      "html": "<div class=\"ds-link\"><span>2</span><div><h4>The TODA endorses its drivers</h4><p>The TODA checks each document, then endorses the application to the LGU.</p></div></div>",
+      "css": ".ds-link { display: grid; grid-template-columns: auto 1fr; gap: 0.875rem; max-width: 26rem; color: #1b1612; font-family: Poppins, 'Segoe UI', system-ui, sans-serif; } .ds-link span { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 50%; background: #c44f00; font-size: 0.8125rem; font-weight: 600; color: #ffffff; } .ds-link h4 { margin: 0; font-size: 1rem; font-weight: 600; line-height: 1.4; } .ds-link p { margin: 0.25rem 0 0; font-size: 0.875rem; line-height: 1.55; color: #5a4f46; }"
+    },
+    {
+      "name": "Reach Row",
+      "kind": "card",
+      "description": "The same kind of work in both portals, both answers visible.",
+      "html": "<div class=\"ds-reach\"><h4>Announcements</h4><p><b>TODA portal</b>To the TODA’s own drivers</p><p><b>LGU portal</b>City-wide, or to one TODA</p></div>",
+      "css": ".ds-reach { display: grid; gap: 0.75rem; max-width: 20rem; padding: 1rem; border-radius: 16px; background: #f7f3ee; color: #1b1612; font-family: Poppins, 'Segoe UI', system-ui, sans-serif; } .ds-reach h4 { margin: 0; font-size: 1.0625rem; font-weight: 600; } .ds-reach p { margin: 0; font-size: 0.875rem; line-height: 1.5; color: #5a4f46; } .ds-reach p + p { padding-top: 0.75rem; border-top: 1px solid rgba(27,22,18,0.09); } .ds-reach b { display: block; font-size: 0.75rem; font-weight: 600; color: #b84400; }"
+    },
+    {
+      "name": "Warm Panel",
+      "kind": "custom",
+      "refersTo": "panel-warm",
+      "description": "The 32px peach panel of the access and contact areas.",
+      "html": "<section class=\"ds-panel\"><h3>Open SAKAY</h3><p>One way in for each role.</p></section>",
+      "css": ".ds-panel { padding: 3rem 1.5rem; border: 1px solid #ffdcc3; border-radius: 32px; background: linear-gradient(180deg, #ffdcc3 -10%, #fff1e6 38%, #fffaf6 100%); color: #1b1612; text-align: center; font-family: Poppins, 'Segoe UI', system-ui, sans-serif; } .ds-panel h3 { margin: 0; font-size: 2.875rem; font-weight: 600; letter-spacing: -0.025em; line-height: 1.14; } .ds-panel p { margin: 0.75rem 0 0; font-size: 1.1875rem; line-height: 1.55; color: #5a4f46; }"
+    },
+    {
+      "name": "Live Tile",
+      "kind": "card",
+      "refersTo": "tile",
+      "description": "An access tile that links to a verified app address.",
+      "html": "<a class=\"ds-tile\" href=\"#\"><h3>Passenger</h3><p class=\"ds-tile-aud\">For commuters</p><p class=\"ds-tile-desc\">Book a Solo or Shared tricycle and follow the trip.</p><span class=\"ds-tile-action\">Passenger App</span></a>",
+      "css": ".ds-tile { display: grid; gap: 12px; max-width: 24rem; padding: 24px; border: 1px solid rgba(27,22,18,0.09); border-radius: 24px; background: #fff; color: #1b1612; text-decoration: none; box-shadow: 0 1px 2px rgba(27,22,18,0.04), 0 16px 32px -22px rgba(27,22,18,0.28); font-family: Poppins, 'Segoe UI', system-ui, sans-serif; transition: transform 280ms cubic-bezier(0.16,1,0.3,1), box-shadow 280ms cubic-bezier(0.16,1,0.3,1); } .ds-tile:hover { transform: translateY(-3px); box-shadow: 0 2px 4px rgba(27,22,18,0.05), 0 22px 40px -22px rgba(27,22,18,0.34); } .ds-tile:focus-visible { outline: 3px solid #1b1612; outline-offset: 3px; } .ds-tile h3 { margin: 0; font-size: 1.5rem; font-weight: 600; letter-spacing: -0.02em; } .ds-tile-aud { margin: 0; font-size: 0.875rem; font-weight: 500; color: #b84400; } .ds-tile-desc { margin: 0; font-size: 0.9375rem; line-height: 1.5; color: #5a4f46; } .ds-tile-action { font-size: 0.9375rem; font-weight: 600; }"
+    },
+    {
+      "name": "Unavailable Tile",
+      "kind": "card",
+      "refersTo": "tile-pending",
+      "description": "An entry with no safe address: dashed outline, not a link.",
+      "html": "<div class=\"ds-tile-pending\"><h3>Driver</h3><p>Go online, answer booking requests, run the trip.</p><span>Link not available yet</span></div>",
+      "css": ".ds-tile-pending { display: grid; gap: 12px; max-width: 24rem; padding: 24px; border-radius: 24px; background: rgba(255,255,255,0.92); outline: 2px dashed rgba(27,22,18,0.4); outline-offset: -2px; color: #1b1612; font-family: Poppins, 'Segoe UI', system-ui, sans-serif; } .ds-tile-pending h3 { margin: 0; font-size: 1.5rem; font-weight: 600; letter-spacing: -0.02em; } .ds-tile-pending p, .ds-tile-pending span { margin: 0; font-size: 0.9375rem; line-height: 1.5; color: #5a4f46; }"
+    },
+    {
+      "name": "Phone Frame",
+      "kind": "custom",
+      "description": "A plain ink bezel around a real capture in phone proportions.",
+      "html": "<figure class=\"ds-phone\"><div class=\"ds-phone-screen\"></div></figure>",
+      "css": ".ds-phone { --bezel: 0.5rem; margin: 0; width: 12rem; padding: var(--bezel); background: #1b1612; border-radius: calc(var(--bezel) * 4.5); box-shadow: 0 28px 48px -26px rgba(27,22,18,0.45), 0 10px 18px -12px rgba(27,22,18,0.24); } .ds-phone-screen { width: 100%; aspect-ratio: 430 / 932; border-radius: calc(var(--bezel) * 3.5); background: #fff; }"
+    },
+    {
+      "name": "Capture Piece",
+      "kind": "card",
+      "refersTo": "crop-piece",
+      "description": "A rectangle cut from a real capture, shown larger; never redrawn.",
+      "html": "<div class=\"ds-crop\"></div>",
+      "css": ".ds-crop { width: 16rem; aspect-ratio: 3 / 1; border-radius: 16px; background: #fff; box-shadow: 0 0 0 1px rgba(27,22,18,0.09), 0 2px 4px rgba(27,22,18,0.05), 0 22px 40px -22px rgba(27,22,18,0.34); }"
+    },
+    {
+      "name": "Project Statements",
+      "kind": "card",
+      "description": "Three ruled statements with orange dots: what SAKAY is and how it works alongside the TODA.",
+      "html": "<ul class=\"ds-about\"><li>A capstone project for Calapan City's tricycle transport.</li><li>Working apps and portals, tried out with demonstration data.</li></ul>",
+      "css": ".ds-about { list-style: none; margin: 0; padding: 0; max-width: 28rem; border-top: 1px solid rgba(27,22,18,0.09); font-family: Poppins, 'Segoe UI', system-ui, sans-serif; color: #1b1612; } .ds-about li { position: relative; padding: 24px 0 24px 32px; border-bottom: 1px solid rgba(27,22,18,0.09); line-height: 1.65; } .ds-about li::before { content: ''; position: absolute; left: 4px; top: 34px; width: 10px; height: 10px; border-radius: 50%; background: #ff6600; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Warm Cards on a White Page",
+    "overview": "**Creative North Star: \"Warm Cards on a White Page\"**\n\nA centred product page in the composition of the owner's reference image, in SAKAY's own colours. The page is white. Content sits in warm sand or very light peach cards with a hairline edge, and the real apps are the pictures: large screens cut by the edge of their card, with readable rectangles of the same captures lifted out beside them. Orange guides the eye (the primary button, number badges, dots, a soft light behind screens) and never fills a section.\n\nThe order is the reference's, then SAKAY's own: hero with three phones, a row of the four parts, a six-card bento, the survey figures, a pinned ride story, then four part cards, audience cards, the four ways in, status and contact. Motion is light: a few pictures drift, and the ride story's panel follows the step being read. The page's own scrolling is never taken over.\n\nThe site refuses the generic SaaS template (identical cards in a row, orange blocks, decoration without a job).",
+    "keyCharacteristics": [
+      "White page; sand and peach cards; one ground from top to bottom.",
+      "Orange as small marks and buttons only; words on solid orange are white.",
+      "Poppins only, centred section headings, tight tracking on large sizes.",
+      "One family of shapes: 24px cards, 32px panels, 16px pieces, full pills.",
+      "Real captures in plain frames, never redrawn."
+    ],
+    "rules": [
+      {
+        "name": "The Guide Rule",
+        "body": "Solid orange is for small things. No section, panel or card is filled with it.",
+        "section": "colors"
+      },
+      {
+        "name": "The White-on-Orange Rule",
+        "body": "Words on a solid orange ground are white, and that ground is #c44f00, never #ff6600. Light peach tints keep ink. Orange used as text is Deep Orange.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Ground Rule",
+        "body": "Sections sit on white. Colour belongs to cards, panels and the first screen's atmosphere; the page ground never changes while scrolling.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Face Rule",
+        "body": "Poppins only. No second family, no system display face.",
+        "section": "typography"
+      },
+      {
+        "name": "The Short Line Rule",
+        "body": "Card prose is held to 24-52ch, leads to 38rem, long notes to 62ch.",
+        "section": "typography"
+      },
+      {
+        "name": "The Quiet Shadow Rule",
+        "body": "Shadows are soft and fall downward. No hard offsets, no shadow on text, none on an unavailable tile.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Parallax Rule",
+        "body": "Only pictures and the contour layers drift: transform only, at 62rem and wider, off with reduced motion, never on text or controls.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep the page white and put colour in cards and panels with a hairline edge.",
+      "Do use the one radius family: 24px cards, 32px panels, 16px pieces, round pills.",
+      "Do set words on solid orange in white on #c44f00, and orange text in Deep Orange.",
+      "Do cut real screens by the card's edge and cut every piece from a real capture.",
+      "Do vary card size and tint so neighbours differ.",
+      "Do keep the ride story complete in static mode, each step with its own phone.",
+      "Do keep parallax to pictures, 62rem and wider, off with reduced motion.",
+      "Do keep tint behind text light enough for soft ink to pass AA."
+    ],
+    "donts": [
+      "Don't fill a section or panel with solid orange.",
+      "Don't put words of any colour on #ff6600; use #c44f00 with white.",
+      "Don't change the ground colour between sections; only the footer is dark.",
+      "Don't lay out identical cards in a row or add floating decoration without a job. Gradients and glows here are the warm atmosphere and the light behind screens, nothing else.",
+      "Don't add a second typeface or hard offset shadows.",
+      "Don't take over, snap or pause the page's scrolling, or put a control inside the story.",
+      "Don't hide one portal behind a tab.",
+      "Don't link a tile without a verified https address, or call a fare official or approved."
+    ]
+  }
+}

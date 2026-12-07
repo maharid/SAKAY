@@ -1,0 +1,22 @@
+# Headers for Cloudflare Workers static assets (copied from public/ to the root of dist/ by Vite). NOT deployed by this task: kept here so the site is ready for it.
+#
+# This page is static and loads nothing from any other host (fonts, images and the one script are its own files), so, unlike the four apps, it can carry a strict
+# Content-Security-Policy. It makes no network request, so there is no connect-src. style-src needs 'unsafe-inline' only for the few style="" attributes React sets.
+#
+# Cache: index.html is re-checked on every visit so a new deployment reaches visitors at once. Everything in /assets has a hash in its name and can be kept for a year.
+
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'
+
+/
+  Cache-Control: no-cache
+
+/index.html
+  Cache-Control: no-cache
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
