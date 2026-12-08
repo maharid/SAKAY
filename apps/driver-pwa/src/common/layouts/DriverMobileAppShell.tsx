@@ -17,7 +17,7 @@ import { useLanguage } from '../../utils/LanguageContext';
 import { supabase } from '../../services/supabaseClient';
 import { fetchDriverNotifications } from '../../services/driverApiService';
 import { DriverSessionProvider } from '../../contexts/DriverSessionContext';
-import { ConnectionLostBanner, forgetSignedInPerson, startPoller } from '@sakay/shared';
+import { ConnectionLostBanner, forgetSignedInPerson, mustSignInAgain, startPoller } from '@sakay/shared';
 import { DriverIncomingRequestModal } from '../components/DriverIncomingRequestModal';
 import { DriverSharedRequestModal } from '../components/DriverSharedRequestModal';
 import DriverPresenceNotices from '../components/DriverPresenceNotices';
@@ -66,8 +66,16 @@ export const DriverMobileAppShell: React.FC = () => {
     if (!isGuarded) return;
 
     const checkSessionMismatch = async () => {
-      const { data: sess } = await supabase.auth.getSession();
-      if (!sess?.session?.user) return;
+      const { data: sess, error: sessionError } = await supabase.auth.getSession();
+      if (!sess?.session?.user) {
+        // A screen for signed-in drivers opened with NO session (after signing out, a bookmark, the Back button): to the sign-in page. A session that could not be
+        // read (no connection) is not "signed out": a driver in the middle of a trip is never thrown out by a network failure.
+        if (mustSignInAgain({ session: sess?.session?.user, error: sessionError })) {
+          forgetSignedInPerson();
+          navigate('/driver/login', { replace: true });
+        }
+        return;
+      }
 
       const localToken = localStorage.getItem('sakay_driver_session_token');
       const { data: dbProfile } = await supabase

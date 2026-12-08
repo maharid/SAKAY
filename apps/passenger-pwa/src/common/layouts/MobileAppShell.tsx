@@ -1,7 +1,7 @@
 import React from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import Box from "@mui/material/Box";
-import { ConnectionLostBanner, forgetSignedInPerson } from "@sakay/shared";
+import { ConnectionLostBanner, forgetSignedInPerson, mustSignInAgain } from "@sakay/shared";
 import { supabase } from "../../services/supabaseClient";
 import SakayToast from "../../common/components/SakayToast";
 import { useLanguage } from "../../utils/LanguageContext";
@@ -37,7 +37,14 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({ children }) => {
       const isGuarded = GUARDED_PATHS.some(path => location.pathname.startsWith(path));
       if (!isGuarded) return;
 
-      const { data: sess } = await supabase.auth.getSession();
+      const { data: sess, error: sessionError } = await supabase.auth.getSession();
+      // A screen for signed-in people opened with NO session (after signing out, a bookmark, the Back button): to the sign-in page. A session that could not be
+      // read (no connection) is not "signed out" and sends nobody away.
+      if (mustSignInAgain({ session: sess?.session?.user, error: sessionError })) {
+        forgetSignedInPerson();
+        navigate('/login', { replace: true });
+        return;
+      }
       if (sess?.session?.user) {
         const localToken = localStorage.getItem('sakay_session_token');
         const { data: profile } = await supabase
