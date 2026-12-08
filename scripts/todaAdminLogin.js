@@ -26,6 +26,7 @@
 //
 // A password needs at least 8 characters with an uppercase letter, a lowercase letter, a number and a symbol (the rule of the registration
 // form). Uses DATABASE_URL from server/.env, like the other scripts here. Prints no password, no hash, and no e-mail address other than the
+// Target (scripts/lib/targetGuard.js): SAKAY-Demo and this computer run as above. The live project also needs --production --confirm-project=<its id>.
 // built-in <acronym>@toda.sakay.internal form.
 // Exit codes: 0 done / nothing to do, 1 error, 2 usage, no DATABASE_URL or a rejected password, 3 needs a human decision.
 'use strict';
@@ -234,6 +235,7 @@ async function openDb(emulator) {
   const { Client } = require(`${REPO}/node_modules/pg`);
   const url = process.env.DATABASE_URL;
   if (!url) { console.log('NO DATABASE_URL in server/.env'); process.exit(2); }
+  require('./lib/targetGuard').requireSafeTarget(url, { productionAllowed: true }); // the live project needs --production and --confirm-project=<id>
   const c = new Client({ connectionString: url, ssl: { rejectUnauthorized: false } });
   await c.connect();
   const u = new URL(url);

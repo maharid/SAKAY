@@ -1,8 +1,18 @@
 import { createClient } from '@supabase/supabase-js';
+import { requireSupabaseConfig } from '@sakay/shared/utils/supabaseConfig';
 import { createSessionAwareFetch } from '@sakay/shared';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://thxcltvgwwluvsfpciyr.supabase.co';
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRoeGNsdHZnd3dsdXZzZnBjaXlyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQyODE4NDQsImV4cCI6MjA5OTg1Nzg0NH0.wDqoMM8RoZKgJPbIBU2xDu8GWCqYpNDlR1V9JKd7Voo';
+// No built-in project: without a complete configuration this shows what is missing and throws, before any client exists.
+// The variables are read one by one so that only these four are copied into the bundle (.env.example describes them).
+const { url: supabaseUrl, anonKey: supabaseAnonKey } = requireSupabaseConfig(
+  {
+    VITE_SAKAY_ENV: import.meta.env.VITE_SAKAY_ENV,
+    VITE_SUPABASE_URL: import.meta.env.VITE_SUPABASE_URL,
+    VITE_SUPABASE_ANON_KEY: import.meta.env.VITE_SUPABASE_ANON_KEY,
+    VITE_EXPECTED_SUPABASE_REF: import.meta.env.VITE_EXPECTED_SUPABASE_REF,
+  },
+  { devServer: import.meta.env.DEV },
+);
 
 const customStorage = {
   getItem: (key: string) => {

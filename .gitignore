@@ -38,3 +38,6 @@ __pycache__/
 
 # Local-only audit, checklist and policy documents (kept on disk, not published)
 internal-docs/
+
+# Output of database diagnostics: it can hold rows copied from a database (officer names and contacts)
+db_*report*.json

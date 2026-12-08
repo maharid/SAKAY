@@ -18,8 +18,67 @@ import { fileURLToPath } from 'node:url';
 export const SERVER_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const ENV_FILE = path.join(SERVER_DIR, '.env');
 
+/** SAKAY-Demo: the only hosted project a server on a developer's computer may use (keep equal to packages/shared/src/utils/supabaseConfig.ts). */
+export const SAKAY_DEMO_PROJECT_REF = 'ymifvqqwxpvtvgtdjyvy';
+
+/** Where Render puts a Node service's code (render.com/docs/disks, "Source code path"). No variable can move a developer's copy there. */
+const RENDER_SOURCE_DIR = '/opt/render/project/src/';
+
+/** What decides whether this process is the deployed server. NODE_ENV is deliberately not among them: anybody can set it. */
+export interface DeploymentFacts {
+  /** the folder this code is running from */
+  serverDir: string;
+  /** RENDER ("true" on Render) */
+  render?: string;
+  /** IS_PULL_REQUEST ("true" on a Render pull-request preview) */
+  pullRequest?: string;
+  /** EXPECTED_SUPABASE_REF: the id of the project the deployment says it is meant to use */
+  expectedRef?: string;
+}
+
+/**
+ * Why this server may not use this Supabase address, or null when it may. The server holds the service-role key, so:
+ *   - SAKAY-Demo and a Supabase on this computer are allowed anywhere;
+ *   - any other project (the live one) only when the code runs from Render's project folder, on Render, outside a pull-request preview,
+ *     AND the address is the very project named in EXPECTED_SUPABASE_REF.
+ * The value is never quoted.
+ */
+export function supabaseTargetProblem(supabaseUrl: string | undefined, facts: DeploymentFacts): string | null {
+  const url = (supabaseUrl ?? '').trim();
+  if (!url) return null; // nothing configured: config/supabase.ts then creates no client and answers 503
+  let host = '';
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    // not an address: refused below
+  }
+  if (host.includes('placeholder')) return null; // the same: no client
+  if (['localhost', '127.0.0.1', '[::1]', `${SAKAY_DEMO_PROJECT_REF}.supabase.co`].includes(host)) return null;
+
+  if (facts.render !== 'true' || !facts.serverDir.replace(/\\/g, '/').startsWith(RENDER_SOURCE_DIR)) {
+    return 'SUPABASE_URL is not SAKAY-Demo or a Supabase on this computer. Only the server deployed on Render may use another project; NODE_ENV or RENDER alone do not make a computer Render.';
+  }
+  if (facts.pullRequest === 'true') return 'A pull-request preview must not use this project.';
+  const expected = (facts.expectedRef ?? '').trim();
+  if (!expected) return 'EXPECTED_SUPABASE_REF is not set. In the Render dashboard, set it to the id of the project this server is meant to use.';
+  if (host !== `${expected}.supabase.co`) return 'SUPABASE_URL is not the project named in EXPECTED_SUPABASE_REF.';
+  return null;
+}
+
+// Read BEFORE server/.env is loaded: a line in an env file cannot add Render's own markers.
+const RENDER = process.env.RENDER;
+const IS_PULL_REQUEST = process.env.IS_PULL_REQUEST;
+
 const loaded = dotenv.config({ path: ENV_FILE });
 export const envFileLoaded: boolean = !loaded.error;
+
+const refused = supabaseTargetProblem(process.env.SUPABASE_URL, {
+  serverDir: SERVER_DIR,
+  render: RENDER,
+  pullRequest: IS_PULL_REQUEST,
+  expectedRef: process.env.EXPECTED_SUPABASE_REF,
+});
+if (refused) throw new Error(`SAKAY server refused to start. ${refused} Nothing was contacted.`);
 
 const MIN_SCHEDULER_SECRET_LENGTH = 16; // keep in step with middleware/schedulerSecret.ts
 

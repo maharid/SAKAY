@@ -17,6 +17,7 @@
 //   --emulator   rehearsal on a local PGlite database with a made-up "Juan" (no network, no DATABASE_URL); used by scripts/db-tests
 //
 // Uses DATABASE_URL from server/.env, like the other scripts here. Prints no passwords, tokens or full e-mail addresses / numbers.
+// Target (scripts/lib/targetGuard.js): SAKAY-Demo and this computer run as above. The live project also needs --production --confirm-project=<its id>.
 // Exit codes: 0 done / nothing to do, 1 error, 2 usage or no DATABASE_URL, 3 needs a human decision (conflict, no driver, several drivers).
 'use strict';
 const path = require('path');
@@ -168,6 +169,7 @@ async function openDb(emulator) {
   const { Client } = require(`${REPO}/node_modules/pg`);
   const url = process.env.DATABASE_URL;
   if (!url) { console.log('NO DATABASE_URL in server/.env'); process.exit(2); }
+  require('./lib/targetGuard').requireSafeTarget(url, { productionAllowed: true }); // the live project needs --production and --confirm-project=<id>
   const c = new Client({ connectionString: url, ssl: { rejectUnauthorized: false } });
   await c.connect();
   const u = new URL(url);

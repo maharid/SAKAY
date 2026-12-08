@@ -20,6 +20,9 @@ const connectionConfig = process.env.DATABASE_URL
       password: process.env.PGPASSWORD || '',
     };
 
+const { requireSafeTarget } = require('./lib/targetGuard');
+requireSafeTarget(connectionConfig); // SAKAY-Demo or this computer only
+
 async function runMigrations() {
   const client = new Client(connectionConfig);
   await client.connect();

@@ -1,6 +1,9 @@
 require('dotenv').config({ path: require('path').join(__dirname, 'server', '.env') });
 const { Client } = require('pg');
 
+const { requireSafeTarget } = require('./lib/targetGuard');
+requireSafeTarget(process.env.DATABASE_URL || { host: process.env.PGHOST || 'localhost', user: process.env.PGUSER }); // SAKAY-Demo or this computer only
+
 async function run() {
   const c = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
   await c.connect();

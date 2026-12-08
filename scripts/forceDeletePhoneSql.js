@@ -9,6 +9,9 @@ if (!DATABASE_URL) {
   process.exit(1);
 }
 
+const { requireSafeTarget } = require('./lib/targetGuard');
+requireSafeTarget(DATABASE_URL); // this DELETES accounts and bookings: SAKAY-Demo or this computer only
+
 async function forceDeletePhone(inputPhone) {
   const client = new Client({
     connectionString: DATABASE_URL,

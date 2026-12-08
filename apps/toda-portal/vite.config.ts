@@ -1,9 +1,11 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
+import { supabaseConfigGuard } from '../../packages/shared/build/supabaseConfigGuard.mjs';
 
 export default defineConfig({
-  plugins: [react()],
+  // supabaseConfigGuard: no dev server and no build without an explicit, matching Supabase configuration
+  plugins: [supabaseConfigGuard(), react()],
   build: {
     // Panel comment (D-P7): nothing of the source is shipped to the browser. No source maps, and no console.* / debugger in the production bundle.
     sourcemap: false,

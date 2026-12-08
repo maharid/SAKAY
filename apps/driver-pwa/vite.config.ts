@@ -2,9 +2,11 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
+import { supabaseConfigGuard } from '../../packages/shared/build/supabaseConfigGuard.mjs';
 
 export default defineConfig({
   plugins: [
+    supabaseConfigGuard(), // no dev server and no build without an explicit, matching Supabase configuration
     react(),
     // Same service worker setup as the Passenger app: the app shell is precached and a new deployment takes over by itself. The manifest stays the hand-written
     // public/manifest.webmanifest (start_url /driver/home, dark background), which index.html already links, so the plugin does not generate or inject one.

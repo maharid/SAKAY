@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import * as dotenv from 'dotenv';
+import { requireSafeTarget } from './lib/targetGuard';
 
 dotenv.config();
 
@@ -12,6 +13,7 @@ if (!phone) {
 
 const supabaseUrl = process.env.VITE_SUPABASE_URL as string;
 const supabaseKey = process.env.VITE_SUPABASE_SERVICE_ROLE_KEY as string;
+requireSafeTarget(supabaseUrl); // reads with the service key: SAKAY-Demo or this computer only
 const supabase = createClient(supabaseUrl, supabaseKey);
 
 async function verify() {

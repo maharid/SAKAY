@@ -25,6 +25,8 @@ const MODE = process.argv[2];
 if (!['dryrun', 'apply'].includes(MODE)) { console.log('usage: node scripts/applySecurityPatch.js dryrun|apply'); process.exit(2); }
 const url = process.env.DATABASE_URL;
 if (!url) { console.log('NO DATABASE_URL in server/.env'); process.exit(2); }
+const { requireSafeTarget } = require('./lib/targetGuard');
+requireSafeTarget(url); // SAKAY-Demo or this computer only
 
 const M = { version: '20261007000004', name: 'security_null_safe_service_context', file: '20261007000004_security_null_safe_service_context.sql' };
 const sql = fs.readFileSync(`${REPO}/supabase/migrations/${M.file}`, 'utf8');

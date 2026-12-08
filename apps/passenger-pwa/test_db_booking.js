@@ -1,13 +1,13 @@
 import { createClient } from "@supabase/supabase-js";
+import targetGuard from "../../scripts/lib/targetGuard.js";
 
 // THIS SCRIPT WRITES: it signs a test passenger up in the Auth of the project it points at and inserts a booking.
-// It no longer has a project built in. It runs only against a project you name, and only when you repeat that project's id:
+// It has no project built in. It runs only against SAKAY-Demo or a Supabase on this computer (any other project is refused,
+// confirmed or not), and only when you name it and repeat its id:
 //
 //   SAKAY_SCRIPT_SUPABASE_URL=https://<project-id>.supabase.co
 //   SAKAY_SCRIPT_SUPABASE_ANON_KEY=<that project's anon key>
 //   node test_db_booking.js --confirm-project <project-id>
-//
-// Use the SAKAY-Demo project or a local test project. Never the production project.
 const supabaseUrl = process.env.SAKAY_SCRIPT_SUPABASE_URL;
 const supabaseAnonKey = process.env.SAKAY_SCRIPT_SUPABASE_ANON_KEY;
 const confirmIndex = process.argv.indexOf("--confirm-project");
@@ -19,10 +19,11 @@ const targetProject = (() => {
     return null;
   }
 })();
-if (!supabaseUrl || !supabaseAnonKey || !targetProject || confirmedProject !== targetProject) {
+const allowedTarget = ["demo", "local"].includes(targetGuard.describeTarget(supabaseUrl).kind);
+if (!supabaseUrl || !supabaseAnonKey || !targetProject || confirmedProject !== targetProject || !allowedTarget) {
   console.error(
-    "STOP: nothing was contacted. Set SAKAY_SCRIPT_SUPABASE_URL and SAKAY_SCRIPT_SUPABASE_ANON_KEY for a TEST project and pass --confirm-project <project-id> (the id in that URL)." +
-      " This script creates a user and a booking; it must never be pointed at the production project."
+    "STOP: nothing was contacted. Set SAKAY_SCRIPT_SUPABASE_URL and SAKAY_SCRIPT_SUPABASE_ANON_KEY for SAKAY-Demo (or a Supabase on this computer)" +
+      " and pass --confirm-project <project-id> (the id in that URL). This script creates a user and a booking, so every other project is refused."
   );
   process.exit(1);
 }

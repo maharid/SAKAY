@@ -1,6 +1,7 @@
 // scripts/applyPerimeterLockdown.js
 // Applies the PERIMETER LOCKDOWN migrations (20261008000001 .. 20261008000005) to the hosted Supabase database, one stage at a time.
 // Prints no credentials and no personal data (only counts and object names). Uses DATABASE_URL from server/.env.
+// Target (scripts/lib/targetGuard.js): SAKAY-Demo and this computer run as above. The live project also needs --production --confirm-project=<its id>.
 //
 //   STAGES   S0  20261008000001  close the sign-up privilege escalation        HOT-FIX: safe to apply on its own, FIRST
 //            S1  20261008000002  expand: new RPCs, policy helpers, guards       additive: old and new apps keep working
@@ -102,6 +103,7 @@ async function openDb() {
   const { Client } = require(`${REPO}/node_modules/pg`);
   const url = process.env.DATABASE_URL;
   if (!url) { console.log('NO DATABASE_URL in server/.env'); process.exit(2); }
+  require('./lib/targetGuard').requireSafeTarget(url, { productionAllowed: true }); // the live project needs --production and --confirm-project=<id>
   const c = new Client({ connectionString: url, ssl: { rejectUnauthorized: false } });
   await c.connect();
   const u = new URL(url);

@@ -30,6 +30,9 @@ const connectionConfig = process.env.DATABASE_URL
       ssl:      { rejectUnauthorized: false },
     };
 
+const { requireSafeTarget } = require('./lib/targetGuard');
+requireSafeTarget(connectionConfig); // SAKAY-Demo or this computer only
+
 async function run() {
   const client = new Client(connectionConfig);
   await client.connect();

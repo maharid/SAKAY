@@ -13,6 +13,10 @@ services:
       # raise both together when a newer 24.x patch is out.
       - key: NODE_VERSION
         value: 24.22.2
+      # REQUIRED to use the live project: its project id (from the Supabase dashboard). The server refuses to start when SUPABASE_URL is a
+      # different project, or when this is missing (server/src/config/env.ts).
+      - key: EXPECTED_SUPABASE_REF
+        sync: false
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_ANON_KEY

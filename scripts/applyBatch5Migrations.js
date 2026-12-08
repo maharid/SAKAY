@@ -21,6 +21,9 @@ const MODE = process.argv[2];
 if (!['dryrun', 'apply'].includes(MODE)) { console.log('usage: node scripts/applyBatch5Migrations.js dryrun|apply'); process.exit(2); }
 const url = process.env.DATABASE_URL;
 if (!url) { console.log('NO DATABASE_URL in server/.env'); process.exit(2); }
+const { requireSafeTarget } = require('./lib/targetGuard');
+requireSafeTarget(url); // SAKAY-Demo or this computer only
+if (process.env.SUPABASE_URL) requireSafeTarget(process.env.SUPABASE_URL); // the API probe at the end uses this one
 
 const MIGRATIONS = [
   { version: '20261007000001', name: 'batch5_fare_rules', file: '20261007000001_batch5_fare_rules.sql' },

@@ -2,10 +2,10 @@
 // BLACK-BOX check of the perimeter, from the outside, with nothing but the PUBLIC (anon) key: the same thing anybody on the internet
 // can do. It never uses DATABASE_URL, the service role key or any account, and it only sends read-only requests.
 //
-//   node scripts/verifyPerimeter.js                          checks the hosted Supabase project (URL and anon key from server/.env,
-//                                                            or from the passenger app's client file)
+//   node scripts/verifyPerimeter.js                          checks the project named in server/.env (local work: SAKAY-Demo)
 //   node scripts/verifyPerimeter.js --server http://localhost:5000     also checks the Express server's default-deny
 //   node scripts/verifyPerimeter.js --url https://x.supabase.co --key <anon key>
+// There is no built-in project. Anything but SAKAY-Demo or this computer also needs --production --confirm-project=<its id>.
 //
 // What it checks (after stages S2, S3 and S4 every line must be "ok"):
 //   REST     the API root lists no table to anon; every table of the repo answers 401 / 403 / 404 to a read, never data
@@ -31,14 +31,8 @@ function readConfig() {
     url = url || process.env.SUPABASE_URL;
     key = key || process.env.SUPABASE_ANON_KEY;
   }
-  if (!url || !key) {   // the anon key and the URL are public by design: the apps ship them
-    try {
-      const src = fs.readFileSync(`${REPO}/apps/passenger-pwa/src/services/supabaseClient.ts`, 'utf8');
-      url = url || (src.match(/'(https:\/\/[a-z0-9]+\.supabase\.co)'/) || [])[1];
-      key = key || (src.match(/'(eyJ[A-Za-z0-9_.-]+)'/) || [])[1];
-    } catch { /* no client file */ }
-  }
   if (!url || !key) { console.log('Could not find the Supabase URL / anon key. Pass --url and --key.'); process.exit(2); }
+  require('./lib/targetGuard').requireSafeTarget(url, { productionAllowed: true });
   return { url: url.replace(/\/+$/, ''), key };
 }
 const { url: BASE, key: KEY } = readConfig();
