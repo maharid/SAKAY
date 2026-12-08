@@ -1,10 +1,12 @@
 # SAKAY Demo Scenario Summary
 
-90 demos, listed in recording order. Full steps: `SAKAY_Final_Defense_Demo_Recording_Plan.docx`. Progress tracking: `SAKAY_Final_Defense_Demo_Checklist.xlsx`.
+89 demos to record, listed in recording order. Full steps: `SAKAY_Final_Defense_Demo_Recording_Plan.docx`. Progress tracking: `SAKAY_Final_Defense_Demo_Checklist.xlsx`.
 
 > This manual was written by reading the source code of the SAKAY repository (branch main, commit a653d88) on 30 November 2026. The apps were not run against the hosted database while writing it. 'VERIFIED IMPLEMENTED' therefore means the feature was found and traced in the code, not that it was tested on screen. Rehearse every demo once before recording it.
 
-**Before recording:** run `supabase/scripts/hosted_state_check_2026_11_29.sql` (read only) and confirm every row says OK; plan how driver GPS will be produced; prepare the accounts.
+**Updated 8 December 2026:** the driver's Accept now completes a shared match and the first passenger is no longer asked. DEMO-59 and DEMO-60 changed; DEMO-63 was removed.
+
+**Before recording:** run `supabase/scripts/hosted_state_check_2026_11_29.sql` (read only) and confirm every row says OK; for shared rides also run `supabase/scripts/app_fixes_2026_12_verify.sql` (every row PASS); plan how driver GPS will be produced; prepare the accounts.
 
 
 ## Part A: Public access and passenger accounts
@@ -104,11 +106,11 @@
 
 | Demo | Scenario | Type | Min | Purpose |
 |---|---|---|---|---|
-| DEMO-59 | Successful shared ride with two passengers | Normal | 14 | Show how shared matching really works, both approvals, both boardings, both payments. |
+| DEMO-59 | Successful shared ride with two passengers | Normal | 14 | Show how shared matching really works, the driver's approval, both boardings, both payments. |
 | DEMO-60 | Shared matching with several passengers and the seat limit | Alternative | 10 | Show the maximums: 2 bookings, 2 passengers each, 4 seats. |
 | DEMO-61 | No match: conditions not met, trip continues unshared (fallback) | Failure | 8 | Show that there is no pool, that far or opposite trips do not match, and that the unmatched trip is charged the Maximum Unmatched Fare. |
 | DEMO-62 | Driver declines or ignores the second shared passenger | Alternative | 6 | Show decline and timeout with no strike; the second passenger keeps searching. |
-| DEMO-63 | First passenger declines the shared match | Alternative | 5 | Show that no match happens and no further matches are tried for that trip. |
+| DEMO-63 | Removed: the first passenger is no longer asked | - | 0 | Do not record. |
 | DEMO-64 | Cancellation after two passengers are matched | Recovery | 8 | Show the match closing and the remaining passenger billed unmatched. |
 
 ## Part I: Safety, incidents, complaints and support
