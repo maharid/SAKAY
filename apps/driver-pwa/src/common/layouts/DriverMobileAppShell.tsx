@@ -6,6 +6,7 @@ import {
   ButtonBase,
   Typography,
   Badge,
+  CircularProgress,
 } from '@mui/material';
 import HomeIcon from '@mui/icons-material/Home';
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
@@ -17,7 +18,9 @@ import { useLanguage } from '../../utils/LanguageContext';
 import { supabase } from '../../services/supabaseClient';
 import { fetchDriverNotifications } from '../../services/driverApiService';
 import { DriverSessionProvider } from '../../contexts/DriverSessionContext';
-import { ConnectionLostBanner, forgetSignedInPerson, mustSignInAgain, startPoller } from '@sakay/shared';
+import { ConnectionLostBanner, forgetSignedInPerson, startPoller } from '@sakay/shared';
+import { useSignedInGate } from '../../hooks/useSignedInGate';
+import { needsSignedInDriver } from '../../utils/signedInRoutes';
 import { DriverIncomingRequestModal } from '../components/DriverIncomingRequestModal';
 import { DriverSharedRequestModal } from '../components/DriverSharedRequestModal';
 import DriverPresenceNotices from '../components/DriverPresenceNotices';
@@ -40,13 +43,8 @@ export const DriverMobileAppShell: React.FC = () => {
   const [sessionToastOpen, setSessionToastOpen] = React.useState(false);
   const [sessionToastMsg, setSessionToastMsg] = React.useState('');
 
-  // AUTHENTICATED_PATHS: only guard routes where a driver should be logged in.
-  const GUARDED_PATHS = [
-    '/driver/home', '/driver/earnings', '/driver/notifications',
-    '/driver/history', '/driver/profile', '/driver/settings',
-    '/driver/navigation', '/driver/active-trip', '/driver/status',
-    '/settings', '/profile', '/trip-history', '/trip-detail',
-  ];
+  // A screen for signed-in drivers is rendered only once there is a sign-in to rely on; with none, the gate goes to the sign-in page.
+  const mayRender = useSignedInGate(currentPath);
 
   // Signs this device out because the account logged in on another device (Rule 29.1). Used by the check below
   // (on navigation) and by the presence engine, whose database calls are refused for a superseded device.
@@ -62,20 +60,11 @@ export const DriverMobileAppShell: React.FC = () => {
   }, [language, navigate]);
 
   React.useEffect(() => {
-    const isGuarded = GUARDED_PATHS.some((p) => currentPath.startsWith(p));
-    if (!isGuarded) return;
+    if (!needsSignedInDriver(currentPath)) return;
 
     const checkSessionMismatch = async () => {
-      const { data: sess, error: sessionError } = await supabase.auth.getSession();
-      if (!sess?.session?.user) {
-        // A screen for signed-in drivers opened with NO session (after signing out, a bookmark, the Back button): to the sign-in page. A session that could not be
-        // read (no connection) is not "signed out": a driver in the middle of a trip is never thrown out by a network failure.
-        if (mustSignInAgain({ session: sess?.session?.user, error: sessionError })) {
-          forgetSignedInPerson();
-          navigate('/driver/login', { replace: true });
-        }
-        return;
-      }
+      const { data: sess } = await supabase.auth.getSession();
+      if (!sess?.session?.user) return; // nobody to compare: useSignedInGate decides what happens then
 
       const localToken = localStorage.getItem('sakay_driver_session_token');
       const { data: dbProfile } = await supabase
@@ -226,11 +215,17 @@ export const DriverMobileAppShell: React.FC = () => {
 
           {/* Main Content Area */}
           <Box sx={{ flex: 1, position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-            <Outlet />
+            {mayRender ? (
+              <Outlet />
+            ) : (
+              <Box role="status" aria-label={language === 'tl' ? 'Sinusuri ang pag-login' : 'Checking your sign-in'} sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <CircularProgress size={28} sx={{ color: '#FF6600' }} />
+              </Box>
+            )}
           </Box>
 
           {/* Persistent Bottom Tab Navigation Bar */}
-          {showBottomNav && (
+          {showBottomNav && mayRender && (
             <Paper
               elevation={8}
               sx={{
