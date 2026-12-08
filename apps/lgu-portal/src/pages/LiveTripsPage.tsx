@@ -13,7 +13,7 @@ import { CellStack, DataTableCard, DataTableMessageRow } from '../components/com
 import { StatStrip } from '../components/common/StatStrip';
 import { DashboardCard } from '../components/dashboard/DashboardCard';
 import { fetchAllBookings, BookingRecordItem, fetchTripsNeedingReconciliation, reconcileTrip, fetchFareDisputes, resolveFareDispute, endTripSafely, signLguCaseEvidence } from '../services/adminApiService';
-import { FareDisputesPanel, SafetyEndTripPanel, TripReconciliationPanel, localizeCancellationReason, startPoller } from '@sakay/shared';
+import { FareDisputesPanel, SafetyEndTripPanel, TripReconciliationPanel, formatPeso, localizeCancellationReason, startPoller } from '@sakay/shared';
 import type { FareDisputeRow } from '@sakay/shared';
 import type { ReconciliationTrip } from '@sakay/shared';
 import { hasRoutablePlaces, roadBetween } from '../utils/tripRoutes';
@@ -413,7 +413,7 @@ export const LiveTripsPage: React.FC = () => {
                   <CellStack primary={trip.passengerName} secondary={trip.passengerPhone} />
                 </TableCell>
                 <TableCell>
-                  <CellStack primary={`₱${trip.estimatedFare}.00`} secondary={`${trip.tripType} · ${trip.distanceKm} km`} />
+                  <CellStack primary={formatPeso(trip.estimatedFare)} secondary={`${trip.tripType} · ${trip.distanceKm} km`} />
                 </TableCell>
                 <TableCell>
                   <StatusBadge status={trip.status as any} />
