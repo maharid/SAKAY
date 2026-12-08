@@ -1,18 +1,19 @@
 import React from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import Box from "@mui/material/Box";
-import { ConnectionLostBanner, forgetSignedInPerson, mustSignInAgain } from "@sakay/shared";
+import CircularProgress from "@mui/material/CircularProgress";
+import { ConnectionLostBanner, forgetSignedInPerson } from "@sakay/shared";
 import { supabase } from "../../services/supabaseClient";
 import SakayToast from "../../common/components/SakayToast";
 import { useLanguage } from "../../utils/LanguageContext";
 import { authSessionIdFromAccessToken } from "../../utils/authSession";
 import { getOwnAccountRestriction, rotatePassengerSession } from "../../services/passengerApiService";
+import { useSignedInGate } from "../../hooks/useSignedInGate";
+import { needsSignedInPassenger } from "../../utils/signedInRoutes";
 
 interface MobileAppShellProps {
   children?: React.ReactNode;
 }
-
-const GUARDED_PATHS = ['/dashboard', '/profile', '/settings', '/saved-places', '/support', '/app-feedback', '/change-password', '/strikes', '/fare-disputes', '/account-restricted', '/track-reports', '/location-permission', '/new-trip', '/set-place', '/book-summary', '/trip-monitoring', '/feedback', '/incident-report', '/history', '/report-driver', '/trip-details'];
 
 /**
  * MobileAppShell - The central mobile application container for the Passenger PWA.
@@ -32,19 +33,15 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({ children }) => {
   const [sessionToastOpen, setSessionToastOpen] = React.useState(false);
   const [sessionToastMsg, setSessionToastMsg] = React.useState('');
 
+  // A screen for signed-in passengers is rendered only once there is a sign-in to rely on; with none, the gate goes to the sign-in page.
+  const mayRender = useSignedInGate(location.pathname);
+
   React.useEffect(() => {
     const checkSession = async () => {
-      const isGuarded = GUARDED_PATHS.some(path => location.pathname.startsWith(path));
-      if (!isGuarded) return;
+      if (!needsSignedInPassenger(location.pathname)) return;
 
-      const { data: sess, error: sessionError } = await supabase.auth.getSession();
-      // A screen for signed-in people opened with NO session (after signing out, a bookmark, the Back button): to the sign-in page. A session that could not be
-      // read (no connection) is not "signed out" and sends nobody away.
-      if (mustSignInAgain({ session: sess?.session?.user, error: sessionError })) {
-        forgetSignedInPerson();
-        navigate('/login', { replace: true });
-        return;
-      }
+      const { data: sess } = await supabase.auth.getSession();
+      // with nobody to compare there is nothing to do here: useSignedInGate decides what happens then
       if (sess?.session?.user) {
         const localToken = localStorage.getItem('sakay_session_token');
         const { data: profile } = await supabase
@@ -111,7 +108,13 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({ children }) => {
         >
           {/* Rule 17.4: while this phone cannot reach the server, every screen says so (a stalled screen is not a finished or cancelled trip) */}
           <ConnectionLostBanner language={language} />
-          {children || <Outlet />}
+          {mayRender ? (
+            children || <Outlet />
+          ) : (
+            <Box role="status" aria-label={language === 'tl' ? 'Sinusuri ang pag-login' : 'Checking your sign-in'} sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <CircularProgress size={28} sx={{ color: '#FF6600' }} />
+            </Box>
+          )}
         </Box>
       </Box>
     </Box>

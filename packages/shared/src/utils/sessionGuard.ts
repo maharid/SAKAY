@@ -24,7 +24,7 @@ export function mustSignInAgain(read: SessionRead): boolean {
   return !read.error || read.stillSaved === false;
 }
 
-// ---- deciding BEFORE a screen is rendered (the driver app) ---------------------------------------------------------------------
+// ---- deciding BEFORE a screen is rendered (hooks/useSessionGate.ts) -------------------------------------------------------------
 
 /** What the device holds, before anybody is asked: a session that is still valid, one whose access token has run out, or none */
 export type SavedSession = 'current' | 'expired' | 'none';

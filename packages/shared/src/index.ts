@@ -199,6 +199,7 @@ export * from './hooks/useScrollFade';
 export * from './styles/chartMotion';
 export * from './hooks/useConnectionStatus';
 export * from './hooks/usePasswordRecovery';
+export * from './hooks/useSessionGate';
 export * from './config/calapanBarangays';
 export * from './utils/applicationReview';
 export * from './config/policyConfig';
