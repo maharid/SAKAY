@@ -1,5 +1,5 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express';
-import { CorsDeniedError, isProduction } from './security';
+import { CorsDeniedError, isProduction } from './security.js';
 
 export const notFound: RequestHandler = (_req, res) => {
   res.status(404).json({ success: false, error: 'Endpoint not found' });

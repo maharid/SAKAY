@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { forbidDirectAuditAccess } from './disabledEndpoints';
+import { forbidDirectAuditAccess } from './disabledEndpoints.js';
 
 /**
  * The audit log (Rule 28.4) is append-only and belongs to the database: every decision function writes its own entry (the signed-in actor, before / after, reason,

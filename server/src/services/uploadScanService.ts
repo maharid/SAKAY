@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { SIGNATURE_BYTES, detectFileKind, kindIsAllowed, mimeMatchesKind } from '../utils/fileSignature';
-import type { FileKind, UploadKind } from '../utils/fileSignature';
+import { SIGNATURE_BYTES, detectFileKind, kindIsAllowed, mimeMatchesKind } from '../utils/fileSignature.js';
+import type { FileKind, UploadKind } from '../utils/fileSignature.js';
 
 /**
  * The server's check of what is already stored (panel comment 15, decision D-P7: "secure uploaded documents").

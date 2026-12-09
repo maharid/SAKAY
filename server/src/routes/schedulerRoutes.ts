@@ -1,9 +1,9 @@
 import express, { Request, Response } from 'express';
-import { supabase } from '../config/supabase';
-import { executeSlaCascadeRun } from '../services/slaSchedulerService';
-import { createSchedulerGuard } from '../middleware/schedulerSecret';
-import { purgeIdentityImages } from '../services/retentionService';
-import { describeScan, scanUploads } from '../services/uploadScanService';
+import { supabase } from '../config/supabase.js';
+import { executeSlaCascadeRun } from '../services/slaSchedulerService.js';
+import { createSchedulerGuard } from '../middleware/schedulerSecret.js';
+import { purgeIdentityImages } from '../services/retentionService.js';
+import { describeScan, scanUploads } from '../services/uploadScanService.js';
 
 const router = express.Router();
 

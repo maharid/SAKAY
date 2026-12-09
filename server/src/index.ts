@@ -1,6 +1,6 @@
-import { logServerEnv } from './config/env'; // first: loads server/.env from an explicit path before the modules below run
-import { createApp } from './app';
-import { hardenServer } from './lifecycle';
+import { logServerEnv } from './config/env.js'; // first: loads server/.env from an explicit path before the modules below run
+import { createApp } from './app.js';
+import { hardenServer } from './lifecycle.js';
 
 logServerEnv();
 

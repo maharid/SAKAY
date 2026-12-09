@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
-import { supabase } from '../config/supabase';
-import { forbidDirectAccountAction } from './disabledEndpoints';
+import { supabase } from '../config/supabase.js';
+import { forbidDirectAccountAction } from './disabledEndpoints.js';
 
 /**
  * NOT MOUNTED (see app.ts) and not a place to build on: this router only returns hard-coded sample data, is not scoped to any TODA and no

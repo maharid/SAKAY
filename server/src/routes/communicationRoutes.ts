@@ -1,8 +1,8 @@
 import { Router, type Request, type Response } from 'express';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { sendRawSms } from '../services/smsService';
-import { supabase as defaultSupabase } from '../config/supabase';
-import { isPhMobile, samePhone } from '../utils/phone';
+import { sendRawSms } from '../services/smsService.js';
+import { supabase as defaultSupabase } from '../config/supabase.js';
+import { isPhMobile, samePhone } from '../utils/phone.js';
 
 /**
  * POST /api/communication/send-sms: a driver texts the passenger of the trip they are on.

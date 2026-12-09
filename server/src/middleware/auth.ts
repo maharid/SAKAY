@@ -1,9 +1,9 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { devConfigHint } from '../config/env';
-import type { Actor, AuthContext, Role } from './types';
-import { isProduction } from './security';
+import { devConfigHint } from '../config/env.js';
+import type { Actor, AuthContext, Role } from './types.js';
+import { isProduction } from './security.js';
 
 /**
  * Authentication and authorisation for the Express API.

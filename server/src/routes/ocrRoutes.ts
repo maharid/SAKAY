@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from 'express';
-import { extractMtopWithGemini, extractLicenseWithGemini } from '../services/geminiOcrService';
-import { detectFileKind } from '../utils/fileSignature';
+import { extractMtopWithGemini, extractLicenseWithGemini } from '../services/geminiOcrService.js';
+import { detectFileKind } from '../utils/fileSignature.js';
 
 /**
  * POST /api/ocr/mtop and /api/ocr/license: document photo -> fields, through the Gemini API (which costs money per call).

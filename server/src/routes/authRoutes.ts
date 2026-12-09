@@ -1,10 +1,10 @@
 import { Router, type Request, type Response } from 'express';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { sendOtpSms, verifyOtpCode } from '../services/smsService';
-import { supabase as defaultSupabase } from '../config/supabase';
-import { isPhMobile, maskPhone, normalizePhone, samePhone } from '../utils/phone';
-import { devConfigHint } from '../config/env';
-import { isProduction } from '../middleware/security';
+import { sendOtpSms, verifyOtpCode } from '../services/smsService.js';
+import { supabase as defaultSupabase } from '../config/supabase.js';
+import { isPhMobile, maskPhone, normalizePhone, samePhone } from '../utils/phone.js';
+import { devConfigHint } from '../config/env.js';
+import { isProduction } from '../middleware/security.js';
 
 /**
  * One-time passwords for registration (passenger and driver).

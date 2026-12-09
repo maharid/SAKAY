@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
-import { supabase } from '../config/supabase';
-import { forbidDirectAccountAction } from './disabledEndpoints';
+import { supabase } from '../config/supabase.js';
+import { forbidDirectAccountAction } from './disabledEndpoints.js';
 
 const router = Router();
 

@@ -1,5 +1,6 @@
 // Authentication middleware: token verification, caching, roles, fail-closed behaviour.
 //   run:  cd server && npx tsx --test test/*.test.ts
+import './env';
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';

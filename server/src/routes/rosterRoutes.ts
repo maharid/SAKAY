@@ -1,5 +1,5 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { supabase } from '../config/supabase';
+import { supabase } from '../config/supabase.js';
 
 /**
  * /api/admin/todas/:todaId/roster: the master roster of drivers of a TODA.

@@ -1,5 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
-import '../config/env'; // loads server/.env from an explicit path before the API key is read
+import '../config/env.js'; // loads server/.env from an explicit path before the API key is read
 
 /**
  * Data minimization (Rule 28.1, Batch 12): the OCR extracts ONLY the fields the verification needs. For the MTOP: the operator, the franchise number, the plate and the

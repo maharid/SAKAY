@@ -1,4 +1,4 @@
-import { supabase } from '../config/supabase';
+import { supabase } from '../config/supabase.js';
 
 let schedulerTimer: NodeJS.Timeout | null = null;
 let initialTimeout: NodeJS.Timeout | null = null;

@@ -1,8 +1,8 @@
 import { Router, type Request, type Response } from 'express';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { sendRawSms } from '../services/smsService';
-import { supabase as defaultSupabase } from '../config/supabase';
-import { isPhMobile, maskPhone } from '../utils/phone';
+import { sendRawSms } from '../services/smsService.js';
+import { supabase as defaultSupabase } from '../config/supabase.js';
+import { isPhMobile, maskPhone } from '../utils/phone.js';
 
 /**
  * POST /api/admin/notify/driver: the LGU tells a driver applicant the outcome of their application by SMS.

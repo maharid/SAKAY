@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { forbidDirectFareChange } from './disabledEndpoints';
+import { forbidDirectFareChange } from './disabledEndpoints.js';
 
 const router = Router();
 

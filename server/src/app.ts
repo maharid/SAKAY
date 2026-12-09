@@ -1,28 +1,28 @@
 import express from 'express';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { supabase as defaultSupabase } from './config/supabase';
+import { supabase as defaultSupabase } from './config/supabase.js';
 
-import { createAuth, type Auth } from './middleware/auth';
-import { LIMITS, limiter } from './middleware/rateLimits';
-import { OCR_BODY_LIMIT, buildCors, formBody, isProduction, jsonBody, requestLogger, securityHeaders } from './middleware/security';
-import { errorHandler, notFound } from './middleware/errorHandler';
+import { createAuth, type Auth } from './middleware/auth.js';
+import { LIMITS, limiter } from './middleware/rateLimits.js';
+import { OCR_BODY_LIMIT, buildCors, formBody, isProduction, jsonBody, requestLogger, securityHeaders } from './middleware/security.js';
+import { errorHandler, notFound } from './middleware/errorHandler.js';
 
 // Administrative & TODA routes
-import fareMatrixRoutes from './routes/fareMatrixRoutes';
-import todaRoutes from './routes/todaRoutes';
-import driverRoutes from './routes/driverRoutes';
-import passengerRoutes from './routes/passengerRoutes';
-import announcementRoutes from './routes/announcementRoutes';
-import auditLogRoutes from './routes/auditLogRoutes';
-import dashboardRoutes from './routes/dashboardRoutes';
-import authRoutes from './routes/authRoutes';
-import passwordResetRoutes from './routes/passwordResetRoutes';
-import { createShareRouter } from './routes/shareRoutes';
-import communicationRoutes from './routes/communicationRoutes';
-import ocrRoutes from './routes/ocrRoutes';
-import schedulerRoutes from './routes/schedulerRoutes';
-import rosterRoutes from './routes/rosterRoutes';
-import driverNotifyRoutes, { todaDriverNotifyRouter } from './routes/driverNotifyRoutes';
+import fareMatrixRoutes from './routes/fareMatrixRoutes.js';
+import todaRoutes from './routes/todaRoutes.js';
+import driverRoutes from './routes/driverRoutes.js';
+import passengerRoutes from './routes/passengerRoutes.js';
+import announcementRoutes from './routes/announcementRoutes.js';
+import auditLogRoutes from './routes/auditLogRoutes.js';
+import dashboardRoutes from './routes/dashboardRoutes.js';
+import authRoutes from './routes/authRoutes.js';
+import passwordResetRoutes from './routes/passwordResetRoutes.js';
+import { createShareRouter } from './routes/shareRoutes.js';
+import communicationRoutes from './routes/communicationRoutes.js';
+import ocrRoutes from './routes/ocrRoutes.js';
+import schedulerRoutes from './routes/schedulerRoutes.js';
+import rosterRoutes from './routes/rosterRoutes.js';
+import driverNotifyRoutes, { todaDriverNotifyRouter } from './routes/driverNotifyRoutes.js';
 // ./routes/incidentRoutes is intentionally NOT mounted any more (Batch 11): it only held in-memory sample reports and a status patch that changed nothing real, and no client calls it.
 // Incident reports are read by the portals from the database under row security and reviewed through the database functions (incident_start_review, incident_escalate, incident_decide,
 // incident_lost_item_update): who may act, the strike and the audit entry are the database's, not this server's. The file is kept; do not mount it again.

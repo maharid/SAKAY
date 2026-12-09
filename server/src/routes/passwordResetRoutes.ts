@@ -1,12 +1,12 @@
 import { Router, type Request, type Response } from 'express';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createHash, randomInt } from 'node:crypto';
-import { sendNoticeSms, sendRecoveryCodeSms } from '../services/smsService';
-import { supabase as defaultSupabase } from '../config/supabase';
-import { isPhMobile, maskPhone, normalizePhone, subscriberOf } from '../utils/phone';
-import { checkPassword } from '../utils/passwordPolicy';
-import { devConfigHint } from '../config/env';
-import { isProduction } from '../middleware/security';
+import { sendNoticeSms, sendRecoveryCodeSms } from '../services/smsService.js';
+import { supabase as defaultSupabase } from '../config/supabase.js';
+import { isPhMobile, maskPhone, normalizePhone, subscriberOf } from '../utils/phone.js';
+import { checkPassword } from '../utils/passwordPolicy.js';
+import { devConfigHint } from '../config/env.js';
+import { isProduction } from '../middleware/security.js';
 
 /**
  * Password recovery for passengers and drivers (Rule 4.2 sends a person whose number is already registered here).
