@@ -1,10 +1,10 @@
 // The TODA portal's status of a driver application and the LGU portal's roster comparison (pure functions, no network):
-//   apps/toda-portal/src/utils/applicantStage.ts    where an application stands, from the TODA endorsement AND the LGU's persisted decision
+//   apps/toda-portal/src/utils/applicantStage.ts    where an application stands, from the TODA endorsement AND the LGU's persisted decision, and whether it waits for the TODA
 //   apps/lgu-portal/src/utils/masterRoster.ts       the Master Roster next to EVERY driver registered with the TODA
 //   run:  cd server && npx tsx --test test/*.test.ts
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { applicantStage, memberLguStatus } from '../../apps/toda-portal/src/utils/applicantStage';
+import { applicantStage, awaitsTodaDecision, countAwaitingToda, memberLguStatus } from '../../apps/toda-portal/src/utils/applicantStage';
 import { buildRosterRows, franchiseKey } from '../../apps/lgu-portal/src/utils/masterRoster';
 
 describe('applicantStage (TODA portal)', () => {
@@ -23,6 +23,49 @@ describe('applicantStage (TODA portal)', () => {
     assert.equal(applicantStage('Endorsed', 'Approved'), 'Verified by LGU');
     assert.equal(applicantStage('Endorsed', 'Rejected'), 'Rejected by LGU');
     assert.equal(applicantStage('Endorsed', 'Resubmission Required'), 'Returned by LGU');
+  });
+});
+
+describe('awaitsTodaDecision (the Operations notice, the sidebar badge and Driver Verification)', () => {
+  // an application as the list gets it: the stage comes from the two stages the database keeps
+  const application = (toda: string, lgu: string) => ({ todaStageStatus: applicantStage(toda, lgu) });
+  const waiting = (apps: ReturnType<typeof application>[]) => apps.filter(awaitsTodaDecision).length;
+  const approved = [application('Endorsed', 'Approved'), application('Endorsed', 'Approved'), application('Endorsed', 'Approved')];
+
+  it('counts nothing when every driver is endorsed and approved by the LGU (it used to say 3 were waiting)', () => {
+    assert.equal(waiting(approved), 0);
+  });
+
+  it('counts only the pending applicant among approved ones', () => {
+    assert.equal(waiting([...approved, application('Submitted', 'Pending')]), 1);
+  });
+
+  it('counts every stage in which the TODA can still decide', () => {
+    for (const todaStageStatus of ['Awaiting Screening', 'Submitted', 'TODA Review'] as const) {
+      assert.equal(awaitsTodaDecision({ todaStageStatus }), true, todaStageStatus);
+    }
+  });
+
+  it('does not count what waits for the driver or the LGU, or is already decided', () => {
+    for (const todaStageStatus of ['TODA Endorsed', 'Endorsed to LGU', 'Verified by LGU', 'Returned by LGU', 'Rejected by LGU', 'Rejected', 'Resubmission Required'] as const) {
+      assert.equal(awaitsTodaDecision({ todaStageStatus }), false, todaStageStatus);
+    }
+  });
+});
+
+describe('countAwaitingToda (the sidebar badge, read from the stored stages alone)', () => {
+  const row = (toda: string, lgu: string, driver: unknown = { driver_id: 'd' }) => ({ toda_endorsement_status: toda, lgu_verification_status: lgu, driver });
+  const approved = row('Endorsed', 'Approved');
+
+  it('goes from 1 to 0 once the TODA endorses, returns or rejects the application', () => {
+    assert.equal(countAwaitingToda([approved, row('Submitted', 'Pending')]), 1);
+    for (const decided of ['Endorsed', 'Resubmission Required', 'Rejected']) {
+      assert.equal(countAwaitingToda([approved, row(decided, 'Pending')]), 0, decided);
+    }
+  });
+
+  it('does not count a row whose driver cannot be read, which the list does not show either', () => {
+    assert.equal(countAwaitingToda([row('Submitted', 'Pending', null)]), 0);
   });
 });
 

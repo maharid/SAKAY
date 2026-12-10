@@ -36,6 +36,7 @@ import {
   reportDriverAvailability,
   confirmAvailabilityViolation,
 } from '../services/todaApiService';
+import { awaitsTodaDecision } from '../utils/applicantStage';
 import type { GpsArea } from '../services/todaApiService';
 import { GpsAreasCard } from '../components/admin/GpsAreasCard';
 import { FareDisputesPanel, ReportDriverAvailabilityDialog, ReviewFlagsPanel, SafetyEndTripPanel, TripReconciliationPanel, VehicleSubstitutionsPanel, CoverageGapsPanel, DeclineHistoryDialog, fetchCoverageGaps, fetchDeclineHistory, asSubstitutionClient, decideVehicleSubstitution, endVehicleSubstitution, fetchVehicleSubstitutions } from '@sakay/shared';
@@ -67,7 +68,7 @@ export const TodaOperationsPage: React.FC = () => {
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const loadApplicants = () => {
     return fetchDriverApplicants()
-      .then((apps) => setApplicantCount(apps ? apps.length : 0))
+      .then((apps) => setApplicantCount(apps.filter(awaitsTodaDecision).length))
       .catch(() => {});
   };
   const [calendarAnchorEl, setCalendarAnchorEl] = useState<HTMLElement | null>(null);

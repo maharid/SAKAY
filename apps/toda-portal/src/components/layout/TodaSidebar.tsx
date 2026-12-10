@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Box, Typography, Avatar, ButtonBase, IconButton, Popover, Divider, Button } from '@mui/material';
+import { usePoller } from '@sakay/shared';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import DashboardIcon from '@mui/icons-material/Dashboard';
@@ -21,8 +22,9 @@ import { ToneStatusPill } from '../common/DataTable';
 import { primaryButtonSx } from '../common/pageButtons';
 import { OPS_BORDER, OPS_TEXT, opsFocusRing } from '../operations/operationsTheme';
 import { TodaProfile } from '../../types/toda';
-import { fetchTodaProfile, fetchDriverApplicants, onTodaProfileChanged } from '../../services/todaApiService';
+import { fetchTodaProfile, fetchAwaitingTodaCount, onDriverApplicationsChanged, onTodaProfileChanged } from '../../services/todaApiService';
 import { accreditationChip, accreditationTone, isTodaLocked } from '../../utils/accreditation';
+import { useAuth } from '../../contexts/AuthContext';
 import { CONTROL, FONT, SHELL } from '../../styles/density';
 
 interface TodaSidebarProps {
@@ -57,6 +59,14 @@ export const TodaSidebar: React.FC<TodaSidebarProps> = ({ collapsed, onToggleCol
   const [profileAnchor, setProfileAnchor] = useState<HTMLElement | null>(null);
   const [profile, setProfile] = useState<TodaProfile | null>(null);
   const [applicantCount, setApplicantCount] = useState<number>(0);
+  const { todaAdminProfile } = useAuth();
+
+  // The sidebar stays on screen from page to page, so its count follows by itself: a decision made here shows at once, what a driver sends in at the next read.
+  const refreshApplicantCount = usePoller(
+    async () => setApplicantCount(await fetchAwaitingTodaCount(todaAdminProfile?.toda_id)),
+    { intervalMs: 30000 }
+  );
+  useEffect(() => onDriverApplicationsChanged(refreshApplicantCount), [refreshApplicantCount]);
 
   useEffect(() => {
     const loadProfile = () => {
@@ -65,9 +75,6 @@ export const TodaSidebar: React.FC<TodaSidebarProps> = ({ collapsed, onToggleCol
       });
     };
     loadProfile();
-    fetchDriverApplicants().then((apps) => {
-      setApplicantCount(apps ? apps.length : 0);
-    });
     return onTodaProfileChanged(loadProfile);
   }, []);
 

@@ -13,7 +13,7 @@ import { mapVerificationHistoryRows, violationTitle } from '@sakay/shared';
 import type { VerificationHistoryEvent } from '@sakay/shared';
 import { supabase } from './supabaseClient';
 import type { TodaChangeRequest } from '../types/toda';
-import { applicantStage, memberLguStatus } from '../utils/applicantStage';
+import { applicantStage, countAwaitingToda, memberLguStatus } from '../utils/applicantStage';
 import {
   ApplicantDocumentApproval,
   ApplicantDocumentReview,
@@ -985,6 +985,27 @@ export async function fetchDriverApplicants(todaId?: string): Promise<DriverAppl
 }
 
 /**
+ * How many applications wait for this TODA's action, from the stages alone: fetchDriverApplicants signs every photo and asks three more questions, which is too much
+ * to repeat on a timer. Throws when it cannot be read, so the caller keeps the number it has instead of showing none.
+ */
+export async function fetchAwaitingTodaCount(todaId?: string): Promise<number> {
+  const targetTodaId = await getEffectiveTodaId(todaId);
+  const { data, error } = await supabase
+    .from('driver_toda_affiliation')
+    .select('toda_endorsement_status, lgu_verification_status, driver:driver_id(driver_id)')
+    .eq('toda_id', targetTodaId);
+  if (error) throw new Error(error.message);
+  return countAwaitingToda(data || []);
+}
+
+/** Told after this TODA decided an application, so a count on screen is read again at once. */
+const DRIVER_APPLICATIONS_CHANGED = 'toda-driver-applications-changed';
+export const onDriverApplicationsChanged = (handler: () => void): (() => void) => {
+  window.addEventListener(DRIVER_APPLICATIONS_CHANGED, handler);
+  return () => window.removeEventListener(DRIVER_APPLICATIONS_CHANGED, handler);
+};
+
+/**
  * The affiliation a decision is about. The portal passes the affiliation id (that is what an applicant's `id` is now). A driver id is still
  * accepted, but only ever resolves to the affiliation with THIS administrator's own TODA: it can never pick "the latest affiliation"
  * of the driver, which could belong to another TODA.
@@ -1015,6 +1036,7 @@ async function decideAffiliation(
   const { data, error } = await supabase.rpc(fn, args);
   if (error) return { ok: false, error: new Error(error.message) };
   if (!data || data.success !== true) return { ok: false, error: new Error(data?.error || 'The decision was not accepted by the database.') };
+  window.dispatchEvent(new Event(DRIVER_APPLICATIONS_CHANGED));
   return { ok: true, data };
 }
 

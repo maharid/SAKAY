@@ -47,6 +47,7 @@ import {
   recordTodaAuditAction,
 } from '../services/todaApiService';
 import { isTodaLocked } from '../utils/accreditation';
+import { awaitsTodaDecision } from '../utils/applicantStage';
 import { useAuth } from '../contexts/AuthContext';
 import type { DocumentReturnInput } from '../services/todaApiService';
 import { REJECTION_REASON_CODES, REJECTION_REASON_LABEL, VerificationHistoryList, rejectionReasonParts, startPoller } from '@sakay/shared';
@@ -184,9 +185,6 @@ const ReviewSection: React.FC<{ title: string; children: React.ReactNode }> = ({
   </Box>
 );
 
-/** Stage statuses in which the TODA can still decide (endorse, return or reject). */
-const DECIDABLE_STAGES = ['Awaiting Screening', 'Submitted', 'TODA Review'];
-
 // toda driver application screening and lgu endorsement page
 export const TodaDriverVerificationPage: React.FC = () => {
   const { todaAdminProfile } = useAuth();
@@ -316,14 +314,12 @@ export const TodaDriverVerificationPage: React.FC = () => {
   }).sort((a, b) => Number(Boolean(b.isResubmitted)) - Number(Boolean(a.isResubmitted)));   // resubmissions first, the rest keep their order
 
   // KPI Metrics (Accurate TODA Operational Governance Breakdown)
-  const pendingCount = applicants.filter(
-    (a) => a.todaStageStatus === 'Awaiting Screening' || a.todaStageStatus === 'Submitted' || a.todaStageStatus === 'TODA Review'
-  ).length;
+  const pendingCount = applicants.filter(awaitsTodaDecision).length;
 
   const resubmittedCount = applicants.filter((a) => a.isResubmitted).length;
 
   const overdueCount = applicants.filter(
-    (a) => a.isOverdue && (a.todaStageStatus === 'Awaiting Screening' || a.todaStageStatus === 'Submitted' || a.todaStageStatus === 'TODA Review')
+    (a) => a.isOverdue && awaitsTodaDecision(a)
   ).length;
 
   const endorsedCount = applicants.filter(
@@ -568,7 +564,6 @@ export const TodaDriverVerificationPage: React.FC = () => {
   ];
 
   const filtersActive = Boolean(searchQuery) || statusFilter !== 'All' || rosterFilter !== 'All';
-  const stillDecidable = (app: DriverApplicant) => app.todaStageStatus === 'Awaiting Screening' || app.todaStageStatus === 'Submitted' || app.todaStageStatus === 'TODA Review';
 
   return (
     <Box sx={{ maxWidth: SHELL.contentMaxWidth, margin: '0 auto', pb: SPACE.section }}>
@@ -671,7 +666,7 @@ export const TodaDriverVerificationPage: React.FC = () => {
                         ? 'Waiting for the driver'
                         : `${app.daysPending} day(s) ${app.isResubmitted ? 'since resubmission' : 'ago'}`}
                     </Typography>
-                    {app.isOverdue && stillDecidable(app) && (
+                    {app.isOverdue && awaitsTodaDecision(app) && (
                       <StatusPill tone="danger" label="Overdue (>3 Days)" icon={<WarningAmberIcon aria-hidden sx={{ fontSize: 14 }} />} />
                     )}
                   </Box>
@@ -691,9 +686,9 @@ export const TodaDriverVerificationPage: React.FC = () => {
                     startIcon={<VisibilityIcon sx={{ fontSize: 15 }} />}
                     onClick={() => handleOpenReview(app)}
                     disabled={isTodaLocked(todaStatus)}
-                    sx={rowActionSx(stillDecidable(app) || app.todaStageStatus === 'Resubmission Required' ? 'brand' : 'neutral')}
+                    sx={rowActionSx(awaitsTodaDecision(app) || app.todaStageStatus === 'Resubmission Required' ? 'brand' : 'neutral')}
                   >
-                    {stillDecidable(app) || app.todaStageStatus === 'Resubmission Required' ? 'Screen Application' : 'View Details'}
+                    {awaitsTodaDecision(app) || app.todaStageStatus === 'Resubmission Required' ? 'Screen Application' : 'View Details'}
                   </Button>
                 </TableCell>
               </TableRow>
@@ -721,12 +716,12 @@ export const TodaDriverVerificationPage: React.FC = () => {
             </Box>
           }
           maxWidth={640}
-          primaryActionLabel={DECIDABLE_STAGES.includes(selectedApplicant.todaStageStatus) ? "Endorse to City LGU" : undefined}
-          onPrimaryAction={DECIDABLE_STAGES.includes(selectedApplicant.todaStageStatus) ? handleEndorseClick : undefined}
-          leftActionLabel={DECIDABLE_STAGES.includes(selectedApplicant.todaStageStatus) ? "Reject Application" : undefined}
-          onLeftAction={DECIDABLE_STAGES.includes(selectedApplicant.todaStageStatus) ? openRejectDialog : undefined}
-          middleActionLabel={DECIDABLE_STAGES.includes(selectedApplicant.todaStageStatus) ? "Return for Correction" : undefined}
-          onMiddleAction={DECIDABLE_STAGES.includes(selectedApplicant.todaStageStatus) ? openReturnDialog : undefined}
+          primaryActionLabel={awaitsTodaDecision(selectedApplicant) ? "Endorse to City LGU" : undefined}
+          onPrimaryAction={awaitsTodaDecision(selectedApplicant) ? handleEndorseClick : undefined}
+          leftActionLabel={awaitsTodaDecision(selectedApplicant) ? "Reject Application" : undefined}
+          onLeftAction={awaitsTodaDecision(selectedApplicant) ? openRejectDialog : undefined}
+          middleActionLabel={awaitsTodaDecision(selectedApplicant) ? "Return for Correction" : undefined}
+          onMiddleAction={awaitsTodaDecision(selectedApplicant) ? openReturnDialog : undefined}
         >
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: SPACE.gapLarge }}>
             {selectedApplicant.todaStageStatus !== 'Rejected' && <ReviewAttention applicant={selectedApplicant} onGo={setReviewTab} />}
@@ -854,7 +849,7 @@ export const TodaDriverVerificationPage: React.FC = () => {
 
             {reviewTab === 'screening' && (<>
             {/* Master Roster check: decided by the database, by the franchise number (never by name or plate alone), with the reason */}
-            <RosterCheckNotice applicant={selectedApplicant} canDecide={DECIDABLE_STAGES.includes(selectedApplicant.todaStageStatus)} />
+            <RosterCheckNotice applicant={selectedApplicant} canDecide={awaitsTodaDecision(selectedApplicant)} />
 
             <ReviewSection title="Screening checklist">
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
