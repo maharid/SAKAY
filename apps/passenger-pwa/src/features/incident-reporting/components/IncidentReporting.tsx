@@ -33,6 +33,9 @@ import {
   messageForLanguage,
 } from '@sakay/shared';
 
+/** The Submit button sits in the fixed bar outside the form, so it names the form it sends. */
+const REPORT_FORM_ID = 'incident-report-form';
+
 /** The floating-label select used by this form (same look as RegisterInput). */
 interface FloatingSelectProps {
   label: string;
@@ -223,6 +226,7 @@ export const IncidentReporting: React.FC = () => {
 
       <Box
         component="form"
+        id={REPORT_FORM_ID}
         onSubmit={handleSubmit}
         className="hide-scrollbar"
         sx={{
@@ -403,6 +407,7 @@ export const IncidentReporting: React.FC = () => {
         ) : (
           <Button
             type="submit"
+            form={REPORT_FORM_ID}
             variant="contained"
             fullWidth
             disabled={!description.trim() || !selectedBookingId || submitting}
