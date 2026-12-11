@@ -309,6 +309,8 @@ export interface TodaBooking {
   status: 'Completed' | 'In Progress' | 'Cancelled';
   paymentMethod: 'Cash';
   timestamp: string;
+  /** when the booking was made, as the database holds it (the report period follows it) */
+  createdAt?: string;
 }
 
 export interface TodaIncident {

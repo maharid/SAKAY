@@ -854,6 +854,8 @@ export const TripMonitoring: React.FC = () => {
         case 'Driver Assigned':
         case 'Driver En Route':
           if (status === 'Driver Assigned' && booking?.is_shared_trip) return pill(tl ? 'May drayber na · Shared Trip' : 'Driver assigned · Shared Trip');
+          // accepted but not yet on the way: the pill must not say "en route" while the card says the booking can still be cancelled (panel comment on cancelling)
+          if (status === 'Driver Assigned') return pill(tl ? 'May drayber na' : 'Driver assigned');
           if (!driverKnown) return pill(tl ? 'Papunta na ang Driver' : 'Driver en route');
           return pill(
             tl
@@ -1139,7 +1141,7 @@ export const TripMonitoring: React.FC = () => {
               /* Driver identity */
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
-                  <Avatar src={status !== 'Searching Driver' && driverPhotoUrl ? driverPhotoUrl : undefined} alt={driverName} sx={{ width: 64, height: 64, flexShrink: 0, backgroundColor: '#FF6600', color: '#FFFFFF', fontWeight: 700, fontSize: '26px' }}>
+                  <Avatar src={status !== 'Searching Driver' && driverPhotoUrl ? driverPhotoUrl : undefined} alt={driverName} sx={{ width: 72, height: 72, flexShrink: 0, backgroundColor: '#FF6600', color: '#FFFFFF', fontWeight: 700, fontSize: '28px' }}>
                     {driverName.charAt(0)}
                   </Avatar>
                   <Box sx={{ minWidth: 0 }}>
@@ -1148,7 +1150,7 @@ export const TripMonitoring: React.FC = () => {
                     </Typography>
                     {/* the number is written out (not only behind the call button) so it can be read to a relative or noted down */}
                     {status !== 'Searching Driver' && driverPhone && (
-                      <Typography noWrap title={driverPhone} sx={{ fontSize: '13px', fontWeight: 600, color: '#166534', lineHeight: 1.4, fontVariantNumeric: 'tabular-nums' }}>{driverPhone}</Typography>
+                      <Typography noWrap title={driverPhone} sx={{ fontSize: '17px', fontWeight: 700, color: '#166534', lineHeight: 1.4, fontVariantNumeric: 'tabular-nums' }}>{driverPhone}</Typography>
                     )}
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
                       {driverRating !== null && (
@@ -1189,6 +1191,25 @@ export const TripMonitoring: React.FC = () => {
               </Box>
             )}
 
+            {/* Tricycle: the plate and the franchise body number, to recognise it at the pickup. Panel comment: large, and readable without opening the card. */}
+            {!driverCardLoading && status !== 'Searching Driver' && status !== 'No Driver Found' && (franchiseNo !== '-' || plateNo !== '-') && (
+              <Box sx={{ p: '8px 12px', borderRadius: '14px', backgroundColor: '#F8FAFC', border: '1px solid #E2E8F0', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '6px 14px' }}>
+                <Box>
+                  <Typography sx={{ fontSize: '12px', color: '#475569', fontWeight: 600, lineHeight: 1.4 }}>{language === 'tl' ? 'Numero ng plaka' : 'Plate number'}</Typography>
+                  <Typography
+                    aria-label={`${language === 'tl' ? 'Numero ng plaka' : 'Plate number'}: ${plateNo}`}
+                    sx={{ display: 'inline-block', fontSize: '26px', fontWeight: 800, color: '#0F172A', letterSpacing: '0.05em', lineHeight: 1.2, border: '3px solid #0F172A', borderRadius: '10px', backgroundColor: '#FEF9C3', px: 1.25, whiteSpace: 'nowrap' }}
+                  >
+                    {plateNo}
+                  </Typography>
+                </Box>
+                <Box sx={{ minWidth: 0, textAlign: 'right', ml: 'auto' }}>
+                  <Typography sx={{ fontSize: '12px', color: '#475569', fontWeight: 600, lineHeight: 1.4 }}>Franchise body no.</Typography>
+                  <Typography title={franchiseNo} sx={{ fontSize: '18px', fontWeight: 700, color: '#0F172A', lineHeight: 1.35, overflowWrap: 'anywhere' }}>{franchiseNo}</Typography>
+                </Box>
+              </Box>
+            )}
+
             {/* How far the trip has gone: in the part of the card that is always shown, so it can be read with the card collapsed */}
             {status === 'Trip Ongoing' && (
               <TripProgressBar
@@ -1207,28 +1228,6 @@ export const TripMonitoring: React.FC = () => {
           <>
           {/* Trip details: collapsed by default, one tap away at every stage */}
             <TripDetailsPanel view={tripDetails} language={language} />
-
-            {/* Tricycle: the franchise body number and plate, to recognise it at the pickup */}
-            {status !== 'Searching Driver' && status !== 'No Driver Found' && (franchiseNo !== '-' || plateNo !== '-') && (
-              <Box sx={{ p: '10px 14px', borderRadius: '12px', backgroundColor: '#F8FAFC', border: '1px solid #E2E8F0', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'center', columnGap: '14px' }}>
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography sx={{ fontSize: '12px', color: '#475569', fontWeight: 600, lineHeight: 1.4 }}>
-                    {language === 'tl' ? 'Franchise body no.' : 'Franchise body no.'}
-                  </Typography>
-                  <Typography noWrap title={franchiseNo} sx={{ fontSize: '15px', fontWeight: 700, color: '#0F172A', lineHeight: 1.35, letterSpacing: '0.01em' }}>{franchiseNo}</Typography>
-                </Box>
-                {/* Panel comment (D-P2): the plate is what the passenger looks for on the road, so it stays boxed and easy to read, at the size of a plate on a card, not of the screen */}
-                <Box sx={{ textAlign: 'right' }}>
-                  <Typography sx={{ fontSize: '12px', color: '#475569', fontWeight: 600, lineHeight: 1.4 }}>{language === 'tl' ? 'Numero ng plaka' : 'Plate number'}</Typography>
-                  <Typography
-                    aria-label={`${language === 'tl' ? 'Numero ng plaka' : 'Plate number'}: ${plateNo}`}
-                    sx={{ display: 'inline-block', fontSize: '16px', fontWeight: 800, color: '#0F172A', letterSpacing: '0.06em', lineHeight: 1.25, border: '2px solid #0F172A', borderRadius: '8px', backgroundColor: '#FEF9C3', px: 1, py: '1px', whiteSpace: 'nowrap' }}
-                  >
-                    {plateNo}
-                  </Typography>
-                </Box>
-              </Box>
-            )}
           </>
         }
         actions={

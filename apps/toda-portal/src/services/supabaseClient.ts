@@ -14,14 +14,18 @@ const { url: supabaseUrl, anonKey: supabaseAnonKey } = requireSupabaseConfig(
   { devServer: import.meta.env.DEV },
 );
 
+// "Remember me" on the sign-in page: the sign-in is kept after the browser is closed, unless the person unticked it (then it lasts only as long as this tab).
+const keepSignedIn = () => window.localStorage.getItem('sakay_keep_signed_in') !== 'false';
+
 const customStorage = {
   getItem: (key: string) => {
     return window.localStorage.getItem(key) || window.sessionStorage.getItem(key) || null;
   },
   setItem: (key: string, value: string) => {
     try {
-      window.localStorage.setItem(key, value);
       window.sessionStorage.setItem(key, value);
+      if (keepSignedIn()) window.localStorage.setItem(key, value);
+      else window.localStorage.removeItem(key);
     } catch {}
   },
   removeItem: (key: string) => {

@@ -17,6 +17,8 @@ import { MacCenterModal } from '../components/admin/MacCenterModal';
 import { BookingVolumeReport } from '../components/reports/BookingVolumeReport';
 import { DriverActivityReport } from '../components/reports/DriverActivityReport';
 import type { ActivityDriver } from '../components/reports/DriverActivityReport';
+import { ReportPeriodBar } from '../components/reports/ReportPeriodBar';
+import { useReportPeriod } from '../hooks/useReportPeriod';
 import { ReportExportButtons } from '../components/reports/ReportExportButtons';
 import { ResultsBar } from '../components/reports/ResultsBar';
 import type { ExportFormat } from '../components/reports/ReportExportButtons';
@@ -27,7 +29,7 @@ import { rowActionSx, secondaryButtonSx } from '../components/common/pageButtons
 import { OPS_BORDER, OPS_TEXT, opsFocusRing } from '../components/operations/operationsTheme';
 import { FONT, SHELL, SPACE } from '../styles/density';
 import { PILOT_COVERAGE_TEXT } from '../components/common/PilotCoverageNote';
-import { incidentClocks, incidentHandling, type BookingLike, type IncidentFollowupRow, type IncidentRecord, type ReportTable } from '@sakay/shared';
+import { incidentClocks, incidentHandling, inPeriod, type BookingLike, type IncidentFollowupRow, type IncidentRecord, type ReportTable } from '@sakay/shared';
 import { TodaIncidentModal } from '../components/reports/TodaIncidentModal';
 import {
   fetchTodaDrivers,
@@ -43,7 +45,15 @@ import {
   recordTodaAuditStrict,
 } from '../services/todaApiService';
 
+const dateTimeOf = (iso?: string | null): string =>
+  iso ? new Date(iso).toLocaleString('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Not recorded';
+
 export const TodaReportingPage: React.FC = () => {
+  // one period per report. The booking volume opens on this week; the lists open on everything, so an old complaint that still needs action is not hidden.
+  const ledgerPeriod = useReportPeriod('all');
+  const volumePeriod = useReportPeriod('week');
+  const activityPeriod = useReportPeriod('all');
+  const incidentPeriod = useReportPeriod('all');
   const [activeTab, setActiveTab] = useState<number>(0);
   const [bookings, setBookings] = useState<TodaBooking[]>([]);
   const [incidents, setIncidents] = useState<TodaIncident[]>([]);
@@ -125,7 +135,8 @@ export const TodaReportingPage: React.FC = () => {
           tripMode: b.is_shared_trip || b.trip_type === 'Shared' ? 'Shared Ride' : 'Solo Trip',
           status: tripStatus,
           paymentMethod: 'Cash',
-          timestamp: b.created_at ? new Date(b.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Recent',
+          timestamp: dateTimeOf(b.created_at),
+          createdAt: b.created_at ?? undefined,
         };
       });
 
@@ -186,8 +197,12 @@ export const TodaReportingPage: React.FC = () => {
     loadData();
   }, []);
 
+  // the trips and the complaints of the chosen period (the numbers, the tables and the files all follow it)
+  const periodBookings = inPeriod(bookings, ledgerPeriod.range, (b) => b.createdAt);
+  const periodIncidents = inPeriod(incidents, incidentPeriod.range, (i) => i.record?.created_at);
+
   // Filtered Bookings
-  const filteredBookings = bookings.filter((bkg) => {
+  const filteredBookings = periodBookings.filter((bkg) => {
     const matchesSearch =
       bkg.bookingCode.toLowerCase().includes(bookingSearch.toLowerCase()) ||
       bkg.passengerName.toLowerCase().includes(bookingSearch.toLowerCase()) ||
@@ -199,7 +214,7 @@ export const TodaReportingPage: React.FC = () => {
   });
 
   // Filtered Incidents
-  const filteredIncidents = incidents.filter((inc) => {
+  const filteredIncidents = periodIncidents.filter((inc) => {
     const matchesSearch =
       inc.id.toLowerCase().includes(incidentSearch.toLowerCase()) ||
       inc.driverName.toLowerCase().includes(incidentSearch.toLowerCase()) ||
@@ -214,7 +229,6 @@ export const TodaReportingPage: React.FC = () => {
 
   const modeOptions: FilterOption[] = [
     { label: 'All Trip Modes', value: 'All' },
-    { label: 'Solo Trip', value: 'Solo Trip' },
     { label: 'Solo Trip', value: 'Solo Trip' },
     { label: 'Shared Ride', value: 'Shared Ride' },
   ];
@@ -255,13 +269,20 @@ export const TodaReportingPage: React.FC = () => {
   // The two reports of this page as tables: the Excel, CSV and PDF files contain exactly these
   const ledgerTable: ReportTable = {
     title: 'Operations Trip Ledger',
-    notes: [`The trips of ${todaName} that match the filters on screen. Search: ${bookingSearch.trim() ? `"${bookingSearch.trim()}"` : 'none'}; trip mode: ${modeOptions.find((o) => o.value === modeFilter)?.label ?? modeFilter}.`, PILOT_COVERAGE_TEXT],
-    headers: ['Booking Code', 'Passenger', 'Driver', 'Vehicle Plate', 'Pickup', 'Dropoff', 'Distance (km)', 'Fare (PHP)', 'Mode', 'Status', 'Time'],
+    summary: [
+      { label: 'Trips in this report', value: filteredBookings.length },
+      { label: 'Completed', value: filteredBookings.filter((b) => b.status === 'Completed').length },
+      { label: 'Cancelled', value: filteredBookings.filter((b) => b.status === 'Cancelled').length },
+      { label: 'Shared rides', value: filteredBookings.filter((b) => b.tripMode === 'Shared Ride').length },
+    ],
+    notes: [`Period: ${ledgerPeriod.label}.`, `The trips of ${todaName} that match the filters on screen. Search: ${bookingSearch.trim() ? `"${bookingSearch.trim()}"` : 'none'}; trip mode: ${modeOptions.find((o) => o.value === modeFilter)?.label ?? modeFilter}.`, PILOT_COVERAGE_TEXT],
+    headers: ['Booking Code', 'Passenger', 'Driver', 'Vehicle Plate', 'Pickup', 'Dropoff', 'Distance (km)', 'Fare (PHP)', 'Mode', 'Status', 'Date and Time'],
     rows: filteredBookings.map((b) => [b.bookingCode, b.passengerName, b.driverName, b.vehiclePlate, b.pickupLocation, b.dropoffLocation, b.distanceKm, b.fareAmount, b.tripMode, b.status, b.timestamp]),
   };
   const incidentTable: ReportTable = {
     title: 'Incident Summary Report',
     notes: [
+      `Period: ${incidentPeriod.label}.`,
       `The incident reports about drivers of ${todaName} that match the filters on screen. Show: ${incidentHandlingOptions.find((o) => o.value === incidentHandlingFilter)?.label ?? incidentHandlingFilter}; status: ${incidentStatusOptions.find((o) => o.value === incidentStatusFilter)?.label ?? incidentStatusFilter}; priority: ${incidentPriorityOptions.find((o) => o.value === incidentPriorityFilter)?.label ?? incidentPriorityFilter}; search: ${incidentSearch.trim() ? `"${incidentSearch.trim()}"` : 'none'}.`,
       PILOT_COVERAGE_TEXT,
     ],
@@ -280,10 +301,10 @@ export const TodaReportingPage: React.FC = () => {
 
   // The four numbers over the trip ledger
   const ledgerStats: OperationsStat[] = [
-    { key: 'total', label: 'Total dispatched trips', value: bookings.length, note: 'Recorded bookings' },
-    { key: 'completed', label: 'Completed trips', value: bookings.filter((b) => b.status === 'Completed').length, note: 'Successful arrivals', tone: bookings.some((b) => b.status === 'Completed') ? 'success' : 'neutral' },
-    { key: 'shared', label: 'Shared rides', value: bookings.filter((b) => b.tripMode === 'Shared Ride').length, note: 'Multi-passenger carpools' },
-    { key: 'cancelled', label: 'Cancelled rides', value: bookings.filter((b) => b.status === 'Cancelled').length, tone: bookings.some((b) => b.status === 'Cancelled') ? 'danger' : 'neutral' },
+    { key: 'total', label: 'Total dispatched trips', value: periodBookings.length, note: `Recorded bookings: ${ledgerPeriod.label}` },
+    { key: 'completed', label: 'Completed trips', value: periodBookings.filter((b) => b.status === 'Completed').length, note: 'Successful arrivals', tone: periodBookings.some((b) => b.status === 'Completed') ? 'success' : 'neutral' },
+    { key: 'shared', label: 'Shared rides', value: periodBookings.filter((b) => b.tripMode === 'Shared Ride').length, note: 'Multi-passenger carpools' },
+    { key: 'cancelled', label: 'Cancelled rides', value: periodBookings.filter((b) => b.status === 'Cancelled').length, tone: periodBookings.some((b) => b.status === 'Cancelled') ? 'danger' : 'neutral' },
   ];
 
   // Why a list is empty, in words: nothing was recorded, or nothing matches the search and filters
@@ -336,6 +357,8 @@ export const TodaReportingPage: React.FC = () => {
           {/* 3. The trip numbers */}
           <OperationsStatStrip stats={ledgerStats} />
 
+          <ReportPeriodBar period={ledgerPeriod} />
+
           {/* 4. Search and filter in one card, the export in a card of its own beside it */}
                     <FilterToolbar
         sideCard={<ReportExportButtons appearance="panel" table={ledgerTable} generatedBy={`${todaName} Administrator`} onExported={recordExport} />}
@@ -358,7 +381,7 @@ export const TodaReportingPage: React.FC = () => {
             }}
             disableMarginBottom
           />
-          <ResultsBar count={isLoading ? 'Loading trips...' : `Showing ${filteredBookings.length} of ${bookings.length} trip${bookings.length === 1 ? '' : 's'}`} />
+          <ResultsBar count={isLoading ? 'Loading trips...' : `Showing ${filteredBookings.length} of ${bookings.length} trip${bookings.length === 1 ? '' : 's'} (${ledgerPeriod.label})`} />
 
           {/* 5. The trips */}
           <DataTableCard
@@ -372,7 +395,9 @@ export const TodaReportingPage: React.FC = () => {
               ) : filteredBookings.length > 0 ? (
                 filteredBookings.map((bkg) => (
                   <TableRow key={bkg.id}>
-                    <TableCell sx={{ fontWeight: 700, color: OPS_TEXT.brand, whiteSpace: 'nowrap' }}>{bkg.bookingCode}</TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                      <CellStack primary={bkg.bookingCode} secondary={bkg.timestamp} />
+                    </TableCell>
                     <TableCell>
                       <CellStack primary={bkg.passengerName} secondary={bkg.passengerPhone} />
                     </TableCell>
@@ -397,19 +422,21 @@ export const TodaReportingPage: React.FC = () => {
                   colSpan={6}
                   kind="noResults"
                   title="No trips match"
-                  hint={bookingFilterActive ? 'Try other words or another trip mode, or press Reset to see every trip.' : 'Press Reset to see every trip.'}
+                  hint={bookingFilterActive ? 'Try other words or another trip mode, or press Reset.' : 'No trip in this period. Choose another date, or All time.'}
                 />
               )}
             </TableBody>
           </DataTableCard>
         </>
       ) : activeTab === 1 ? (
-        <BookingVolumeReport trips={rawTrips} todaName={todaName} onExported={recordExport} />
+        <BookingVolumeReport trips={rawTrips} todaName={todaName} period={volumePeriod} onExported={recordExport} />
       ) : activeTab === 2 ? (
-        <DriverActivityReport trips={rawTrips} drivers={activityDrivers} onExported={recordExport} generatedBy={`${todaName} Administrator`} />
+        <DriverActivityReport trips={rawTrips} drivers={activityDrivers} period={activityPeriod} onExported={recordExport} generatedBy={`${todaName} Administrator`} />
       ) : (
         /* 6. Incident reports and complaints */
         <>
+          <ReportPeriodBar period={incidentPeriod} />
+
           {/* Search and filters in one card, the export in a card of its own beside it */}
                     <FilterToolbar
         sideCard={<ReportExportButtons appearance="panel" table={incidentTable} generatedBy={`${todaName} Administrator`} onExported={recordExport} />}
@@ -453,7 +480,7 @@ export const TodaReportingPage: React.FC = () => {
             }}
             disableMarginBottom
           />
-          <ResultsBar count={isLoading ? 'Loading reports...' : `Showing ${filteredIncidents.length} of ${incidents.length} report${incidents.length === 1 ? '' : 's'}`} />
+          <ResultsBar count={isLoading ? 'Loading reports...' : `Showing ${filteredIncidents.length} of ${incidents.length} report${incidents.length === 1 ? '' : 's'} (${incidentPeriod.label})`} />
 
           <DataTableCard
             label="Incident reports"
@@ -519,7 +546,7 @@ export const TodaReportingPage: React.FC = () => {
                   colSpan={7}
                   kind="noResults"
                   title="No incident reports match"
-                  hint={incidentFilterActive ? 'Try other words, another status or priority, or press Reset to see every report.' : 'Press Reset to see every report.'}
+                  hint={incidentFilterActive ? 'Try other words, another status or priority, or press Reset.' : 'No report in this period. Choose another date, or All time.'}
                 />
               )}
             </TableBody>

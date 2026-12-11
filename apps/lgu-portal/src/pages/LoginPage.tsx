@@ -28,6 +28,9 @@ import { consumeSessionExpiredFlag } from '@sakay/shared';
 // A TODA administrator who signs in here is sent on to the TODA portal. It is its own site in production: VITE_TODA_PORTAL_URL is its address (the '/toda/' fallback only fits a host that serves both).
 const TODA_PORTAL_URL: string = (import.meta as any).env?.VITE_TODA_PORTAL_URL || '/toda/';
 
+// no password-reset e-mail is set up for administrator accounts, so the link says who resets it
+const PASSWORD_HELP = 'Administrator passwords are not reset online. Ask the SAKAY system administrator to reset yours.';
+
 const inputStyles = {
   '& .MuiOutlinedInput-root': {
     borderRadius: '12px',
@@ -80,7 +83,7 @@ export const LoginPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
+  const [rememberMe, setRememberMe] = useState(() => window.localStorage.getItem('sakay_keep_signed_in') !== 'false');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [authSuccessLoading, setAuthSuccessLoading] = useState(false);
   const [scrollTop, setScrollTop] = useState(0);
@@ -102,7 +105,7 @@ export const LoginPage: React.FC = () => {
 
     try {
       setIsSubmitting(true);
-      window.localStorage.setItem('sakay_remember_me', rememberMe.toString());
+      window.localStorage.setItem('sakay_keep_signed_in', rememberMe.toString());
       const res = await signIn(email, password);
 
       if (res.success) {
@@ -126,9 +129,9 @@ export const LoginPage: React.FC = () => {
 
   const [activeAuthError, setActiveAuthError] = useState<string | null>(null);
   // Shown once after the 1-hour inactivity sign-out (the flag is set by AuthContext and removed when read)
-  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+  const [infoNotice, setInfoNotice] = useState<string | null>(null);
   useEffect(() => {
-    if (consumeSessionExpiredFlag('lgu')) setSessionNotice('You were signed out after 1 hour of inactivity. Please sign in again.');
+    if (consumeSessionExpiredFlag('lgu')) setInfoNotice('You were signed out after 1 hour of inactivity. Please sign in again.');
   }, []);
 
   useEffect(() => {
@@ -364,7 +367,7 @@ export const LoginPage: React.FC = () => {
                           label={<Typography sx={{ fontSize: '13px', color: '#1D1D1F', fontWeight: 500 }}>Remember me</Typography>}
                           sx={{ ml: -1 }}
                         />
-                        <Button variant="text" sx={{ textTransform: 'none', fontSize: '13px', fontWeight: 500, color: '#FF6600', p: 0, minWidth: 'auto', '&:hover': { background: 'none', textDecoration: 'underline' } }}>
+                        <Button variant="text" onClick={() => setInfoNotice(PASSWORD_HELP)} sx={{ textTransform: 'none', fontSize: '13px', fontWeight: 500, color: '#FF6600', p: 0, minWidth: 'auto', '&:hover': { background: 'none', textDecoration: 'underline' } }}>
                           Forgot your password?
                         </Button>
                       </Box>
@@ -472,7 +475,7 @@ export const LoginPage: React.FC = () => {
 
       {/* Global Snackbar for Form-Level Warnings */}
       <SakayToast message={displayError || localSuccess || null} severity={displayError ? 'error' : 'success'} autoHideDuration={5000} onClose={handleCloseSnackbar} anchorOrigin={{ vertical: 'top', horizontal: 'center' }} />
-      <SakayToast message={displayError || localSuccess ? null : sessionNotice} severity="info" autoHideDuration={8000} onClose={() => setSessionNotice(null)} anchorOrigin={{ vertical: 'top', horizontal: 'center' }} />
+      <SakayToast message={displayError || localSuccess ? null : infoNotice} severity="info" autoHideDuration={8000} onClose={() => setInfoNotice(null)} anchorOrigin={{ vertical: 'top', horizontal: 'center' }} />
     </Box>
   );
 };

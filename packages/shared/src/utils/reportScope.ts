@@ -1,4 +1,4 @@
-import { addDaysToKey, isCancelledBooking, isCompletedBooking, isFareCollected, isNoDriverBooking, isSharedBooking, keyToUtc, manilaDateKey, manilaHour, pct } from './transportAnalytics';
+import { addDaysToKey, isCancelledBooking, isCompletedBooking, isFareCollected, isNoDriverBooking, isSharedBooking, keyToUtc, manilaDateKey, manilaHour, pct, volumeByPeriod } from './transportAnalytics';
 import type { BookingLike, VolumeRow } from './transportAnalytics';
 
 /**
@@ -144,4 +144,40 @@ export function previousWindow(from: string, to: string): { from: string; to: st
   const days = Math.round((keyToUtc(to).getTime() - keyToUtc(from).getTime()) / 86_400_000) + 1;
   const prevTo = addDaysToKey(from, -1);
   return { from: addDaysToKey(prevTo, -(days - 1)), to: prevTo };
+}
+
+/** The choice on a report that can also show everything: one day, week or month, or all the records */
+export type PeriodChoice = SingleScope | 'all';
+
+/** The records created inside the period (Manila calendar days). Without a range ("all time") every record is returned. */
+export function inPeriod<T>(items: T[], range: ScopeRange | null, createdAt: (item: T) => string | null | undefined): T[] {
+  if (!range) return items;
+  return items.filter((item) => {
+    const iso = createdAt(item);
+    if (!iso) return false;
+    const key = manilaDateKey(new Date(iso));
+    return key >= range.from && key <= range.to;
+  });
+}
+
+const tableDayFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' });
+
+/**
+ * The rows of a booking volume TABLE for the chosen period: the hours of one day, or the dates of one week or month (in order of time). "All time" lists one row for each
+ * month since the first booking, the newest first.
+ */
+export function volumeTableRows(bookings: BookingLike[], scope: PeriodChoice, range: ScopeRange | null, now: Date = new Date()): VolumeRow[] {
+  if (scope !== 'all' && range) {
+    const rows = scopeSeries(bookings, scope, range.from, range.to);
+    return scope === 'day' ? rows : rows.map((r) => ({ ...r, label: tableDayFmt.format(keyToUtc(r.key)) }));
+  }
+  const first = bookings.reduce<string | null>((min, b) => {
+    if (!b.created_at) return min;
+    const key = manilaDateKey(new Date(b.created_at));
+    return !min || key < min ? key : min;
+  }, null);
+  if (!first) return [];
+  const [y, m] = manilaDateKey(now).split('-').map(Number);
+  const [fy, fm] = first.split('-').map(Number);
+  return volumeByPeriod(bookings, 'month', Math.max(1, (y - fy) * 12 + (m - fm) + 1), now).reverse();
 }

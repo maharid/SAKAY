@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Box from "@mui/material/Box";
 import Paper from "@mui/material/Paper";
 import Typography from "@mui/material/Typography";
@@ -23,7 +23,9 @@ import { useLanguage } from "../../../utils/LanguageContext";
 import { searchPlaces } from "../../../services/locationService";
 import type { PlaceSuggestion } from "../../../services/locationService";
 import MapLocationPicker from "../../ride-booking/components/Dashboard/MapLocationPicker";
-import { DialogCloseButton, activateWithKeyboard } from "@sakay/shared";
+import { DialogCloseButton, PIN_ROAD_SEARCH_MAX_DISTANCE_M, activateWithKeyboard, offRoadMessage, snapToRoad } from "@sakay/shared";
+import { useServiceArea } from "../../ride-booking/hooks/useServiceArea";
+import { isOutsideServiceArea, outsideServiceAreaMessage } from "../../../services/serviceAreaService";
 
 export interface SavedPlaceItem {
   id: string;
@@ -66,6 +68,11 @@ const SavedPlaceModal: React.FC<SavedPlaceModalProps> = ({
   const [selectedIcon, setSelectedIcon] = useState<string>("other");
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [mapPickerOpen, setMapPickerOpen] = useState(false);
+  // true only while the text in the box has a point to go with it (a chosen result or a pin); typed words alone are not a place that can be booked
+  const [located, setLocated] = useState(false);
+  const [placeError, setPlaceError] = useState("");
+  const pickRef = useRef(0);
+  const serviceArea = useServiceArea();
 
   useEffect(() => {
     if (open) {
@@ -83,12 +90,15 @@ const SavedPlaceModal: React.FC<SavedPlaceModalProps> = ({
         setSelectedIcon("other");
       }
       setSuggestions([]);
+      setLocated(Boolean(initialPlace));
+      setPlaceError("");
+      pickRef.current += 1;
     }
   }, [open, initialPlace]);
 
   // Search Places autocomplete
   useEffect(() => {
-    if (!addressSearchQuery || addressSearchQuery.trim().length < 2) {
+    if (located || !addressSearchQuery || addressSearchQuery.trim().length < 2) {
       setSuggestions([]);
       return;
     }
@@ -102,24 +112,42 @@ const SavedPlaceModal: React.FC<SavedPlaceModalProps> = ({
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [addressSearchQuery]);
+  }, [addressSearchQuery, located]);
 
-  const handleSelectSuggestion = (s: PlaceSuggestion) => {
+  // Panel comment (D-P3), the same rule as booking a searched place: inside Calapan City, and with a road a tricycle can use near it (it is saved at the road's point)
+  const handleSelectSuggestion = async (s: PlaceSuggestion) => {
+    const pick = ++pickRef.current;
+    setPlaceError("");
+    if (isOutsideServiceArea(serviceArea, s.lat, s.lng)) {
+      setPlaceError(outsideServiceAreaMessage(language, "destination"));
+      return;
+    }
+    const found = await snapToRoad(s.lat, s.lng, { maxDistanceM: PIN_ROAD_SEARCH_MAX_DISTANCE_M });
+    if (pick !== pickRef.current) return;
+    if (found.status === "off_road") {
+      setPlaceError(offRoadMessage(language, found.distanceM));
+      return;
+    }
     setPlaceAddress(s.address);
     setAddressSearchQuery(s.address);
-    setPlaceCoords({ lat: s.lat, lng: s.lng });
+    setPlaceCoords({ lat: found.lat, lng: found.lng });
     setSuggestions([]);
+    setLocated(true);
   };
 
   const handleConfirmMapLocation = (loc: { address: string; lat: number; lng: number }) => {
     setPlaceAddress(loc.address);
     setAddressSearchQuery(loc.address);
     setPlaceCoords({ lat: loc.lat, lng: loc.lng });
+    setSuggestions([]);
+    setLocated(true);
+    setPlaceError("");
+    pickRef.current += 1;
   };
 
   const handleSave = () => {
     const finalAddress = placeAddress.trim() || addressSearchQuery.trim();
-    if (!placeName.trim() || !finalAddress) {
+    if (!placeName.trim() || !finalAddress || !located) {
       const errMsg = language === "tl" ? "Kumpletuhin ang pangalan at lokasyon." : "Please complete place name and location.";
       if (onError) onError(errMsg);
       return;
@@ -260,6 +288,9 @@ const SavedPlaceModal: React.FC<SavedPlaceModalProps> = ({
             onChange={(e) => {
               setAddressSearchQuery(e.target.value);
               setPlaceAddress(e.target.value);
+              setLocated(false);
+              setPlaceError("");
+              pickRef.current += 1;
             }}
             label={language === "tl" ? "Lokasyon" : "Location"}
             placeholder={language === "tl" ? "Ilagay ang address o landmark" : "Enter address or landmark"}
@@ -277,6 +308,16 @@ const SavedPlaceModal: React.FC<SavedPlaceModalProps> = ({
             }}
             sx={{ mb: 1 }}
           />
+
+          {placeError ? (
+            <Typography role="alert" sx={{ fontSize: "12px", color: "#B91C1C", lineHeight: 1.5, mb: 1 }}>
+              {placeError}
+            </Typography>
+          ) : !located && addressSearchQuery.trim() ? (
+            <Typography sx={{ fontSize: "12px", color: "#64748B", lineHeight: 1.5, mb: 1 }}>
+              {language === "tl" ? "Pumili sa listahan o sa mapa para matukoy ang eksaktong lugar." : "Pick a result from the list, or choose it on the map."}
+            </Typography>
+          ) : null}
 
           {/* Search Autocomplete Suggestions */}
           {suggestions.length > 0 && (
@@ -341,7 +382,7 @@ const SavedPlaceModal: React.FC<SavedPlaceModalProps> = ({
           <Button
             onClick={handleSave}
             variant="contained"
-            disabled={!placeName.trim() || !(placeAddress.trim() || addressSearchQuery.trim())}
+            disabled={!placeName.trim() || !located || !(placeAddress.trim() || addressSearchQuery.trim())}
             sx={{
               backgroundColor: "#FF6600",
               color: "#FFFFFF",

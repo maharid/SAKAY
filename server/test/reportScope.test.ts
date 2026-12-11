@@ -2,7 +2,7 @@
 //   run:  cd server && npx tsx --test test/reportScope.test.ts
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { compareWithPrevious, previousWindow, scopeRange, scopeSeries, shiftAnchor } from '../../packages/shared/src/utils/reportScope';
+import { compareWithPrevious, inPeriod, previousWindow, scopeRange, scopeSeries, shiftAnchor, volumeTableRows } from '../../packages/shared/src/utils/reportScope';
 
 describe('scopeRange', () => {
   it('a day is that one day', () => {
@@ -89,5 +89,36 @@ describe('the comparison with the period before', () => {
     assert.equal(compareWithPrevious(8, 10, '2026-10-30', '2026-10-30').previousLabel, 'the day before');
     assert.equal(compareWithPrevious(5, 5, '2026-10-30', '2026-10-30').direction, 'same');
     assert.equal(compareWithPrevious(5, 0, '2026-10-30', '2026-10-30').changePct, null);
+  });
+});
+
+// The TODA portal's reports (panel comment: a day shows 1 day, a week 1 week), and "all time"
+describe('inPeriod and volumeTableRows', () => {
+  const at = (iso: string) => ({ created_at: iso, booking_status: 'Completed', actual_fare: 20 });
+  // 29 Oct 23:30 UTC is already 30 Oct in Manila; 25 Oct is the Sunday before the week of 26 Oct
+  const trips = [at('2026-10-29T23:30:00Z'), at('2026-10-27T02:00:00Z'), at('2026-10-25T02:00:00Z'), at('2026-08-14T02:00:00Z')];
+
+  it('keeps only the records of the chosen day or week (Manila days), and everything for all time', () => {
+    const of = (scope: 'day' | 'week') => inPeriod(trips, scopeRange(scope, '2026-10-30'), (t) => t.created_at).length;
+    assert.equal(of('day'), 1);
+    assert.equal(of('week'), 2);
+    assert.equal(inPeriod(trips, null, (t) => t.created_at).length, 4);
+    assert.equal(inPeriod([{ created_at: null }], scopeRange('day', '2026-10-30'), (t) => t.created_at).length, 0);
+  });
+
+  it('a day has 24 hourly rows, a week 7 dated rows and a month one row a date', () => {
+    assert.equal(volumeTableRows(trips, 'day', scopeRange('day', '2026-10-30')).length, 24);
+    const week = volumeTableRows(trips, 'week', scopeRange('week', '2026-10-30'));
+    assert.equal(week.length, 7);
+    assert.equal(week[0].label, 'Mon, Oct 26');
+    assert.equal(week.reduce((n, r) => n + r.total, 0), 2);
+    assert.equal(volumeTableRows(trips, 'month', scopeRange('month', '2026-10-30')).length, 31);
+  });
+
+  it('all time lists the months since the first booking, the newest first, and nothing when there is none', () => {
+    const rows = volumeTableRows(trips, 'all', null, new Date('2026-10-30T04:00:00Z'));
+    assert.deepEqual(rows.map((r) => r.key), ['2026-10', '2026-09', '2026-08']);
+    assert.equal(rows.reduce((n, r) => n + r.total, 0), 4);
+    assert.deepEqual(volumeTableRows([], 'all', null), []);
   });
 });
