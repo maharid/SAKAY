@@ -12,7 +12,7 @@ services:
       # Panel comment (D-P7): the server runs on a pinned, current Node 24 LTS patch (Render would otherwise pick its own default). Keep it equal to /.node-version and
       # raise both together when a newer 24.x patch is out.
       - key: NODE_VERSION
-        value: 24.22.2
+        value: 24.24.0
       # REQUIRED to use the live project: its project id (from the Supabase dashboard). The server refuses to start when SUPABASE_URL is a
       # different project, or when this is missing (server/src/config/env.ts).
       - key: EXPECTED_SUPABASE_REF
