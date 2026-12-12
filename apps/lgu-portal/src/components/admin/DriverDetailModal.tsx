@@ -2189,7 +2189,9 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
           const problem = await permanentlyDisqualifyDriver(supabase, driver.id, reason);
           setSnackbarMsg(problem ?? `${driver.name} was permanently disqualified.`);
           if (!problem && onDriverUpdated) {
-            onDriverUpdated({ ...driver, verificationStatus: 'Rejected', isPermanentlyDisqualified: true, disqualificationReason: reason } as DriverRecord);
+            // the database rejects every one of the applications, so the rows in this window say so too
+            const rejected = affiliations.map((a) => ({ ...a, lguStage: 'Rejected' as const }));
+            onDriverUpdated({ ...driver, verificationStatus: 'Rejected', accountStatus: 'Inactive', affiliations: rejected, actionAffiliationId: undefined, isPermanentlyDisqualified: true, disqualificationReason: reason } as DriverRecord);
           }
         }}
       />
