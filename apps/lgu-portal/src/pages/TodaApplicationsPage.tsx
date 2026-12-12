@@ -632,7 +632,9 @@ export const TodaApplicationsPage: React.FC = () => {
               : 'Return application for correction?'
           }
           message={
-            targetCorrectionDoc
+            targetCorrectionDoc?.type === 'Missing'
+              ? `"${selectedApp.name}" uploaded no ${targetCorrectionDoc.name}. Say what it needs to send. The TODA representative will be notified.`
+              : targetCorrectionDoc
               ? `Say what needs to be corrected in "${targetCorrectionDoc.name}". The TODA representative will be notified to upload this file again.`
               : `Send the application of "${selectedApp.name}" back for correction. Say what the TODA leaders need to change.`
           }
