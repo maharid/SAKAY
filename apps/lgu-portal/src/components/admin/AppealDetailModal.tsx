@@ -138,7 +138,7 @@ export const AppealDetailModal: React.FC<AppealDetailModalProps> = ({ open, onCl
         <DetailSection title="The strike">
           <DetailGrid>
             <DetailField label="Strike">{appeal.violation}</DetailField>
-            <DetailField label="Points">{appeal.pointsActive} active of {appeal.pointsIssued} issued ({appeal.strikeStatus || 'unknown status'})</DetailField>
+            <DetailField label="Points">{appeal.pointsActive} active of {appeal.pointsIssued} issued{appeal.strikeStatus && appeal.strikeStatus !== 'ACTIVE' ? ` (${appeal.strikeStatus.toLowerCase().replace(/_/g, ' ')})` : ''}</DetailField>
             <DetailField label="Cause given">{APPEAL_CAUSE_LABELS[appeal.causeCode] ?? appeal.causeCode}</DetailField>
             <DetailField label={pending ? 'Decision due (3 business days)' : 'Decided'}>
               {pending ? `${stamp(appeal.decisionDueAt)}${appeal.overdue ? ' - OVERDUE' : ''}` : stamp(appeal.decidedAt)}
