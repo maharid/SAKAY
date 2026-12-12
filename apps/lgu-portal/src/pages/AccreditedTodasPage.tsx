@@ -189,7 +189,7 @@ export const AccreditedTodasPage: React.FC = () => {
                   )}
                   {toda.renewalSubmittedAt && (
                     <Typography sx={{ fontSize: FONT.small, fontWeight: 700, color: PAGE_TEXT.warning, mt: '3px' }}>
-                      Renewal received: record it
+                      Renewal to record
                     </Typography>
                   )}
                 </TableCell>
