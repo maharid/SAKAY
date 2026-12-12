@@ -998,7 +998,7 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
               </Alert>
             ) : (
               <Button size="small" color="error" variant="text" onClick={() => setDisqualifyOpen(true)} sx={{ textTransform: 'none', fontWeight: 600, fontSize: FONT.small, mt: 0.4, px: 0 }}>
-                Permanently disqualify this applicant
+                Permanently disqualify this {driver.verificationStatus === 'Verified' ? 'driver' : 'applicant'}
               </Button>
             )}
             {awaitingAffiliations.length > 1 && (

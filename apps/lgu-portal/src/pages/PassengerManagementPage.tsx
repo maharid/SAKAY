@@ -332,7 +332,7 @@ export const PassengerManagementPage: React.FC = () => {
           open={Boolean(selectedPassenger)}
           onClose={() => setSelectedPassenger(null)}
           title={`Passenger account: ${selectedPassenger.name}`}
-          subtitle={`Passenger ID: ${selectedPassenger.id}`}
+          subtitle={`Mobile ${selectedPassenger.phone} · Account no. ${selectedPassenger.id.slice(0, 8).toUpperCase()}`}
           badge={<StatusBadge status={accountLabel(selectedPassenger)} />}
           primaryActionLabel={selectedPassenger.accountStatus === 'Pending' || selectedPassenger.accountStatus === 'Permanently closed' ? undefined : selectedPassenger.accountStatus === 'Active' ? 'Suspend account' : 'Reactivate account'}
           primaryActionColor={selectedPassenger.accountStatus === 'Active' ? 'error' : 'primary'}

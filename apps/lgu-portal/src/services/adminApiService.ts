@@ -1868,7 +1868,7 @@ export async function fetchPassengers(filters?: { status?: string }): Promise<Pa
       suspensionReason: p.suspension_reason || undefined,
       activeSession: false,
       totalBookings: bookingCount.get(p.passenger_id) ?? 0,
-      registeredDate: p.created_at ? new Date(p.created_at).toLocaleDateString('en-US') : '2026',
+      registeredDate: p.created_at ? new Date(p.created_at).toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' }) : '2026',
       // A passenger no driver has rated yet is "Not Yet Rated" (rating 0, count 0), not a made-up 5.0
       rating: average,
       ratingCount: Number(p.rating_count) || 0,
