@@ -70,8 +70,9 @@ export const DriverManagementPage: React.FC = () => {
   /**
    * Load real drivers from database
    */
-  const loadDrivers = async () => {
-    setIsLoading(true);
+  // quiet: the rows already on screen stay while they are fetched again (closing a driver's window must not blank the list)
+  const loadDrivers = async (quiet = false) => {
+    if (!quiet) setIsLoading(true);
     try {
       const data = await fetchDrivers();
       setDrivers(data);
@@ -255,7 +256,7 @@ export const DriverManagementPage: React.FC = () => {
                   ? 'Nothing matches your search or filter. Try clearing them.'
                   : 'Drivers appear here once accredited TODAs start registering them.'
               }
-              onRefresh={loadDrivers}
+              onRefresh={() => loadDrivers()}
             />
           )}
         </TableBody>
@@ -267,7 +268,7 @@ export const DriverManagementPage: React.FC = () => {
           open={Boolean(selectedDriver)}
           onClose={() => {
             setSelectedDriver(null);
-            loadDrivers();
+            loadDrivers(true);
           }}
           driver={selectedDriver}
           onDriverUpdated={handleDriverUpdated}
