@@ -23,7 +23,7 @@ import type { CaseEvidenceFile } from '@sakay/shared';
 import { supabase } from './supabaseClient';
 import { formatManilaDateTime } from '@sakay/shared/utils/restrictionUtils';
 import { violationTitle } from '@sakay/shared/utils/violationLabels';
-import { SIGNED_URL_TTL, apiPostJson, classifyApplication, formatShortBookingId, signIncidentEvidence, signedStorageUrlFromAny } from '@sakay/shared';
+import { SIGNED_URL_TTL, apiPostJson, batchStorageSigner, classifyApplication, formatShortBookingId, signIncidentEvidence } from '@sakay/shared';
 import {
   TODA_INCIDENT_REPORT_FLAG_THRESHOLD,
   TODA_INCIDENT_REPORT_WINDOW_DAYS,
@@ -350,9 +350,12 @@ export async function fetchBookingTrend(days = 7): Promise<BookingTrend> {
  * Storage only issues if this administrator may read the file. The preview windows sign again when a document is opened, so a list that
  * has been open for a while still works. There is no public-URL fallback (there are no public files).
  */
+// the driver list asks for five files per driver: everything asked for together is signed with one request per bucket
+const signDocument = batchStorageSigner(supabase, SIGNED_URL_TTL.document);
+
 async function resolveStorageDocUrl(bucket: string, rawVal?: string | null, fallbackBucket?: string): Promise<string | null> {
   if (!rawVal) return null;
-  return signedStorageUrlFromAny(supabase, fallbackBucket ? [bucket, fallbackBucket] : [bucket], rawVal, SIGNED_URL_TTL.document);
+  return signDocument(fallbackBucket ? [bucket, fallbackBucket] : [bucket], rawVal);
 }
 
 function extractActualFilename(rawUrlOrPath?: string | null, fallback = 'Document'): string {

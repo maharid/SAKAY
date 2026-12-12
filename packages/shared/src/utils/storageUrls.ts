@@ -114,6 +114,63 @@ export async function signedStorageUrlFromAny(
   return null;
 }
 
+export interface BatchSigningClient {
+  storage: {
+    from(bucket: string): {
+      createSignedUrls(paths: string[], expiresIn: number): Promise<{ data: Array<{ path: string | null; signedUrl: string | null; error: string | null }> | null; error: unknown }>;
+    };
+  };
+}
+
+/**
+ * For a screen that needs many links at once (a list of drivers, each with five files): the returned function takes the same values as
+ * signedStorageUrlFromAny, but everything asked for in the same turn is signed with ONE request per bucket instead of one per file.
+ * A file that is not in the first bucket is then looked for in the next one, again together with the others.
+ */
+export function batchStorageSigner(client: BatchSigningClient, ttlSeconds: number = SIGNED_URL_TTL.document) {
+  type Waiting = Map<string, Array<(url: string | null) => void>>;
+  let queue = new Map<string, Waiting>();
+  let scheduled = false;
+
+  const flush = () => {
+    const batch = queue;
+    queue = new Map();
+    scheduled = false;
+    for (const [bucket, waiting] of batch) {
+      const answer = (signed: Map<string, string>) => waiting.forEach((resolvers, path) => resolvers.forEach((resolve) => resolve(signed.get(path) ?? null)));
+      client.storage.from(bucket).createSignedUrls([...waiting.keys()], ttlSeconds)
+        .then(({ data }) => answer(new Map((data ?? []).filter((d) => d.path && d.signedUrl && !d.error).map((d) => [d.path as string, d.signedUrl as string]))))
+        .catch(() => answer(new Map()));
+    }
+  };
+
+  const inBucket = (bucket: string, value: string): Promise<string | null> => {
+    const raw = value.trim();
+    if (/^(data:|blob:)/i.test(raw)) return Promise.resolve(raw);
+    if (/^https?:\/\//i.test(raw) && !/\/storage\/v1\/object\//i.test(raw)) return Promise.resolve(raw);
+    const path = extractStoragePath(bucket, raw);
+    if (!path) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      const waiting: Waiting = queue.get(bucket) ?? new Map();
+      queue.set(bucket, waiting);
+      waiting.set(path, [...(waiting.get(path) ?? []), resolve]);
+      if (!scheduled) {
+        scheduled = true;
+        setTimeout(flush, 0);
+      }
+    });
+  };
+
+  return async (buckets: string[], pathOrUrl?: string | null): Promise<string | null> => {
+    if (!pathOrUrl || !String(pathOrUrl).trim()) return null;
+    for (const bucket of buckets) {
+      const url = await inBucket(bucket, String(pathOrUrl));
+      if (url) return url;
+    }
+    return null;
+  };
+}
+
 /** A unique, folder-first object path for an upload: "<auth uid>/<name>". The folder is what the storage policies check. */
 export function ownedObjectPath(authUserId: string, fileName: string): string {
   const safe = fileName.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+/, '').slice(-120) || 'file';
