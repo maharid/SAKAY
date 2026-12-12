@@ -6,6 +6,9 @@
 const FLAG_TYPE_LABELS: Record<string, string> = {
   ROSTER_MISMATCH: 'Roster does not match',
   APPLICATION_OVERDUE: 'Application is overdue',
+  DEACTIVATION_REVIEW: 'Deactivated account to review',
+  ADMIN_REVIEW_3_STRIKES: 'Three active strikes to review',
+  IMMEDIATE_ESCALATION: 'Serious violation to review',
   TODA_EXCESS_INCIDENTS: 'TODA has many incident reports',
   TODA_RENEWAL_SUBMITTED: 'TODA sent a renewal',
   TODA_PROFILE_CHANGE_REQUESTED: 'TODA asked to change its details',

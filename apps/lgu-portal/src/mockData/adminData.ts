@@ -136,6 +136,10 @@ export interface StrikeItem {
     | 'Waived on Appeal'
     | 'Not Counted (Waived / Exempt)';
   issuedBy: string;
+  /** what the administrator (or the system) wrote when recording it */
+  note?: string;
+  /** issued inside the rolling window the active total is counted in */
+  inWindow?: boolean;
   /** still counts in the rolling window, so it can be voided if it was issued in error (admin_void_strike) */
   voidable?: boolean;
 }
@@ -194,12 +198,17 @@ export interface DriverRecord {
   todaVerificationStatus: 'Verified' | 'Pending';
   lguVerificationStatus: 'Verified' | 'Pending' | 'Suspended' | 'Endorsed to LGU' | 'Rejected' | 'Resubmission Required' | 'Resubmitted (Awaiting Review)';
   verificationStatus: 'Verified' | 'Pending' | 'Suspended' | 'Endorsed to LGU' | 'Rejected' | 'Resubmission Required' | 'Resubmitted (Awaiting Review)';
-  accountStatus: 'Active' | 'Inactive';
+  /** The account, apart from the verification: a suspended or deactivated driver stays LGU-verified */
+  accountStatus: 'Active' | 'Inactive' | 'Suspended' | 'Deactivated' | 'Permanently closed';
   onlineStatus: 'Online' | 'Offline';
   rating: number;
   ratingCount: number;
   phone: string;
   barangay: string;
+  dateOfBirth?: string;
+  residentialAddress?: string;
+  /** The tricycle unit on record, beyond its plate and franchise numbers */
+  unit?: { make?: string; chassisNo?: string; motorNo?: string; orNo?: string; route?: string };
   isOverdue5Days?: boolean;
   duplicateFlags?: DuplicateNumberFlag[];
   renewalStatus?: 'Pending LGU Verification' | 'Approved' | 'Rejected' | 'None';
@@ -237,8 +246,10 @@ export interface PassengerRecord {
   name: string;
   phone: string;
   email: string;
+  dateOfBirth?: string;
+  residentialAddress?: string;
   verificationStatus: 'Verified' | 'Unverified';
-  accountStatus: 'Active' | 'Suspended' | 'Deactivated' | 'Pending';
+  accountStatus: 'Active' | 'Suspended' | 'Deactivated' | 'Pending' | 'Permanently closed';
   suspensionReason?: string;
   restrictionKind?: AccountRestrictionKind;
   suspendedUntil?: string;

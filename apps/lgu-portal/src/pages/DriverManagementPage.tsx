@@ -71,6 +71,19 @@ export const DriverManagementPage: React.FC = () => {
     setSearchParams({}, { replace: true });
   }, [affiliationToOpen, drivers, isLoading]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // a review flag or an appeal opens the account it is about: ?driver=<id>, with &tab=strikes on the violation history
+  const driverToOpen = searchParams.get('driver');
+  const [openOnStrikes, setOpenOnStrikes] = useState(false);
+  useEffect(() => {
+    if (!driverToOpen || isLoading) return;
+    const found = drivers.find((d) => d.id === driverToOpen);
+    if (found) {
+      setOpenOnStrikes(searchParams.get('tab') === 'strikes');
+      setSelectedDriver(found);
+    }
+    setSearchParams({}, { replace: true });
+  }, [driverToOpen, drivers, isLoading]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /**
    * Load real drivers from database
    */
@@ -113,6 +126,8 @@ export const DriverManagementPage: React.FC = () => {
         ? (Boolean(d.isResubmitted) || d.verificationStatus === 'Resubmitted (Awaiting Review)')
         : verificationFilter === 'Pending'
         ? (d.verificationStatus === 'Pending' || d.verificationStatus === 'Endorsed to LGU' || Boolean(d.actionAffiliationId))
+        : verificationFilter.startsWith('Account: ')
+        ? `Account: ${d.accountStatus}` === verificationFilter
         : d.verificationStatus === verificationFilter);
     const matchesOnline = onlineFilter === 'All' || d.onlineStatus === onlineFilter;
 
@@ -131,7 +146,8 @@ export const DriverManagementPage: React.FC = () => {
     { label: 'Resubmission Required', value: 'Resubmission Required' },
     { label: 'Verified', value: 'Verified' },
     { label: 'Pending Verification', value: 'Pending' },
-    { label: 'Suspended', value: 'Suspended' },
+    { label: 'Suspended account', value: 'Account: Suspended' },
+    { label: 'Deactivated account', value: 'Account: Deactivated' },
     { label: 'Rejected', value: 'Rejected' },
   ];
 
@@ -272,9 +288,11 @@ export const DriverManagementPage: React.FC = () => {
           open={Boolean(selectedDriver)}
           onClose={() => {
             setSelectedDriver(null);
+            setOpenOnStrikes(false);
             loadDrivers(true);
           }}
           driver={selectedDriver}
+          initialTab={openOnStrikes ? 'membership' : 'personal'}
           onDriverUpdated={handleDriverUpdated}
         />
       )}

@@ -127,7 +127,8 @@ export function getDocumentType(doc: {
 
 import { DriverRecord } from '../../mockData/adminData';
 import { MacCenterModal } from './MacCenterModal';
-import { CloseAccountButton, VoidStrikeButton } from './AccountSanctionActions';
+import { CloseAccountButton } from './AccountSanctionActions';
+import { StrikeHistory } from './StrikeHistory';
 import { DeclineHistoryDialog, VerificationHistoryList, allowDriverReapplication, fetchDeclineHistory, permanentlyDisqualifyDriver } from '@sakay/shared';
 import { supabase } from '../../services/supabaseClient';
 import type { DeclineHistory, VerificationHistoryEvent } from '@sakay/shared';
@@ -167,6 +168,8 @@ interface DriverDetailModalProps {
    * under it) is not repeated here, and Approve / Reject applies to this TODA's application. Disqualification stays in the Drivers page.
    */
   fromRosterOfToda?: string;
+  /** the part of the record to open on (a review flag opens on the violation history) */
+  initialTab?: 'personal' | 'membership';
 }
 
 const NOTICE_DOC_LABELS: Record<string, string> = { license: "Driver's license", mtop: 'MTOP permit', tricycle: 'Tricycle photo', selfie: 'Selfie' };
@@ -229,6 +232,7 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
   onStatusChange,
   onDriverUpdated,
   fromRosterOfToda,
+  initialTab = 'personal',
 }) => {
   const [docList, setDocList] = useState(driver?.documents || []);
   const [selectedDoc, setSelectedDoc] = useState<{ doc: DriverRecord['documents'][number]; index: number } | null>(null);
@@ -248,8 +252,8 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
     return () => { stale = true; };
   }, [open, detailTab, historyDriverId, verifHistory?.driverId]);
   React.useEffect(() => {
-    if (open) setDetailTab('personal');
-  }, [open, driver?.id]);
+    if (open) setDetailTab(initialTab);
+  }, [open, driver?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [snackbarMsg, setSnackbarMsg] = useState<string | null>(null);
 
   // Dialog states
@@ -667,8 +671,7 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
       setSnackbarMsg(`Driver ${driver.name} has been suspended for 7 days.`);
       const updated: DriverRecord = {
         ...driver,
-        accountStatus: 'Inactive',
-        verificationStatus: 'Suspended',
+        accountStatus: 'Suspended',
         restrictionKind: 'SUSPENDED',
         suspendedUntil: res.data.suspended_until ?? undefined,
         suspensionReason: finalReason,
@@ -727,8 +730,7 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
       const updated: DriverRecord = {
         ...driver,
         strikesCount: result.active_after ?? driver.strikesCount,
-        accountStatus: restricted ? 'Inactive' : driver.accountStatus,
-        verificationStatus: restricted ? 'Suspended' : driver.verificationStatus,
+        accountStatus: !restricted ? driver.accountStatus : result.consequence === 'DEACTIVATION' ? 'Deactivated' : 'Suspended',
         restrictionKind: result.consequence === 'DEACTIVATION' ? 'DEACTIVATED'
           : result.consequence === 'INVESTIGATION_SUSPENSION' ? 'INVESTIGATION'
           : result.consequence === 'SUSPENSION' ? 'SUSPENDED' : driver.restrictionKind,
@@ -835,8 +837,8 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
   let primaryActionDisabled = false;
   let onPrimaryAction: () => void = () => {};
 
-  if (isDecidedAgainst) {
-    // no decision button
+  if (isDecidedAgainst || driver.restrictionKind === 'CLOSED') {
+    // no decision button: the application was decided against, or the account is permanently closed
   } else if (!isVerified) {
     primaryActionLabel = 'Approve Stage 2 verification';
     primaryActionColor = 'primary';
@@ -921,7 +923,7 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
               onDone={async (message) => {
                 setSnackbarMsg(message);
                 await strikeData.reload();
-                if (onDriverUpdated) onDriverUpdated({ ...driver, accountStatus: 'Inactive', restrictionKind: 'CLOSED' });
+                if (onDriverUpdated) onDriverUpdated({ ...driver, accountStatus: 'Permanently closed', restrictionKind: 'CLOSED' });
               }}
             />
           ) : undefined
@@ -1107,6 +1109,9 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
           </Box>
         </Box>
 
+        {/* A suspension, deactivation or closure, with its reason, is in view whichever part is open */}
+        {driver.restrictionKind && <RestrictionBanner kind={driver.restrictionKind} suspendedUntil={driver.suspendedUntil} reason={driver.suspensionReason} />}
+
         {/* The review is organised in four parts, one at a time: the person is not shown everything at once */}
         <Tabs
           value={detailTab}
@@ -1145,20 +1150,39 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
 
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2, backgroundColor: '#F5F5F7', padding: '16px', borderRadius: '12px' }}>
             <Box>
-              <Typography sx={{ fontSize: FONT.small, color: 'var(--mac-text-muted)', mb: '3px' }}>Full Name</Typography>
+              <Typography sx={{ fontSize: FONT.small, color: 'var(--mac-text-muted)', mb: '3px' }}>Full name</Typography>
               <Typography sx={{ fontSize: FONT.body, fontWeight: 600, color: 'var(--mac-text-primary)' }}>{driver.name}</Typography>
             </Box>
+            {driver.dateOfBirth && (
+              <Box>
+                <Typography sx={{ fontSize: FONT.small, color: 'var(--mac-text-muted)', mb: '3px' }}>Date of birth</Typography>
+                <Typography sx={{ fontSize: FONT.body, fontWeight: 600, color: 'var(--mac-text-primary)' }}>{dateText(driver.dateOfBirth)}</Typography>
+              </Box>
+            )}
             <Box>
-              <Typography sx={{ fontSize: FONT.small, color: 'var(--mac-text-muted)', mb: '3px' }}>Contact Phone</Typography>
+              <Typography sx={{ fontSize: FONT.small, color: 'var(--mac-text-muted)', mb: '3px' }}>Mobile number</Typography>
               <Typography sx={{ fontSize: FONT.body, fontWeight: 600, color: 'var(--mac-text-primary)' }}>{driver.phone}</Typography>
             </Box>
+            {driver.residentialAddress && (
+              <Box>
+                <Typography sx={{ fontSize: FONT.small, color: 'var(--mac-text-muted)', mb: '3px' }}>Residential address</Typography>
+                <Typography sx={{ fontSize: FONT.body, fontWeight: 600, color: 'var(--mac-text-primary)' }}>{driver.residentialAddress}</Typography>
+              </Box>
+            )}
             <Box>
-              <Typography sx={{ fontSize: FONT.small, color: 'var(--mac-text-muted)', mb: '3px' }}>Residential Barangay</Typography>
-              <Typography sx={{ fontSize: FONT.body, fontWeight: 600, color: 'var(--mac-text-primary)' }}>{driver.barangay}</Typography>
+              <Typography sx={{ fontSize: FONT.small, color: 'var(--mac-text-muted)', mb: '3px' }}>Service area</Typography>
+              <Typography sx={{ fontSize: FONT.body, fontWeight: 600, color: 'var(--mac-text-primary)' }}>Brgy. {driver.barangay}</Typography>
             </Box>
-            <Box>
-              <Typography sx={{ fontSize: FONT.small, color: 'var(--mac-text-muted)', mb: '3px' }}>Account Status</Typography>
-              <StatusBadge status={accountLabel as any} />
+            {/* the two statuses side by side: what the LGU decided about the driver, and whether the account may be used */}
+            <Box sx={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2, pt: 1.6, borderTop: '1px solid #E5E5EA' }}>
+              <Box>
+                <Typography sx={{ fontSize: FONT.small, color: 'var(--mac-text-muted)', mb: '3px' }}>Verification status</Typography>
+                <StatusBadge status={driver.verificationStatus as any} />
+              </Box>
+              <Box>
+                <Typography sx={{ fontSize: FONT.small, color: 'var(--mac-text-muted)', mb: '3px' }}>Account status</Typography>
+                <StatusBadge status={accountLabel as any} />
+              </Box>
             </Box>
           </Box>
         </Box>
@@ -1234,7 +1258,7 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2, mb: 1.6 }}>
             <DirectionsCarIcon fontSize="small" sx={{ color: 'var(--sakay-orange)' }} />
             <Typography sx={{ fontSize: FONT.heading, fontWeight: 700, color: PAGE_TEXT.primary }}>
-              Vehicle and MTOP franchise (City Ord. No. 118)
+              Tricycle unit and MTOP franchise (City Ord. No. 118)
             </Typography>
           </Box>
 
@@ -1256,9 +1280,17 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
               <Typography sx={{ fontSize: FONT.body, fontWeight: 600, color: 'var(--mac-text-primary)' }}>{dateText(driver.mtopExpiry)}</Typography>
             </Box>
             <Box>
-              <Typography sx={{ fontSize: FONT.small, color: 'var(--mac-text-muted)', mb: '3px' }}>Tricycle Vehicle Plate</Typography>
+              <Typography sx={{ fontSize: FONT.small, color: 'var(--mac-text-muted)', mb: '3px' }}>Tricycle plate no.</Typography>
               <Typography sx={{ fontSize: FONT.body, fontWeight: 600, color: 'var(--mac-text-primary)' }}>{driver.vehiclePlate || 'Not recorded'}</Typography>
             </Box>
+            {([['Make', driver.unit?.make], ['Chassis no.', driver.unit?.chassisNo], ['Motor no.', driver.unit?.motorNo], ['LTO official receipt (OR) no.', driver.unit?.orNo], ['Authorized route', driver.unit?.route]] as [string, string | undefined][])
+              .filter(([, value]) => Boolean(value))
+              .map(([label, value]) => (
+                <Box key={label}>
+                  <Typography sx={{ fontSize: FONT.small, color: 'var(--mac-text-muted)', mb: '3px' }}>{label}</Typography>
+                  <Typography sx={{ fontSize: FONT.body, fontWeight: 600, color: 'var(--mac-text-primary)', overflowWrap: 'anywhere' }}>{value}</Typography>
+                </Box>
+              ))}
             <Box sx={{ gridColumn: { sm: '1 / -1' } }}>
               <Typography sx={{ fontSize: FONT.small, color: 'var(--mac-text-muted)', mb: '3px' }}>Registered MTOP Operator</Typography>
               <Typography sx={{ fontSize: FONT.body, fontWeight: 600, color: 'var(--mac-text-primary)' }}>{driver.mtopOperatorName || 'Not recorded'}</Typography>
@@ -1436,7 +1468,7 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2 }}>
               <FlashOnIcon fontSize="small" sx={{ color: 'var(--sakay-orange)' }} />
               <Typography sx={{ fontSize: FONT.heading, fontWeight: 700, color: PAGE_TEXT.primary }}>
-                Strikes and discipline
+                Strikes and violation history
               </Typography>
             </Box>
             <Chip
@@ -1479,40 +1511,17 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
               </Box>
             </Box>
 
-            {strikeData.history.length > 0 && (
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.8, mt: 1.6 }}>
-                {strikeData.history.slice(0, 8).map((item) => (
-                  <Box
-                    key={item.id}
-                    sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.6, backgroundColor: '#FFFFFF', padding: '8px 11px', borderRadius: '9px', border: '1px solid var(--mac-border-color)' }}
-                  >
-                    <Box>
-                      <Typography sx={{ fontSize: FONT.small, fontWeight: 600, color: 'var(--mac-text-primary)' }}>
-                        +{item.strikesApplied} • {item.reason}
-                      </Typography>
-                      <Typography sx={{ fontSize: FONT.caption, color: 'var(--mac-text-muted)' }}>
-                        {item.date} • {item.issuedBy}
-                      </Typography>
-                    </Box>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.4, flexShrink: 0 }}>
-                      <Typography sx={{ fontSize: FONT.caption, fontWeight: 600, color: '#C25E00' }}>{item.status}</Typography>
-                      {item.voidable && (
-                        <VoidStrikeButton
-                          strikeId={item.id}
-                          onDone={async (message) => {
-                            setSnackbarMsg(message);
-                            await strikeData.reload();
-                          }}
-                        />
-                      )}
-                    </Box>
-                  </Box>
-                ))}
-              </Box>
-            )}
+            <StrikeHistory
+              items={strikeData.history}
+              windowDays={strikeData.windowDays}
+              onVoided={async (message) => {
+                setSnackbarMsg(message);
+                await strikeData.reload();
+              }}
+            />
           </Box>
 
-          <RestrictionBanner kind={driver.restrictionKind} suspendedUntil={driver.suspendedUntil} reason={driver.suspensionReason} selfDeactivatedAt={driver.selfDeactivatedAt} />
+          {!driver.restrictionKind && <RestrictionBanner selfDeactivatedAt={driver.selfDeactivatedAt} />}
         </Box>
 
           </Box>

@@ -1114,6 +1114,8 @@ export async function fetchDrivers(filters?: { status?: string; toda?: string })
       const isFullyApproved = d.account_status === 'Verified';
       const isRejected = d.account_status === 'Rejected' || verif?.verification_status === 'Rejected';
       const isSuspended = d.account_status === 'Suspended' || d.account_status === 'Deactivated';
+      // a suspension or deactivation restricts the account; the LGU's verification of a driver it had approved stands
+      const wasVerified = Boolean(d.lgu_approved_at) || (affByDriver.get(d.driver_id) || []).some((a) => a.lguStage === 'Approved');
       // (the two are mutually exclusive: a resubmitted application is awaiting review, no longer "Resubmission Required")
       const isResubmission = isStatusResubmissionRequired;
       // Stage 1 TODA endorsement: driver is in driver_verification with 'Approved' but NOT yet LGU-approved
@@ -1152,7 +1154,7 @@ export async function fetchDrivers(filters?: { status?: string; toda?: string })
       };
 
       const getDocStatus = (docType: string): 'Verified' | 'Pending Inspection' | 'Resubmission Required' | 'Resubmitted (Awaiting Review)' => {
-        if (isFullyApproved) return 'Verified';
+        if (isFullyApproved || (isSuspended && wasVerified)) return 'Verified';
         if (verifiedList.includes(docType)) return 'Verified';
         const approval = approvalOf(docType);
         // the LGU verified the application after the document was last replaced: it is verified, whatever its earlier returns were
@@ -1187,9 +1189,9 @@ export async function fetchDrivers(filters?: { status?: string; toda?: string })
         lguVerificationStatus = 'Verified';
         accountStatus = 'Active';
       } else if (isSuspended) {
-        verificationStatus = 'Suspended';
-        lguVerificationStatus = 'Suspended';
-        accountStatus = 'Inactive';
+        verificationStatus = wasVerified ? 'Verified' : 'Pending';
+        lguVerificationStatus = verificationStatus;
+        accountStatus = d.closed_at ? 'Permanently closed' : d.account_status === 'Deactivated' || d.deactivated_at ? 'Deactivated' : 'Suspended';
       } else if (isRejected) {
         verificationStatus = 'Rejected';
         lguVerificationStatus = 'Rejected';
@@ -1303,6 +1305,15 @@ export async function fetchDrivers(filters?: { status?: string; toda?: string })
           ratingCount: Number(d.rating_count) || 0,
           phone: d.contact_number || '',
           barangay: d.barangay_service_area || todaInfo?.barangay || 'Calapan City',
+          dateOfBirth: d.date_of_birth || undefined,
+          residentialAddress: d.residential_address || undefined,
+          unit: {
+            make: d.vehicle_make || verif?.submitted_vehicle_make || undefined,
+            chassisNo: d.chassis_number || verif?.submitted_chassis_number || undefined,
+            motorNo: d.motor_number || verif?.submitted_motor_number || undefined,
+            orNo: d.or_number || verif?.submitted_or_number || undefined,
+            route: d.authorized_route || verif?.submitted_authorized_route || undefined,
+          },
           rejectionReason: verif?.rejection_reason || d.rejection_reason || undefined,
           rejectionComment: verif?.rejection_comment || d.rejection_comment || undefined,
           strikesCount: d.strikes_count ?? 0,
@@ -1639,7 +1650,7 @@ export async function fetchTodaDrivers(todaId: string): Promise<DriverRecord[]> 
         // THIS TODA's affiliation decides, not the driver's overall status (the driver may be Verified through another TODA only)
         lguVerificationStatus: aff.lgu_verification_status === 'Approved' ? 'Verified' : 'Pending',
         verificationStatus: aff.lgu_verification_status === 'Approved' ? 'Verified' : 'Pending',
-        accountStatus: d.account_status === 'Suspended' || d.account_status === 'Deactivated' ? 'Inactive' : 'Active',
+        accountStatus: d.account_status === 'Suspended' || d.account_status === 'Deactivated' ? d.account_status : 'Active',
         onlineStatus: d.availability_status === 'Available' || d.availability_status === 'Busy' ? 'Online' : 'Offline',
         rating: Number(d.weighted_average_rating) || 0,
         ratingCount: Number(d.rating_count) || 0,
@@ -1737,7 +1748,7 @@ export async function fetchViolationCatalog(appliesTo: StrikeSubjectType): Promi
 export async function fetchStrikeHistory(
   subjectType: StrikeSubjectType,
   subjectId: string
-): Promise<{ activeStrikes: number; history: StrikeItem[] }> {
+): Promise<{ activeStrikes: number; windowDays: number; history: StrikeItem[] }> {
   const res = await callPolicyRpc<any>('get_strike_history', { p_subject_type: subjectType, p_subject_id: subjectId });
   const roleLabels: Record<string, string> = {
     lgu_admin: 'LGU Administrator',
@@ -1758,10 +1769,12 @@ export async function fetchStrikeHistory(
       strikesApplied: s.points_active > 0 ? s.points_active : s.points_issued,
       status,
       issuedBy: roleLabels[s.issued_by_role] || 'SAKAY System',
+      note: s.reason || undefined,
+      inWindow: Boolean(s.in_window),
       voidable: counted && Boolean(s.in_window),
     };
   });
-  return { activeStrikes: res.active_strikes ?? 0, history };
+  return { activeStrikes: res.active_strikes ?? 0, windowDays: res.window_days ?? 90, history };
 }
 
 export async function suspendDriver(driverId: string, reason: string, durationDays: number | null = 7) {
@@ -1781,6 +1794,7 @@ export async function reactivateDriver(
   const data = await callPolicyRpc<{ success: boolean }>('admin_reinstate_account', {
     p_subject_type: 'driver', p_subject_id: driverId, p_reason: reason, p_history_reviewed: historyReviewed,
   });
+  if (historyReviewed) await settleDeactivationReview('driver', driverId, 'Account reactivated after its violation history was reviewed.');
   return { success: true, data };
 }
 
@@ -1837,11 +1851,15 @@ export async function fetchPassengers(filters?: { status?: string }): Promise<Pa
       id: p.passenger_id,
       name: p.full_name,
       phone: p.contact_number,
+      dateOfBirth: p.date_of_birth || undefined,
+      residentialAddress: p.residential_address || undefined,
       // the app signs passengers in with a system-made address (passenger_63...@sakay.ph): that is not their e-mail address
       email: /^passenger_\d+@sakay\.ph$/i.test(p.email || '') ? '' : p.email || '',
       // A passenger who has not finished the OTP (account_status 'Pending ...') is Unverified and not yet Active (Rule 4.1)
       verificationStatus: String(p.account_status ?? '').startsWith('Pending') ? 'Unverified' : 'Verified',
-      accountStatus: deriveRestrictionKind(p) === 'DEACTIVATED' || deriveRestrictionKind(p) === 'CLOSED'
+      accountStatus: deriveRestrictionKind(p) === 'CLOSED'
+        ? 'Permanently closed'
+        : deriveRestrictionKind(p) === 'DEACTIVATED'
         ? 'Deactivated'
         : p.account_status === 'Suspended' ? 'Suspended' : String(p.account_status ?? '').startsWith('Pending') ? 'Pending' : 'Active',
       restrictionKind: deriveRestrictionKind(p),
@@ -1889,6 +1907,7 @@ export async function reactivatePassenger(
   const data = await callPolicyRpc<{ success: boolean }>('admin_reinstate_account', {
     p_subject_type: 'passenger', p_subject_id: passengerId, p_reason: reason, p_history_reviewed: historyReviewed,
   });
+  if (historyReviewed) await settleDeactivationReview('passenger', passengerId, 'Account reactivated after its violation history was reviewed.');
   return { success: true, data };
 }
 
@@ -2034,6 +2053,23 @@ export async function fetchAppeals(): Promise<AppealRecord[]> {
   });
 }
 
+/** Where the person's account stands, for the appeal window: its status and the strikes counted now. Null when it cannot be read. */
+export async function fetchAccountStanding(subjectType: AppealSubjectType, subjectId: string): Promise<{ status: string; activeStrikes: number } | null> {
+  const key = subjectType === 'passenger' ? 'passenger_id' : 'driver_id';
+  const [account, strikes] = await Promise.all([
+    supabase.from(subjectType).select('account_status, closed_at, deactivated_at, self_deactivated_at').eq(key, subjectId).maybeSingle(),
+    supabase.rpc('get_strike_history', { p_subject_type: subjectType, p_subject_id: subjectId }),
+  ]);
+  const row: any = account.data;
+  if (account.error || strikes.error || !row) return null;
+  const status = row.closed_at ? 'Permanently closed'
+    : row.deactivated_at || row.account_status === 'Deactivated' ? 'Deactivated'
+    : row.account_status === 'Suspended' ? 'Suspended'
+    : row.self_deactivated_at ? 'Deactivated by owner'
+    : String(row.account_status ?? '').startsWith('Pending') ? 'Pending' : 'Active';
+  return { status, activeStrikes: (strikes.data as any)?.active_strikes ?? 0 };
+}
+
 /** How many appeals wait for the LGU Administrator (the badge in the side menu); 0 when it cannot be read. */
 export async function countPendingLguAppeals(): Promise<number> {
   const { count, error } = await supabase.from('exemption_request').select('request_id', { count: 'exact', head: true }).eq('status', 'Pending LGU Review');
@@ -2058,7 +2094,31 @@ export async function voidStrike(strikeId: string, reason: string): Promise<stri
 /** Rule 22.2: closes an account for good, after the whole history was reviewed. Null when it was closed, otherwise the database's sentence. */
 export async function closeAccountPermanently(subjectType: AppealSubjectType, subjectId: string, reason: string, historyReviewed: boolean): Promise<string | null> {
   const { error } = await supabase.rpc('admin_close_account', closeAccountArgs(subjectType, subjectId, reason, historyReviewed));
-  return error ? adminActionMessage(error.message, 'The account could not be closed.') : null;
+  if (error) return adminActionMessage(error.message, 'The account could not be closed.');
+  await settleDeactivationReview(subjectType, subjectId, 'Account permanently closed after its violation history was reviewed.');
+  return null;
+}
+
+/** A deactivated account's review flag is answered by the decision itself: reactivating or closing the account settles it (Rule 22.2). */
+async function settleDeactivationReview(subjectType: AppealSubjectType, subjectId: string, resolution: string): Promise<void> {
+  const { data, error } = await supabase
+    .from('admin_review_flag')
+    .select('flag_id')
+    .eq('flag_type', 'DEACTIVATION_REVIEW')
+    .eq('subject_type', subjectType)
+    .eq('subject_id', subjectId)
+    .in('status', ['Open', 'Under Review']);
+  if (error) {
+    console.warn('[adminApiService] the deactivation review flag could not be read:', error.message);
+    return;
+  }
+  for (const flag of data ?? []) {
+    try {
+      await resolveAdminReviewFlag(flag.flag_id, resolution);
+    } catch (err) {
+      console.warn('[adminApiService] the deactivation review flag stays open:', err);
+    }
+  }
 }
 
 // ============================================================================

@@ -80,6 +80,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, sx, ...props }
       case 'Unverified':
       case 'Expired':
       case 'Deactivated':
+      case 'Permanently closed':
         return {
           backgroundColor: 'rgba(234, 67, 53, 0.12)',
           color: '#D93025',

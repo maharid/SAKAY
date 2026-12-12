@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Box, Typography, TableBody, TableCell, TableRow, Rating, Chip, Button, Tabs, Tab } from '@mui/material';
 import StarIcon from '@mui/icons-material/Star';
 import ShieldIcon from '@mui/icons-material/Shield';
@@ -9,7 +10,8 @@ import { StatusBadge } from '../components/common/StatusBadge';
 import { StatStrip } from '../components/common/StatStrip';
 import { MacCenterModal } from '../components/admin/MacCenterModal';
 import { MacConfirmDialog } from '../components/admin/MacConfirmDialog';
-import { CloseAccountButton, VoidStrikeButton } from '../components/admin/AccountSanctionActions';
+import { CloseAccountButton } from '../components/admin/AccountSanctionActions';
+import { StrikeHistory } from '../components/admin/StrikeHistory';
 import { RestrictionBanner } from '../components/admin/RestrictionBanner';
 import { SakayToast } from '../components/common/SakayToast';
 import { CellStack, DataTableCard, DataTableMessageRow, FlagTag, PersonCell } from '../components/common/DataTable';
@@ -49,9 +51,23 @@ export const PassengerManagementPage: React.FC = () => {
   const [selectedPassenger, setSelectedPassenger] = useState<PassengerRecord | null>(null);
   // which part of the account is open (the window always opens on the first)
   const [accountTab, setAccountTab] = useState<'account' | 'strikes' | 'feedback'>('account');
+  // the part to open on when the window is reached from a review flag or an appeal (?passenger=<id>&tab=strikes)
+  const tabAsked = useRef<'account' | 'strikes'>('account');
   useEffect(() => {
-    setAccountTab('account');
+    setAccountTab(tabAsked.current);
+    tabAsked.current = 'account';
   }, [selectedPassenger?.id]);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const passengerToOpen = searchParams.get('passenger');
+  useEffect(() => {
+    if (!passengerToOpen || isLoading) return;
+    const found = passengers.find((p) => p.id === passengerToOpen);
+    if (found) {
+      tabAsked.current = searchParams.get('tab') === 'strikes' ? 'strikes' : 'account';
+      setSelectedPassenger(found);
+    }
+    setSearchParams({}, { replace: true });
+  }, [passengerToOpen, passengers, isLoading]); // eslint-disable-line react-hooks/exhaustive-deps
   const [strikeIssued, setStrikeIssued] = useState(false);
 
   // Suspension, Reactivation & Strike Dialog States
@@ -109,6 +125,7 @@ export const PassengerManagementPage: React.FC = () => {
     { label: 'Pending OTP', value: 'Pending' },
     { label: 'Suspended', value: 'Suspended' },
     { label: 'Deactivated', value: 'Deactivated' },
+    { label: 'Permanently closed', value: 'Permanently closed' },
     { label: 'Deactivated by owner', value: 'Deactivated by owner' },
   ];
 
@@ -215,7 +232,7 @@ export const PassengerManagementPage: React.FC = () => {
         stats={[
           { key: 'all', label: 'Registered passengers', value: showCount(passengers.length), note: 'Every passenger account' },
           { key: 'active', label: 'Active accounts', value: showCount(activeAccounts), tone: 'success', note: 'Able to book a ride' },
-          { key: 'inactive', label: 'Inactive accounts', value: showCount(passengers.length - activeAccounts), note: 'Waiting for OTP, suspended or deactivated' },
+          { key: 'inactive', label: 'Inactive accounts', value: showCount(passengers.length - activeAccounts), note: 'Waiting for OTP, suspended, deactivated or closed' },
         ]}
       />
 
@@ -317,7 +334,7 @@ export const PassengerManagementPage: React.FC = () => {
           title={`Passenger account: ${selectedPassenger.name}`}
           subtitle={`Passenger ID: ${selectedPassenger.id}`}
           badge={<StatusBadge status={accountLabel(selectedPassenger)} />}
-          primaryActionLabel={selectedPassenger.accountStatus === 'Pending' ? undefined : selectedPassenger.accountStatus === 'Active' ? 'Suspend account' : 'Reactivate account'}
+          primaryActionLabel={selectedPassenger.accountStatus === 'Pending' || selectedPassenger.accountStatus === 'Permanently closed' ? undefined : selectedPassenger.accountStatus === 'Active' ? 'Suspend account' : 'Reactivate account'}
           primaryActionColor={selectedPassenger.accountStatus === 'Active' ? 'error' : 'primary'}
           onPrimaryAction={() => {
             if (selectedPassenger.accountStatus === 'Active') {
@@ -401,13 +418,17 @@ export const PassengerManagementPage: React.FC = () => {
           {/* Account details */}
           <DetailSection title="Account details">
             <DetailGrid>
+              <DetailField label="Full name">{selectedPassenger.name}</DetailField>
               <DetailField label="Mobile phone">{selectedPassenger.phone}</DetailField>
+              {selectedPassenger.dateOfBirth && <DetailField label="Date of birth">{new Date(`${selectedPassenger.dateOfBirth}T00:00:00+08:00`).toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' })}</DetailField>}
+              {selectedPassenger.residentialAddress && <DetailField label="Residential address">{selectedPassenger.residentialAddress}</DetailField>}
               {selectedPassenger.email && <DetailField label="Email address">{selectedPassenger.email}</DetailField>}
               <DetailField label="Verification">
                 <Box component="span" sx={{ color: selectedPassenger.verificationStatus === 'Verified' ? PAGE_TEXT.success : PAGE_TEXT.warning }}>
                   {selectedPassenger.verificationStatus === 'Verified' ? 'Verified (mobile number confirmed by OTP)' : 'Unverified (the OTP step is not finished; no booking is possible yet)'}
                 </Box>
               </DetailField>
+              <DetailField label="Account status"><StatusBadge status={accountLabel(selectedPassenger)} /></DetailField>
               <DetailField label="Completed rides">{selectedPassenger.totalBookings} {selectedPassenger.totalBookings === 1 ? 'booking' : 'bookings'}</DetailField>
             </DetailGrid>
           </DetailSection>
@@ -415,7 +436,7 @@ export const PassengerManagementPage: React.FC = () => {
           </Box>}
           {accountTab === 'strikes' && <Box role="tabpanel" id="passenger-panel-strikes" aria-labelledby="passenger-tab-strikes">
           {/* Strikes and policy compliance */}
-          <DetailSection title="Strikes" note="Last 90 days">
+          <DetailSection title="Strikes and violation history" note={`Rolling ${strikeData.windowDays} days`}>
             <Box sx={{ backgroundColor: '#FAFAF8', border: `1px solid ${PAGE_BORDER}`, padding: '14px 16px', borderRadius: '12px' }}>
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px 12px', mb: '8px' }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
@@ -435,55 +456,16 @@ export const PassengerManagementPage: React.FC = () => {
                 </Button>
               </Box>
               {/* the next threshold by name and number, from the same helper as the passenger's own strike page (never "n / 10": 10 is the deactivation review) */}
-              <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.secondary, mt: '-4px', mb: strikeItems.length > 0 ? '12px' : 0 }}>{strikeLevel.next}</Typography>
+              <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.secondary, mt: '-4px' }}>{strikeLevel.next}</Typography>
 
-              {strikeItems.length > 0 ? (
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  {strikeItems.map((item) => (
-                    <Box
-                      key={item.id}
-                      sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        flexWrap: 'wrap',
-                        gap: '6px 12px',
-                        backgroundColor: '#FFFFFF',
-                        padding: '10px 12px',
-                        borderRadius: '10px',
-                        border: `1px solid ${PAGE_BORDER}`,
-                      }}
-                    >
-                      <Box sx={{ minWidth: 0 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px', mb: '2px' }}>
-                          <FlagTag label={`+${item.strikesApplied} strike`} tone="danger" />
-                          <Typography sx={{ fontSize: FONT.body, fontWeight: 600, color: PAGE_TEXT.primary }}>{item.reason}</Typography>
-                        </Box>
-                        <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.secondary }}>
-                          {item.date} · Issued by {item.issuedBy}
-                        </Typography>
-                      </Box>
-
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-                        <FlagTag label={item.status} tone="warning" />
-                        {item.voidable && (
-                          <VoidStrikeButton
-                            strikeId={item.id}
-                            onDone={async (message, severity) => {
-                              setToast({ message, severity });
-                              await refreshSelectedPassenger(selectedPassenger.id);
-                            }}
-                          />
-                        )}
-                      </Box>
-                    </Box>
-                  ))}
-                </Box>
-              ) : (
-                <Typography sx={{ fontSize: FONT.body, color: PAGE_TEXT.success, fontWeight: 600, mt: '10px' }}>
-                  Clean record: no strikes in the last 90 days.
-                </Typography>
-              )}
+              <StrikeHistory
+                items={strikeItems}
+                windowDays={strikeData.windowDays}
+                onVoided={async (message, severity) => {
+                  setToast({ message, severity });
+                  await refreshSelectedPassenger(selectedPassenger.id);
+                }}
+              />
             </Box>
           </DetailSection>
 

@@ -191,6 +191,16 @@ export const ReviewFlagsPanel: React.FC<ReviewFlagsPanelProps> = ({ limit, seeMo
     return name ? `${label} ${name}` : namesRead ? `${label} account no longer on record` : label;
   };
 
+  // a flag about one driver or passenger leads to that account, on its violation history (not offered for a record that no longer exists)
+  const accountPath = (flag: { subject_type?: string | null; subject_id?: string | null }): string | null => {
+    const kind = String(flag.subject_type ?? '').toLowerCase();
+    const id = flag.subject_id ? String(flag.subject_id) : '';
+    if (!id || !names[id]) return null;
+    if (kind === 'driver') return `/drivers?driver=${encodeURIComponent(id)}&tab=strikes`;
+    if (kind === 'passenger') return `/passengers?passenger=${encodeURIComponent(id)}&tab=strikes`;
+    return null;
+  };
+
   return (
     <Box sx={limit ? { height: '100%' } : undefined}>
       <DashboardCard
@@ -218,6 +228,12 @@ export const ReviewFlagsPanel: React.FC<ReviewFlagsPanelProps> = ({ limit, seeMo
                     <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.secondary, mt: '1px', overflowWrap: 'anywhere' }}>Resolution: {String(flag.resolution)}</Typography>
                   )}
                 </Box>
+                <Box sx={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                {accountPath(flag) && (
+                  <Button component={RouterLink} to={accountPath(flag) as string} aria-label={`View the account: ${subjectLine(flag)}`} sx={rowActionSx('neutral')}>
+                    View account
+                  </Button>
+                )}
                 {view === 'open' && (
                   <Button
                     aria-label={`Resolve flag: ${flagTypeLabel(flag.flag_type)}`}
@@ -230,6 +246,7 @@ export const ReviewFlagsPanel: React.FC<ReviewFlagsPanelProps> = ({ limit, seeMo
                     Resolve flag
                   </Button>
                 )}
+                </Box>
               </Box>
             ))}
           </Box>

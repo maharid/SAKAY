@@ -12,6 +12,7 @@ import type { MacConfirmDialogOption } from '../components/admin/MacConfirmDialo
 interface StrikeData {
   history: StrikeItem[];
   activeStrikes: number | null;
+  windowDays: number;
   catalog: ViolationCatalogItem[];
   violationOptions: MacConfirmDialogOption[];
   reload: () => Promise<void>;
@@ -41,6 +42,7 @@ function toViolationOptions(catalog: ViolationCatalogItem[]): MacConfirmDialogOp
 export function useStrikeData(subjectType: StrikeSubjectType, subjectId: string | null | undefined): StrikeData {
   const [history, setHistory] = useState<StrikeItem[]>([]);
   const [activeStrikes, setActiveStrikes] = useState<number | null>(null);
+  const [windowDays, setWindowDays] = useState(90);
   const [catalog, setCatalog] = useState<ViolationCatalogItem[]>([]);
 
   const load = useCallback(
@@ -51,6 +53,7 @@ export function useStrikeData(subjectType: StrikeSubjectType, subjectId: string 
         if (isCancelled()) return;
         setHistory(res.history);
         setActiveStrikes(res.activeStrikes);
+        setWindowDays(res.windowDays);
       } catch (err) {
         console.warn('[useStrikeData] Failed to load strike history:', err);
       }
@@ -82,5 +85,5 @@ export function useStrikeData(subjectType: StrikeSubjectType, subjectId: string 
     };
   }, [subjectType]);
 
-  return { history, activeStrikes, catalog, violationOptions: toViolationOptions(catalog), reload };
+  return { history, activeStrikes, windowDays, catalog, violationOptions: toViolationOptions(catalog), reload };
 }

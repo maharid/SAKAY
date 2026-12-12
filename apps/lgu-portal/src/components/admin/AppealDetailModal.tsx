@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import { Alert, Box, Button, FormControlLabel, MenuItem, Radio, RadioGroup, TextField, Typography } from '@mui/material';
 import { APPEAL_CAUSE_LABELS, EvidenceLinks, decisionProblem, isPendingAppeal } from '@sakay/shared';
 import type { AppealRecord, ExemptionOutcome } from '@sakay/shared';
@@ -7,9 +8,9 @@ import { MacCenterModal } from './MacCenterModal';
 import { MacConfirmDialog } from './MacConfirmDialog';
 import { StatusBadge } from '../common/StatusBadge';
 import { DetailField, DetailGrid, DetailSection } from '../common/DetailSection';
-import { decideAppeal, signLguCaseEvidence, voidStrike } from '../../services/adminApiService';
+import { decideAppeal, fetchAccountStanding, signLguCaseEvidence, voidStrike } from '../../services/adminApiService';
 import { FONT } from '../../styles/density';
-import { PAGE_BORDER, PAGE_TEXT } from '../../styles/pageTheme';
+import { PAGE_BORDER, PAGE_TEXT, rowActionSx } from '../../styles/pageTheme';
 
 const stamp = (iso: string | null): string =>
   iso ? new Date(iso).toLocaleString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '-';
@@ -36,6 +37,22 @@ export const AppealDetailModal: React.FC<AppealDetailModalProps> = ({ open, onCl
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [voiding, setVoiding] = useState(false);
+
+  // a deactivated or suspended account is named as such here: it changes what the decision means for the person
+  const [standing, setStanding] = useState<{ status: string; activeStrikes: number } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setStanding(null);
+    fetchAccountStanding(appeal.subjectType, appeal.subjectId).then((found) => {
+      if (alive) setStanding(found);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [appeal.requestId, appeal.subjectType, appeal.subjectId]);
+  const accountPath = appeal.subjectType === 'passenger'
+    ? `/passengers?passenger=${encodeURIComponent(appeal.subjectId)}&tab=strikes`
+    : `/drivers?driver=${encodeURIComponent(appeal.subjectId)}&tab=strikes`;
 
   // a different appeal opens with a clean form
   useEffect(() => {
@@ -106,6 +123,18 @@ export const AppealDetailModal: React.FC<AppealDetailModalProps> = ({ open, onCl
         onPrimaryAction={submit}
         primaryActionDisabled={!mine || Boolean(problem) || busy}
       >
+        {standing && (
+          <DetailSection title="The account">
+            <DetailGrid>
+              <DetailField label="Account status"><StatusBadge status={standing.status as any} /></DetailField>
+              <DetailField label="Active strikes (last 90 days)">{standing.activeStrikes}</DetailField>
+            </DetailGrid>
+            <Button component={RouterLink} to={accountPath} sx={{ ...rowActionSx('neutral'), mt: '8px' }}>
+              View the account and its violation history
+            </Button>
+          </DetailSection>
+        )}
+
         <DetailSection title="The strike">
           <DetailGrid>
             <DetailField label="Strike">{appeal.violation}</DetailField>
