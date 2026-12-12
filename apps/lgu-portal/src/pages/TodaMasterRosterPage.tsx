@@ -186,7 +186,8 @@ export const TodaMasterRosterPage: React.FC = () => {
         accredited; a member the TODA adds later counts only after you approve the entry here.
       </PageNotice>
 
-      <StatStrip stats={stats} label="Master roster numbers" />
+      {/* no figure is shown as 0 while it is still being read */}
+      <StatStrip stats={isLoading ? stats.map((s) => ({ ...s, value: '…', note: /^\d/.test(String(s.note)) ? 'Loading...' : s.note })) : stats} label="Master roster numbers" />
 
       {/* The files the TODA submitted */}
       <Box sx={{ ...pageCardSx, p: '16px 18px', mt: '14px' }}>
@@ -194,7 +195,9 @@ export const TodaMasterRosterPage: React.FC = () => {
           title="Roster files"
           note={versions.length > 0 ? `${versions.length} ${versions.length === 1 ? 'file' : 'files'} on record` : undefined}
         >
-          {versions.length === 0 && !rosterDoc ? (
+          {isLoading ? (
+            <Typography sx={{ fontSize: FONT.body, color: PAGE_TEXT.secondary }}>Loading the roster files...</Typography>
+          ) : versions.length === 0 && !rosterDoc ? (
             <Typography sx={{ fontSize: FONT.body, color: PAGE_TEXT.secondary }}>No roster file is on record for this TODA.</Typography>
           ) : (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
