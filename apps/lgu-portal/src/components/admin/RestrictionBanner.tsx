@@ -10,14 +10,27 @@ interface RestrictionBannerProps {
   kind?: AccountRestrictionKind;
   suspendedUntil?: string;
   reason?: string;
+  /** When the account holder deactivated the account themselves (ISO) */
+  selfDeactivatedAt?: string;
 }
 
 /**
  * Shows an account's suspension / deactivation state as decided by the database.
  * Renders nothing for an unrestricted account.
  */
-export const RestrictionBanner: React.FC<RestrictionBannerProps> = ({ kind, suspendedUntil, reason }) => {
-  if (!kind) return null;
+export const RestrictionBanner: React.FC<RestrictionBannerProps> = ({ kind, suspendedUntil, reason, selfDeactivatedAt }) => {
+  if (!kind) {
+    // not a sanction: the holder paused the account, and only they bring it back
+    if (!selfDeactivatedAt) return null;
+    return (
+      <Box sx={{ mb: 3.2, backgroundColor: '#F8FAFC', border: '1px solid #CBD5E1', padding: '13px 16px', borderRadius: '12px' }}>
+        <Typography sx={{ fontSize: FONT.heading, fontWeight: 600, color: '#334155' }}>Deactivated by the account owner</Typography>
+        <Typography sx={{ fontSize: FONT.small, color: '#475569', mt: '3px' }}>
+          Since {formatManilaDateTime(selfDeactivatedAt)}. It opens again when they sign in and reactivate it.
+        </Typography>
+      </Box>
+    );
+  }
 
   const until = formatManilaDateTime(suspendedUntil);
   const headline =

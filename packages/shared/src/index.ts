@@ -131,6 +131,7 @@ export * from './utils/browserLockdown';
 export * from './utils/fileSignature';
 export * from './utils/uploadGuard';
 export * from './utils/reportScope';
+export * from './utils/applicationSla';
 export { TerminalMapPicker } from './components/TerminalMapPicker';
 export type { TerminalMapPickerProps } from './components/TerminalMapPicker';
 export * from './utils/restrictionUtils';

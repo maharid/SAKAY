@@ -195,6 +195,8 @@ export interface DriverRecord {
   restrictionKind?: AccountRestrictionKind;
   suspendedUntil?: string;
   suspensionReason?: string;
+  /** The account holder deactivated their own account (ISO time); it opens again when they sign in and reactivate it */
+  selfDeactivatedAt?: string;
   /** Rule 3.9: the applicant was permanently disqualified and can never be cleared to re-apply */
   isPermanentlyDisqualified?: boolean;
   disqualificationReason?: string;
@@ -221,6 +223,8 @@ export interface PassengerRecord {
   suspensionReason?: string;
   restrictionKind?: AccountRestrictionKind;
   suspendedUntil?: string;
+  /** The account holder deactivated their own account (ISO time); it opens again when they sign in and reactivate it */
+  selfDeactivatedAt?: string;
   activeSession: boolean;
   totalBookings: number;
   registeredDate: string;

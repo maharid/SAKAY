@@ -76,7 +76,7 @@ export const DashboardPage: React.FC = () => {
     drivers: { total: 0, active: 0, inactive: 0 },
     todas: { total: 0, suspended: 0, pendingReview: 0 },
     trips: { total: 0, ongoing: 0, allBookings: 0, cancelled: 0 },
-    verifications: { pending: 0, overdue5Days: 0 },
+    verifications: { pending: 0, overdue5Days: 0, overdueDrivers: 0 },
     incidents: { open: 0, total: 0, resolved: 0 },
   };
 
@@ -147,9 +147,18 @@ export const DashboardPage: React.FC = () => {
     attention.push({
       key: 'overdue',
       tone: 'danger',
-      text: `${kpis.verifications.overdue5Days} verification ${plural(kpis.verifications.overdue5Days, 'request is', 'requests are')} more than 5 days old.`,
+      text: `${kpis.verifications.overdue5Days} TODA ${plural(kpis.verifications.overdue5Days, 'application is', 'applications are')} more than 5 days old.`,
       actionLabel: 'View pending',
       to: '/toda-applications',
+    });
+  }
+  if (kpis.verifications.overdueDrivers > 0) {
+    attention.push({
+      key: 'overdue-drivers',
+      tone: 'danger',
+      text: `${kpis.verifications.overdueDrivers} ${plural(kpis.verifications.overdueDrivers, 'driver has an application', 'drivers have an application')} overdue (more than 5 days).`,
+      actionLabel: 'View overdue drivers',
+      to: '/drivers?show=overdue',
     });
   }
   if (flaggedTodas.length > 0) {

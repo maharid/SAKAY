@@ -16,7 +16,7 @@
 import { adminActionMessage, mapServiceAreas, pilotAreaArgs, closeAccountArgs, closeUnfinishedTripArgs, confirmAvailabilityArgs, correctCompletedTripArgs, confirmFlaggedViolationArgs, decideExemptionArgs, mapAppealRows, voidStrikeArgs, escalateFareDisputeArgs, fareDisputesArgs, mapReconciliationTrips, parseFareDisputes, reconcileTripArgs, resolveFareDisputeArgs } from '@sakay/shared';
 import type { ServiceAreaRecord, AppealRecord, AppealSubjectType, ExemptionOutcome, FareDisputeDecision, FareDisputeRow } from '@sakay/shared';
 import type { ReconcileInput, ReconciliationTrip } from '@sakay/shared';
-import { signCaseEvidence, asAnnouncementEventType, mapVerificationHistoryRows, messageForLanguage, volumeByPeriod } from '@sakay/shared';
+import { signCaseEvidence, asAnnouncementEventType, mapVerificationHistoryRows, messageForLanguage, volumeByPeriod, isDriverApplicationOverdue } from '@sakay/shared';
 import type { VerificationHistoryEvent } from '@sakay/shared';
 import type { BookingLike, GeoBoundary, VolumeRow } from '@sakay/shared';
 import type { CaseEvidenceFile } from '@sakay/shared';
@@ -84,7 +84,7 @@ export interface DashboardStats {
     drivers: { total: number; active: number; inactive: number };
     todas: { total: number; suspended: number; pendingReview: number };
     trips: { total: number; ongoing: number; allBookings: number; cancelled: number };
-    verifications: { pending: number; overdue5Days: number };
+    verifications: { pending: number; overdue5Days: number; overdueDrivers: number };
     incidents: { open: number; total: number; resolved: number };
   };
   /** Every driver account is in exactly one group, from its real status: the groups add up to the total */
@@ -144,6 +144,7 @@ export async function fetchDashboardStats(): Promise<DashboardStats> {
       incidentsResolved,
       recentIncidentsRes,
       incidentReportsRes,
+      waitingApplicationsRes,
     ] = await Promise.all([
       supabase.from('passenger').select('*', { count: 'exact', head: true }),
       supabase.from('passenger').select('*', { count: 'exact', head: true }).eq('account_status', 'Active'),
@@ -162,6 +163,7 @@ export async function fetchDashboardStats(): Promise<DashboardStats> {
       supabase.from('incident_report').select('*', { count: 'exact', head: true }).not('outcome', 'is', null),
       supabase.from('incident_report').select('*').order('created_at', { ascending: false }).limit(5),
       supabase.from('incident_report').select('*, driver:driver_id(toda_id), booking:booking_id(toda_id)'),
+      supabase.from('driver_toda_affiliation').select('driver_id, toda_endorsement_status, lgu_verification_status, submitted_at, resubmitted_at').eq('lgu_verification_status', 'Pending'),
     ]);
 
     // the groups that the first queries do not count (rejected, deactivated): so the driver chart shows the real picture, not a zero
@@ -184,6 +186,9 @@ export async function fetchDashboardStats(): Promise<DashboardStats> {
     // waiting for the LGU: a new or resubmitted application only (a suspended, declined or returned TODA is not waiting)
     const pendingTodas = allTodas.filter((t: any) => ['Pending', 'Pending Verification', 'Under Review'].includes(todaStatusOf(t)));
     const overdueTodas = pendingTodas.filter((t: any) => t.created_at && (Date.now() - new Date(t.created_at).getTime() > 5 * 24 * 60 * 60 * 1000));
+
+    // drivers (not applications) so the number matches the list the Dashboard opens
+    const overdueDrivers = new Set((waitingApplicationsRes.data || []).filter((a: any) => isDriverApplicationOverdue(a)).map((a: any) => a.driver_id)).size;
 
     const totalB = bookingsTotal.count || 0;
     const completedB = bookingsCompleted.count || 0;
@@ -270,6 +275,7 @@ export async function fetchDashboardStats(): Promise<DashboardStats> {
         verifications: {
           pending: pendingD + pendingTodas.length,
           overdue5Days: overdueTodas.length,
+          overdueDrivers,
         },
         incidents: {
           open: openI,
@@ -298,7 +304,7 @@ export async function fetchDashboardStats(): Promise<DashboardStats> {
         drivers: { total: 0, active: 0, inactive: 0 },
         todas: { total: 0, suspended: 0, pendingReview: 0 },
         trips: { total: 0, ongoing: 0, allBookings: 0, cancelled: 0 },
-        verifications: { pending: 0, overdue5Days: 0 },
+        verifications: { pending: 0, overdue5Days: 0, overdueDrivers: 0 },
         incidents: { open: 0, total: 0, resolved: 0 },
       },
       driverBreakdown: { total: 0, approved: 0, pending: 0, rejected: 0, suspended: 0, deactivated: 0 },
@@ -847,11 +853,14 @@ export async function fetchDrivers(filters?: { status?: string; toda?: string })
     // What the review of each driver's applications says (returned / resubmitted / endorsed...), from the DATABASE: per application, the
     // documents it returned and whether they were replaced. The shared verification record's remarks are never read for this.
     const statusByDriver = new Map<string, ApplicationStatus>();
+    // drivers with an application still waiting past the 5-day review period (Rule 3.7)
+    const overdueDriverIds = new Set<string>();
     try {
       const { data: affRows } = await supabase
         .from('driver_toda_affiliation')
         .select('*, toda:toda_id ( toda_id, toda_name, toda_acronym )')
         .order('submitted_at', { ascending: true });
+      for (const a of (affRows || []) as any[]) if (isDriverApplicationOverdue(a)) overdueDriverIds.add(a.driver_id);
 
       const docsByAffiliation = new Map<string, ApplicationReviewDocument[]>();
       const openRosterFlags = new Set<string>();
@@ -1242,6 +1251,8 @@ export async function fetchDrivers(filters?: { status?: string; toda?: string })
           isPermanentlyDisqualified: Boolean(d.is_permanently_disqualified),
           disqualificationReason: d.disqualification_reason || undefined,
           isResubmitted,
+          isOverdue5Days: overdueDriverIds.has(d.driver_id),
+          selfDeactivatedAt: d.self_deactivated_at || undefined,
           resubmittedAt: reviewStatus?.resubmittedAt || undefined,
           documents,
         };
@@ -1759,6 +1770,7 @@ export async function fetchPassengers(filters?: { status?: string }): Promise<Pa
         : p.account_status === 'Suspended' ? 'Suspended' : String(p.account_status ?? '').startsWith('Pending') ? 'Pending' : 'Active',
       restrictionKind: deriveRestrictionKind(p),
       suspendedUntil: p.suspended_until || undefined,
+      selfDeactivatedAt: p.self_deactivated_at || undefined,
       suspensionReason: p.suspension_reason || undefined,
       activeSession: false,
       totalBookings: bookingCount.get(p.passenger_id) ?? 0,

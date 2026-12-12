@@ -36,6 +36,9 @@ import { PAGE_BORDER, PAGE_TEXT, rowActionSx } from '../styles/pageTheme';
  *   strikes, and enforce temporary suspensions or reactivations.
  * ============================================================================
  */
+// an account its owner deactivated is still 'Active' to the database's sanctions, but it is not an active account: it is named for what it is
+const accountLabel = (p: PassengerRecord) => (p.accountStatus === 'Active' && p.selfDeactivatedAt ? 'Deactivated by owner' : p.accountStatus);
+
 export const PassengerManagementPage: React.FC = () => {
   // State: Commuter accounts list and filter criteria
   const [passengers, setPassengers] = useState<PassengerRecord[]>([]);
@@ -94,7 +97,7 @@ export const PassengerManagementPage: React.FC = () => {
       p.phone.toLowerCase().includes(searchQuery.toLowerCase()) ||
       p.email.toLowerCase().includes(searchQuery.toLowerCase());
 
-    const matchesStatus = statusFilter === 'All' || p.accountStatus === statusFilter;
+    const matchesStatus = statusFilter === 'All' || accountLabel(p) === statusFilter;
     const matchesVerification = verificationFilter === 'All' || p.verificationStatus === verificationFilter;
 
     return matchesSearch && matchesStatus && matchesVerification;
@@ -106,6 +109,7 @@ export const PassengerManagementPage: React.FC = () => {
     { label: 'Pending OTP', value: 'Pending' },
     { label: 'Suspended', value: 'Suspended' },
     { label: 'Deactivated', value: 'Deactivated' },
+    { label: 'Deactivated by owner', value: 'Deactivated by owner' },
   ];
 
   const verificationOptions: FilterOption[] = [
@@ -202,7 +206,7 @@ export const PassengerManagementPage: React.FC = () => {
 
   // the totals the Dashboard's "Registered passengers" figure opens (all accounts, whatever the search and filters below show)
   const showCount = (n: number) => (isLoading ? '…' : n);
-  const activeAccounts = passengers.filter((p) => p.accountStatus === 'Active').length;
+  const activeAccounts = passengers.filter((p) => accountLabel(p) === 'Active').length;
 
   return (
     <Box sx={{ maxWidth: 1600, margin: '0 auto', pb: 4.8 }}>
@@ -277,7 +281,7 @@ export const PassengerManagementPage: React.FC = () => {
                   <FlagTag label={`${passenger.strikesCount} ${passenger.strikesCount === 1 ? 'strike' : 'strikes'}`} tone={passenger.strikesCount > 0 ? 'danger' : 'success'} />
                 </TableCell>
                 <TableCell>
-                  <StatusBadge status={passenger.accountStatus} />
+                  <StatusBadge status={accountLabel(passenger)} />
                 </TableCell>
                 <TableCell align="right">
                   <Button aria-label={`View the account of ${passenger.name}`} onClick={() => setSelectedPassenger(passenger)} sx={rowActionSx('neutral')}>
@@ -312,7 +316,7 @@ export const PassengerManagementPage: React.FC = () => {
           onClose={() => setSelectedPassenger(null)}
           title={`Passenger account: ${selectedPassenger.name}`}
           subtitle={`Passenger ID: ${selectedPassenger.id}`}
-          badge={<StatusBadge status={selectedPassenger.accountStatus} />}
+          badge={<StatusBadge status={accountLabel(selectedPassenger)} />}
           primaryActionLabel={selectedPassenger.accountStatus === 'Pending' ? undefined : selectedPassenger.accountStatus === 'Active' ? 'Suspend account' : 'Reactivate account'}
           primaryActionColor={selectedPassenger.accountStatus === 'Active' ? 'error' : 'primary'}
           onPrimaryAction={() => {
@@ -367,6 +371,7 @@ export const PassengerManagementPage: React.FC = () => {
             kind={selectedPassenger.restrictionKind}
             suspendedUntil={selectedPassenger.suspendedUntil}
             reason={selectedPassenger.suspensionReason}
+            selfDeactivatedAt={selectedPassenger.selfDeactivatedAt}
           />
 
 

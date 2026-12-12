@@ -28,11 +28,12 @@ export const DriverManagementPage: React.FC = () => {
   const [drivers, setDrivers] = useState<DriverRecord[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [verificationFilter, setVerificationFilter] = useState('All');
+  const [searchParams, setSearchParams] = useSearchParams();
+  // the Dashboard's overdue notice opens the list already narrowed to those drivers: ?show=overdue
+  const [verificationFilter, setVerificationFilter] = useState(searchParams.get('show') === 'overdue' ? 'Overdue' : 'All');
   const [onlineFilter, setOnlineFilter] = useState('All');
   const [selectedDriver, setSelectedDriver] = useState<DriverRecord | null>(null);
   // a notice opens this record: ?affiliation=<id> (read once, then removed from the address)
-  const [searchParams, setSearchParams] = useSearchParams();
   const affiliationToOpen = searchParams.get('affiliation');
   useEffect(() => {
     if (!affiliationToOpen || isLoading) return;
@@ -73,6 +74,7 @@ export const DriverManagementPage: React.FC = () => {
 
     const matchesVerification =
       verificationFilter === 'All' ||
+      (verificationFilter === 'Overdue' ? Boolean(d.isOverdue5Days) : false) ||
       (verificationFilter === 'Resubmitted' || verificationFilter === 'Resubmitted (Awaiting Review)'
         ? (Boolean(d.isResubmitted) || d.verificationStatus === 'Resubmitted (Awaiting Review)')
         : verificationFilter === 'Pending'
@@ -86,6 +88,7 @@ export const DriverManagementPage: React.FC = () => {
   const verificationOptions: FilterOption[] = [
     { label: 'All Verifications', value: 'All' },
     { label: 'Resubmitted (Awaiting Review)', value: 'Resubmitted' },
+    { label: 'Overdue (over 5 days)', value: 'Overdue' },
     { label: 'Endorsed to LGU', value: 'Endorsed to LGU' },
     { label: 'Resubmission Required', value: 'Resubmission Required' },
     { label: 'Verified', value: 'Verified' },
@@ -109,7 +112,7 @@ export const DriverManagementPage: React.FC = () => {
 
   // the totals the Dashboard's "Verified drivers" figure opens (all accounts, whatever the search and filters below show)
   const showCount = (n: number) => (isLoading ? '…' : n);
-  const activeAccounts = drivers.filter((d) => d.accountStatus === 'Active').length;
+  const activeAccounts = drivers.filter((d) => d.accountStatus === 'Active' && !d.selfDeactivatedAt).length;
 
   return (
     <Box sx={{ maxWidth: 1600, margin: '0 auto', pb: 4.8 }}>
@@ -193,7 +196,7 @@ export const DriverManagementPage: React.FC = () => {
                   </Box>
                 </TableCell>
                 <TableCell>
-                  <StatusBadge status={driver.accountStatus as any} />
+                  <StatusBadge status={driver.selfDeactivatedAt ? 'Deactivated by owner' : (driver.accountStatus as any)} />
                 </TableCell>
                 <TableCell align="right">
                   <Button aria-label={`Review driver ${driver.name}`} onClick={() => setSelectedDriver(driver)} sx={rowActionSx('neutral')}>

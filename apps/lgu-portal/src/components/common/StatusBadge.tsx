@@ -67,6 +67,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, sx, ...props }
       case 'Unregistered':
       case 'Roster Only':
       case 'Superseded':
+      case 'Deactivated by owner':
         return {
           backgroundColor: 'rgba(100, 116, 139, 0.12)',
           color: '#475569',

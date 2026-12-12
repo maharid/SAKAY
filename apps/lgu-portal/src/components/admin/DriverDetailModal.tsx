@@ -461,6 +461,8 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
   if (!driver) return null;
 
   const isAccountActive = driver.accountStatus === 'Active';
+  // an account its owner deactivated is not an active one, whatever the sanctions say
+  const accountLabel = driver.selfDeactivatedAt ? 'Deactivated by owner' : driver.accountStatus;
 
   // The verification history, from what the record already holds (nothing is invented): each TODA application with its two stages, what was returned and why,
   // a resubmission, a renewal waiting for the LGU, and a permanent disqualification.
@@ -836,7 +838,7 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
         onClose={handleRequestClose}
         title={driver.name}
         subtitle={`License no. ${driver.licenseNo} · ${driver.todaName}`}
-        badge={<StatusBadge status={(driver.verificationStatus && driver.verificationStatus !== 'Verified' ? driver.verificationStatus : driver.accountStatus) as any} />}
+        badge={<StatusBadge status={(driver.verificationStatus && driver.verificationStatus !== 'Verified' ? driver.verificationStatus : accountLabel) as any} />}
         maxWidth={720}
         primaryActionLabel={primaryActionLabel}
         primaryActionColor={primaryActionColor}
@@ -1078,6 +1080,7 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
 
         {detailTab === 'personal' && (
           <Box role="tabpanel" id="driver-panel-personal" aria-labelledby="driver-tab-personal">
+        {!driver.restrictionKind && <RestrictionBanner selfDeactivatedAt={driver.selfDeactivatedAt} />}
         {/* Section 2: Personal Information */}
         <Box sx={{ mb: 3.2 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2, mb: 1.6 }}>
@@ -1102,7 +1105,7 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
             </Box>
             <Box>
               <Typography sx={{ fontSize: FONT.small, color: 'var(--mac-text-muted)', mb: '3px' }}>Account Status</Typography>
-              <StatusBadge status={driver.accountStatus as any} />
+              <StatusBadge status={accountLabel as any} />
             </Box>
           </Box>
         </Box>
@@ -1436,7 +1439,7 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
             )}
           </Box>
 
-          <RestrictionBanner kind={driver.restrictionKind} suspendedUntil={driver.suspendedUntil} reason={driver.suspensionReason} />
+          <RestrictionBanner kind={driver.restrictionKind} suspendedUntil={driver.suspendedUntil} reason={driver.suspensionReason} selfDeactivatedAt={driver.selfDeactivatedAt} />
         </Box>
 
           </Box>
