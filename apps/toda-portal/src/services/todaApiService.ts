@@ -571,6 +571,7 @@ export async function registerToda(payload: {
       secretary_contact: payload.secretaryContact?.trim() || null,
       treasurer_name: payload.treasurerName?.trim() || null,
       treasurer_contact: payload.treasurerContact?.trim() || null,
+      email: payload.officeEmail?.trim() || null,
       bylaws_url: bylawsPath,
     };
     for (let attempt = 0; attempt < 10; attempt++) {

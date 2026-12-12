@@ -29,6 +29,10 @@ const manilaDayFromNow = (days: number): string => new Date(Date.now() + days * 
 const tomorrowManila = (): string => manilaDayFromNow(1);
 const oneYearManila = (): string => manilaDayFromNow(365);
 
+/** "May 15, 2023" from a stored calendar date (YYYY-MM-DD) */
+const formatCalendarDate = (day?: string | null): string =>
+  day ? new Date(`${day.slice(0, 10)}T00:00:00+08:00`).toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'long', day: 'numeric', year: 'numeric' }) : 'Not provided';
+
 const CHANGE_FIELD_LABEL: Record<string, string> = { toda_name: 'Name', toda_acronym: 'Acronym', barangay: 'Barangay', date_established: 'Date established' };
 
 interface TodaDetailModalProps {
@@ -48,7 +52,9 @@ const isSpreadsheetDoc = (doc: { name: string; type: string; url?: string | null
 export const TodaDetailModal: React.FC<TodaDetailModalProps> = ({ open, onClose, toda, onChanged }) => {
   const navigate = useNavigate();
   const [isRelocationLoading, setIsRelocationLoading] = useState(false);
-  const [relocationFeedback, setRelocationFeedback] = useState<string | null>(null);
+  const [relocationFeedback, setRelocationFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  // said after a renewal is recorded: the window stays open so the new date and the lifted block are seen
+  const [renewalFeedback, setRenewalFeedback] = useState<string | null>(null);
   // the LGU decides a terminal move in its own words (decision D-P4): the dialog asks for them
   const [relocationDecision, setRelocationDecision] = useState<'approve' | 'reject' | null>(null);
   // "20 at registration, 22 now" (decision D-P9): the roster file the TODA registered with next to what its Master Roster holds today
@@ -93,7 +99,7 @@ export const TodaDetailModal: React.FC<TodaDetailModalProps> = ({ open, onClose,
         open={open}
         onClose={onClose}
         title={toda.name}
-        subtitle={`Permit no. ${toda.accreditationNo} · ${toda.barangay}`}
+        subtitle={`Registration no. ${toda.accreditationNo} · ${toda.barangay}`}
         badge={<StatusBadge status={toda.status as any} />}
         maxWidth={736}
       >
@@ -139,11 +145,32 @@ export const TodaDetailModal: React.FC<TodaDetailModalProps> = ({ open, onClose,
                 <b>The TODA's reason:</b> {toda.pendingTerminalReason}
               </Box>
             )}
-            {relocationFeedback && (
-              <Box component="span" sx={{ display: 'block', fontWeight: 700, color: PAGE_TEXT.warning, mt: '4px' }}>
-                {relocationFeedback}
-              </Box>
-            )}
+          </PageNotice>
+        )}
+
+        {/* The result of the decision stays on screen: the banner above goes away once nothing is waiting */}
+        {relocationFeedback && (
+          <PageNotice tone={relocationFeedback.ok ? 'info' : 'danger'} title={relocationFeedback.ok ? 'Terminal move decided' : 'The decision was not saved'}>
+            {relocationFeedback.text}
+          </PageNotice>
+        )}
+
+        {renewalFeedback && (
+          <PageNotice title="Renewal recorded">{renewalFeedback}</PageNotice>
+        )}
+
+        {/* Rule 24.3: an expired clearance blocks every driver of the TODA until a renewal is recorded */}
+        {toda.clearanceStatus === 'Expired' && (
+          <PageNotice
+            tone="danger"
+            title="Barangay Clearance expired"
+            action={
+              <Button variant="contained" onClick={() => setRenewOpen(true)} sx={primaryButtonSx}>
+                Record renewal
+              </Button>
+            }
+          >
+            It was valid until <b>{toda.barangayClearanceExpiry}</b>. {toda.registeredDrivers === 1 ? 'The verified driver' : `The ${toda.registeredDrivers} verified drivers`} of this TODA cannot go Online or take bookings until the renewal is recorded.
           </PageNotice>
         )}
 
@@ -185,6 +212,23 @@ export const TodaDetailModal: React.FC<TodaDetailModalProps> = ({ open, onClose,
             {changeFeedback && <Box component="span" sx={{ display: 'block', fontWeight: 700, mt: '6px', color: changeFeedback.ok ? PAGE_TEXT.success : PAGE_TEXT.danger }}>{changeFeedback.text}</Box>}
           </PageNotice>
         )}
+
+        {/* TODA details */}
+        <DetailSection title="Registration details">
+          <DetailGrid>
+            <DetailField label="Registration number">{toda.registrationNumber || 'Not provided'}</DetailField>
+            <DetailField label="Date established">{formatCalendarDate(toda.dateEstablished)}</DetailField>
+            <DetailField label="Representative">{toda.representative}</DetailField>
+            <DetailField label="Contact number">{toda.phone || 'Not provided'}</DetailField>
+            <DetailField label="Email address">{toda.email || 'Not provided'}</DetailField>
+            <DetailField label="Service coverage">{toda.serviceZone || toda.barangay}</DetailField>
+            <DetailField label="Verified drivers">
+              <Box component="span" sx={{ color: PAGE_TEXT.brand }}>{toda.registeredDrivers} {toda.registeredDrivers === 1 ? 'driver' : 'drivers'}</Box>
+            </DetailField>
+            <DetailField label="Certificate number">{toda.certificateNumber || 'Not recorded'}</DetailField>
+            <DetailField label="Accreditation expires">{toda.expiryDate}</DetailField>
+          </DetailGrid>
+        </DetailSection>
 
         {/* Master Roster: the list itself is on its own page, next to every registered driver */}
         <DetailSection title="Master Roster and drivers">
@@ -247,22 +291,8 @@ export const TodaDetailModal: React.FC<TodaDetailModalProps> = ({ open, onClose,
           </Box>
         </DetailSection>
 
-        {/* TODA details */}
-        <DetailSection title="TODA details">
-          <DetailGrid>
-            <DetailField label="Representative">{toda.representative}</DetailField>
-            <DetailField label="Contact number">{toda.phone}</DetailField>
-            <DetailField label="Email address">{toda.email || 'N/A'}</DetailField>
-            <DetailField label="Service area">{toda.serviceZone || toda.barangay}</DetailField>
-            <DetailField label="Verified drivers">
-              <Box component="span" sx={{ color: PAGE_TEXT.brand }}>{toda.registeredDrivers} {toda.registeredDrivers === 1 ? 'driver' : 'drivers'}</Box>
-            </DetailField>
-            <DetailField label="Accreditation expires">{toda.expiryDate}</DetailField>
-          </DetailGrid>
-        </DetailSection>
-
         {/* Service zone and boundary: the terminal pin on a real map, inside the area SAKAY serves */}
-        <DetailSection title="Service zone and boundary" note={toda.serviceZone || toda.barangay}>
+        <DetailSection title="Service coverage" note={toda.serviceZone || toda.barangay}>
           <TodaZoneMap
             terminal={toda.centerLat && toda.centerLng ? { lat: Number(toda.centerLat), lng: Number(toda.centerLng), label: toda.serviceZone || toda.barangay } : null}
             proposed={toda.pendingTerminalLat != null && toda.pendingTerminalLng != null ? { lat: Number(toda.pendingTerminalLat), lng: Number(toda.pendingTerminalLng), label: toda.pendingTerminalLocation ?? undefined } : null}
@@ -335,8 +365,9 @@ export const TodaDetailModal: React.FC<TodaDetailModalProps> = ({ open, onClose,
         onSubmit={async (certificateNumber, validUntilIso, remarks) => {
           await approveTodaApplication(toda.id, remarks ? `Renewal. ${remarks}` : 'Renewal of the Barangay Clearance.', certificateNumber, validUntilIso);
           setRenewOpen(false);
+          const until = new Date(validUntilIso).toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' });
+          setRenewalFeedback(`The Barangay Clearance is now valid until ${until}.${toda.clearanceStatus === 'Expired' ? ' The drivers of this TODA can go Online again.' : ''}`);
           await onChanged?.();
-          onClose();
         }}
       />
 
@@ -360,14 +391,14 @@ export const TodaDetailModal: React.FC<TodaDetailModalProps> = ({ open, onClose,
           try {
             if (decision === 'approve') {
               await approveTerminalRelocation(toda.id, reason ?? '');
-              setRelocationFeedback('Terminal relocation approved and activated.');
+              setRelocationFeedback({ ok: true, text: `Approved. The terminal is now ${toda.pendingTerminalLocation || 'the requested place'} (${toda.pendingTerminalLat}, ${toda.pendingTerminalLng}).` });
             } else {
               await rejectTerminalRelocation(toda.id, reason ?? '');
-              setRelocationFeedback('Relocation rejected.');
+              setRelocationFeedback({ ok: true, text: 'Rejected. The terminal stays where it was.' });
             }
             await onChanged?.();
           } catch (e) {
-            setRelocationFeedback(`Error: ${e instanceof Error ? e.message : 'the decision was not saved.'}`);
+            setRelocationFeedback({ ok: false, text: e instanceof Error ? e.message : 'The decision was not saved.' });
           } finally {
             setIsRelocationLoading(false);
           }

@@ -62,6 +62,7 @@ interface RegistrationDraft {
   barangay?: string;
   dateEstablished?: string;
   serviceCoverageArea?: string;
+  officeEmail?: string;
   terminalLatitude?: number | null;
   terminalLongitude?: number | null;
   coordinatesText?: string;
@@ -136,6 +137,7 @@ export const TodaRegistrationPage: React.FC = () => {
   const [dateEstablished, setDateEstablished] = useState('');
   const [clearanceValidUntil, setClearanceValidUntil] = useState('');
   const [serviceCoverageArea, setServiceCoverageArea] = useState('');
+  const [officeEmail, setOfficeEmail] = useState('');
 
   // Section 2: Executive Officers
   const [presidentName, setPresidentName] = useState('');
@@ -247,6 +249,7 @@ export const TodaRegistrationPage: React.FC = () => {
           }
         }
         if (draft.serviceCoverageArea) setServiceCoverageArea(draft.serviceCoverageArea);
+        if (draft.officeEmail) setOfficeEmail(draft.officeEmail);
         if (draft.terminalLatitude !== undefined && draft.terminalLatitude !== null) {
           setTerminalLatitude(draft.terminalLatitude);
         }
@@ -280,7 +283,7 @@ export const TodaRegistrationPage: React.FC = () => {
   useEffect(() => {
     const hasAnyContent = Boolean(
       todaName || todaAcronym || registrationNumber || barangay || dateEstablished || serviceCoverageArea ||
-      terminalLatitude || terminalLongitude || coordinatesText ||
+      terminalLatitude || terminalLongitude || coordinatesText || officeEmail ||
       presidentName || presidentContact || vicePresidentName || vicePresidentContact ||
       secretaryName || secretaryContact || treasurerName || treasurerContact ||
       confirmAcronym || clearanceDoc.url || rosterDoc.url || bylawsDoc.url
@@ -297,6 +300,7 @@ export const TodaRegistrationPage: React.FC = () => {
       barangay,
       dateEstablished,
       serviceCoverageArea,
+      officeEmail,
       terminalLatitude,
       terminalLongitude,
       coordinatesText,
@@ -319,7 +323,7 @@ export const TodaRegistrationPage: React.FC = () => {
       console.warn('[TodaRegistrationPage] Error saving draft:', err);
     }
   }, [
-    todaName, todaAcronym, registrationNumber, barangay, dateEstablished, serviceCoverageArea,
+    todaName, todaAcronym, registrationNumber, barangay, dateEstablished, serviceCoverageArea, officeEmail,
     terminalLatitude, terminalLongitude, coordinatesText,
     presidentName, presidentContact, vicePresidentName, vicePresidentContact,
     secretaryName, secretaryContact, treasurerName, treasurerContact,
@@ -337,6 +341,7 @@ export const TodaRegistrationPage: React.FC = () => {
     setBarangay('');
     setDateEstablished('');
     setServiceCoverageArea('');
+    setOfficeEmail('');
     setTerminalLatitude(null);
     setTerminalLongitude(null);
     setCoordinatesText('');
@@ -422,6 +427,9 @@ export const TodaRegistrationPage: React.FC = () => {
   // The number on the TODA's franchise / registration papers (for example TODA-2024-001): letters, digits, hyphen or slash, 3 to 50 characters
   const cleanRegistrationNumber = registrationNumber.replace(/\s+/g, ' ').trim().toUpperCase();
   const isRegistrationNumberValid = /^[A-Z0-9][A-Z0-9\-\/ ]{2,49}$/.test(cleanRegistrationNumber);
+  // Contact information for the LGU (checklist A2.3). It is not a login: the TODA signs in with its acronym.
+  const cleanOfficeEmail = officeEmail.trim();
+  const isOfficeEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanOfficeEmail);
   const cleanConfirmAcronym = confirmAcronym.replace(/\s+/g, '').toUpperCase();
   const isAcronymMatched = cleanOrgAcronym.length > 0 && cleanOrgAcronym === cleanConfirmAcronym;
   const isAcronymMismatched = cleanConfirmAcronym.length > 0 && cleanOrgAcronym !== cleanConfirmAcronym;
@@ -549,6 +557,9 @@ export const TodaRegistrationPage: React.FC = () => {
     if (!barangay) {
       emptyRequiredErrors.push({ id: 'field-barangay', message: 'Operating Barangay is required.' });
     }
+    if (!cleanOfficeEmail) {
+      emptyRequiredErrors.push({ id: 'field-officeEmail', message: 'TODA Email Address is required.' });
+    }
     if (!serviceCoverageArea.trim()) {
       emptyRequiredErrors.push({ id: 'field-serviceCoverageArea', message: 'Service Coverage / Terminal Location is required.' });
     }
@@ -588,6 +599,9 @@ export const TodaRegistrationPage: React.FC = () => {
     // 2. Check for value mismatches or password criteria (fields are filled, but invalid)
     if (cleanRegistrationNumber && !isRegistrationNumberValid) {
       valueMismatchErrors.push({ id: 'field-registrationNumber', message: 'Registration Number must be 3 to 50 characters: letters, numbers, hyphens or slashes.' });
+    }
+    if (cleanOfficeEmail && !isOfficeEmailValid) {
+      valueMismatchErrors.push({ id: 'field-officeEmail', message: 'Enter a valid email address.' });
     }
     if (confirmAcronym.trim() && cleanOrgAcronym !== cleanConfirmAcronym) {
       valueMismatchErrors.push({ id: 'field-confirmAcronym', message: 'TODA Acronym does not match.' });
@@ -648,6 +662,7 @@ export const TodaRegistrationPage: React.FC = () => {
         barangay,
         dateEstablished,
         serviceCoverageArea: serviceCoverageArea.trim(),
+        officeEmail: cleanOfficeEmail,
         presidentName: presidentName.trim(),
         presidentContact: presidentContact.trim(),
         vicePresidentName: vicePresidentName.trim(),
@@ -851,7 +866,7 @@ export const TodaRegistrationPage: React.FC = () => {
                 </Typography>
               </Popover>
 
-              <Box sx={{ mb: 2.5 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2.5, mb: 2.5 }}>
                 <SakayTextField
                   id="field-registrationNumber"
                   className={shakingFieldId === 'field-registrationNumber' ? 'anim-shake' : ''}
@@ -866,6 +881,23 @@ export const TodaRegistrationPage: React.FC = () => {
                       : hasAttemptedSubmit && !isRegistrationNumberValid
                         ? 'Use 3 to 50 characters: letters, numbers, hyphens or slashes.'
                         : 'The number on your TODA registration or franchise papers.'
+                  }
+                  required
+                />
+                <SakayTextField
+                  id="field-officeEmail"
+                  className={shakingFieldId === 'field-officeEmail' ? 'anim-shake' : ''}
+                  label="TODA Email Address"
+                  type="email"
+                  value={officeEmail}
+                  onChange={(e) => setOfficeEmail(e.target.value)}
+                  error={hasAttemptedSubmit && !isOfficeEmailValid}
+                  helperText={
+                    hasAttemptedSubmit && !cleanOfficeEmail
+                      ? 'TODA Email Address is required.'
+                      : hasAttemptedSubmit && !isOfficeEmailValid
+                        ? 'Enter a valid email address.'
+                        : 'Where the LGU can reach your TODA office.'
                   }
                   required
                 />

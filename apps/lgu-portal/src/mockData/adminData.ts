@@ -17,6 +17,8 @@ export interface TodaApplicationRecord {
   terminalLongitude?: number;
   serviceCoverageArea?: string;
   submittedDate: string;
+  /** When the application was sent (ISO), for the date filter */
+  submittedAt?: string | null;
   memberCount: number;
   registeredTricycleCount?: number;
   activeDriverCount?: number;
@@ -28,6 +30,8 @@ export interface TodaApplicationRecord {
   /** False when the TODA never uploaded a Barangay Clearance (the database refuses an approval without one) */
   hasBarangayClearance?: boolean;
   certificateNumber?: string | null;
+  /** The date the LGU recorded at accreditation or renewal (ISO) */
+  certificateValidUntil?: string | null;
   /** What the TODA says its Barangay Clearance is valid until (YYYY-MM-DD); the reviewer confirms it against the document */
   declaredClearanceValidUntil?: string | null;
   /** When the current clearance file was submitted (ISO) */
@@ -70,6 +74,8 @@ export interface AccreditedTodaRecord {
   tricycleUnits?: number;
   status: 'Active' | 'Suspended' | 'Inactive';
   accreditationNo: string;
+  registrationNumber?: string | null;
+  dateEstablished?: string | null;
   accreditedDate: string;
   expiryDate: string;
   barangayClearanceExpiry: string;

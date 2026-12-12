@@ -30,6 +30,7 @@ import { DocumentReviewModal } from '../components/modals/DocumentReviewModal';
 import { DataTableCard, DataTableMessageRow, FlagTag, PersonCell } from '../components/common/DataTable';
 import { DetailField, DetailGrid, DetailSection } from '../components/common/DetailSection';
 import { StatStrip } from '../components/common/StatStrip';
+import { TodaZoneMap } from '../components/admin/TodaZoneMap';
 import {
   fetchTodaApplications,
   approveTodaApplication,
@@ -41,8 +42,10 @@ import { FONT } from '../styles/density';
 import { PAGE_BORDER, PAGE_DIVIDER, PAGE_TEXT, rowActionSx } from '../styles/pageTheme';
 import { SakayToast } from '../components/common/SakayToast';
 
+const NOT_PROVIDED = 'Not provided';
+
 const formatDisplayDate = (dateStr?: string | null): string => {
-  if (!dateStr) return 'N/A';
+  if (!dateStr) return NOT_PROVIDED;
   try {
     const d = new Date(dateStr);
     if (isNaN(d.getTime())) return dateStr;
@@ -63,7 +66,7 @@ const daysUntil = (day: string): number | null => {
 
 // The date the TODA says its Barangay Clearance is valid until: the one fact the LGU must check against the document before it accredits (Rule 24.3), so it is a card of its own at the top
 // of the documents, with the date large and how far away it is. It is the TODA's statement, not a fact: the reviewer reads the document too.
-const ClearanceValidity: React.FC<{ validUntil?: string | null; sentAt?: string | null }> = ({ validUntil, sentAt }) => {
+const ClearanceValidity: React.FC<{ validUntil?: string | null; sentAt?: string | null; recorded?: boolean; certificateNumber?: string | null }> = ({ validUntil, sentAt, recorded, certificateNumber }) => {
   const days = validUntil ? daysUntil(validUntil) : null;
   const when = validUntil ? new Date(`${validUntil}T00:00:00+08:00`).toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'long', day: 'numeric', year: 'numeric' }) : null;
   const tone =
@@ -84,8 +87,14 @@ const ClearanceValidity: React.FC<{ validUntil?: string | null; sentAt?: string 
         <Box component="span" sx={{ px: '12px', py: '3px', borderRadius: '999px', backgroundColor: tone.pillBg, color: tone.fg, fontSize: FONT.small, fontWeight: 700, whiteSpace: 'nowrap' }}>{tone.label}</Box>
       </Box>
       <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.secondary, lineHeight: 1.5 }}>
-        As stated by the TODA{sentAt ? `, sent ${new Date(sentAt).toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' })}` : ''}.{' '}
-        <Box component="span" sx={{ fontWeight: 700, color: PAGE_TEXT.primary }}>Read the date on the document yourself before approving.</Box>
+        {recorded ? (
+          `Recorded by the LGU at accreditation${certificateNumber ? `, certificate no. ${certificateNumber}` : ''}.`
+        ) : (
+          <>
+            As stated by the TODA{sentAt ? `, sent ${new Date(sentAt).toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' })}` : ''}.{' '}
+            <Box component="span" sx={{ fontWeight: 700, color: PAGE_TEXT.primary }}>Read the date on the document yourself before approving.</Box>
+          </>
+        )}
       </Typography>
     </Box>
   );
@@ -135,8 +144,10 @@ export const TodaApplicationsPage: React.FC = () => {
     try {
       const data = await fetchTodaApplications();
       setApplications(data);
+      return data;
     } catch (err) {
       console.error('[TodaApplicationsPage] Failed to fetch applications:', err);
+      return [];
     } finally {
       setIsLoading(false);
     }
@@ -156,24 +167,26 @@ export const TodaApplicationsPage: React.FC = () => {
       app.id.toLowerCase().includes(q);
 
     const matchesStatus = statusFilter === 'All' || app.status === statusFilter;
+    // "This week" is the last seven days, "This month" the calendar month, both in Manila time
+    const sent = app.submittedAt ? MANILA_DAY(new Date(app.submittedAt)) : '';
+    const matchesDate =
+      dateFilter === 'All' ||
+      (dateFilter === 'This Week' ? sent >= MANILA_DAY(new Date(Date.now() - 6 * 86_400_000)) : sent.slice(0, 7) === MANILA_DAY(new Date()).slice(0, 7));
 
-    return matchesSearch && matchesStatus;
+    return matchesSearch && matchesStatus && matchesDate;
   });
 
   const pendingCount = applications.filter((a) => a.status === 'Pending').length;
-  const underReviewCount = applications.filter((a) => a.status === 'Under Review').length;
   const approvedCount = applications.filter((a) => a.status === 'Approved').length;
-  const declinedCount = applications.filter(
-    (a) => a.status === 'Declined' || a.status === 'Resubmission Required'
-  ).length;
+  const returnedCount = applications.filter((a) => a.status === 'Resubmission Required').length;
+  const declinedCount = applications.filter((a) => a.status === 'Declined').length;
 
   const statusOptions: FilterOption[] = [
     { label: 'All Statuses', value: 'All' },
     { label: 'Pending', value: 'Pending' },
-    { label: 'Under Review', value: 'Under Review' },
+    { label: 'Resubmission Required', value: 'Resubmission Required' },
     { label: 'Approved', value: 'Approved' },
     { label: 'Declined', value: 'Declined' },
-    { label: 'Resubmission Required', value: 'Resubmission Required' },
   ];
 
   const dateOptions: FilterOption[] = [
@@ -188,14 +201,14 @@ export const TodaApplicationsPage: React.FC = () => {
     await approveTodaApplication(selectedApp.id, remarks || undefined, certificateNumber, validUntilIso);
     setSnackbarMessage(`Approved the accreditation of ${selectedApp.name}.`);
     setApproveDialogOpen(false);
-    await loadApplications();
-    setSelectedApp((prev) => (prev ? { ...prev, status: 'Approved' } : null));
+    const fresh = await loadApplications();
+    setSelectedApp((prev) => (prev ? fresh.find((a) => a.id === prev.id) ?? { ...prev, status: 'Approved' } : null));
   };
 
   const handleResubmissionConfirm = async (reason?: string) => {
     if (!selectedApp) return;
 
-    const filePrefix = targetCorrectionDoc ? `[${targetCorrectionDoc.name}] ` : '';
+    const filePrefix = targetCorrectionDoc ? `${targetCorrectionDoc.name}: ` : '';
     const correctionReason = `${filePrefix}${reason || 'Document requires correction or resubmission.'}`;
 
     try {
@@ -257,23 +270,35 @@ export const TodaApplicationsPage: React.FC = () => {
 
   const showCount = (n: number) => (isLoading ? <CircularProgress size={24} aria-label="Loading" sx={{ color: 'var(--sakay-orange)' }} /> : n);
 
+  // in the order the reviewer checks them: who the organization is, then how to reach its office
   const organizationFields: Array<[string, React.ReactNode]> = selectedApp
     ? [
         ['TODA name', selectedApp.name],
-        ['Acronym', selectedApp.acronym || 'N/A'],
-        ['Barangay', selectedApp.barangay],
+        ['Acronym', selectedApp.acronym || NOT_PROVIDED],
+        ['Registration number', selectedApp.registrationNumber || NOT_PROVIDED],
         ['Date established', formatDisplayDate(selectedApp.dateEstablished)],
-        ['Registration number', selectedApp.registrationNumber || 'N/A'],
-        ['Contact number', selectedApp.phone || 'N/A'],
-        ['Email address', selectedApp.email || 'N/A'],
-        ['Service area', selectedApp.serviceCoverageArea || selectedApp.barangay || 'N/A'],
-        ['Terminal location', selectedApp.terminalLocation || 'Calapan City Terminal'],
-        [
-          'Terminal coordinates',
-          selectedApp.terminalLatitude && selectedApp.terminalLongitude ? `${selectedApp.terminalLatitude}, ${selectedApp.terminalLongitude}` : 'None specified',
-        ],
       ]
     : [];
+
+  const officeFields: Array<[string, React.ReactNode]> = selectedApp
+    ? [
+        [
+          'Terminal location',
+          selectedApp.terminalLatitude && selectedApp.terminalLongitude ? `Pinned at ${selectedApp.terminalLatitude}, ${selectedApp.terminalLongitude}` : NOT_PROVIDED,
+        ],
+        ['Barangay', selectedApp.barangay],
+        ['Service coverage', selectedApp.serviceCoverageArea || selectedApp.barangay || NOT_PROVIDED],
+        ['Contact number', selectedApp.phone || NOT_PROVIDED],
+        ['Email address', selectedApp.email || NOT_PROVIDED],
+      ]
+    : [];
+
+  // what may still be done with the application: nothing once declined, no approval while the TODA is correcting it
+  const isPending = selectedApp?.status === 'Pending';
+  const isAccredited = selectedApp?.status === 'Approved';
+  const isDeclined = selectedApp?.status === 'Declined';
+  const canApprove = isPending;
+  const canDecline = Boolean(selectedApp) && !isAccredited && !isDeclined;
 
   const officerFields = selectedApp?.officers
     ? [
@@ -291,9 +316,9 @@ export const TodaApplicationsPage: React.FC = () => {
         label="Application totals"
         stats={[
           { key: 'pending', label: 'Pending', value: showCount(pendingCount), note: 'Waiting for a first review' },
-          { key: 'review', label: 'Under review', value: showCount(underReviewCount), note: 'Documents being checked' },
-          { key: 'accredited', label: 'Accredited TODAs', value: showCount(approvedCount), tone: 'success', note: 'Approved and operating' },
-          { key: 'correction', label: 'Needs correction', value: showCount(declinedCount), tone: declinedCount > 0 ? 'brand' : 'neutral', note: 'Sent back or declined' },
+          { key: 'correction', label: 'Needs correction', value: showCount(returnedCount), tone: returnedCount > 0 ? 'brand' : 'neutral', note: 'Sent back to the TODA' },
+          { key: 'declined', label: 'Declined', value: showCount(declinedCount), note: 'Applications refused' },
+          { key: 'accredited', label: 'Accredited TODAs', value: showCount(approvedCount), tone: 'success', note: 'Approved' },
         ]}
       />
 
@@ -385,12 +410,31 @@ export const TodaApplicationsPage: React.FC = () => {
           subtitle={`Records and files submitted by ${selectedApp.name}`}
           badge={<StatusBadge status={selectedApp.status} />}
           maxWidth={656}
-          primaryActionLabel={selectedApp.status === 'Approved' ? undefined : 'Approve and issue accreditation'}
-          onPrimaryAction={selectedApp.status === 'Approved' ? undefined : () => setApproveDialogOpen(true)}
-          secondaryActionLabel={selectedApp.status === 'Approved' ? undefined : 'Decline application'}
-          onSecondaryAction={selectedApp.status === 'Approved' ? () => setSelectedApp(null) : () => setRejectDialogOpen(true)}
-          secondaryActionColor={selectedApp.status === 'Approved' ? undefined : 'error'}
+          primaryActionLabel={canApprove ? 'Approve and issue accreditation' : undefined}
+          onPrimaryAction={canApprove ? () => setApproveDialogOpen(true) : undefined}
+          secondaryActionLabel={canDecline ? 'Decline application' : undefined}
+          onSecondaryAction={canDecline ? () => setRejectDialogOpen(true) : () => setSelectedApp(null)}
+          secondaryActionColor={canDecline ? 'error' : undefined}
         >
+          {/* Why it was sent back or declined: the first thing read when the record is opened again */}
+          {selectedApp.resubmissionReason && (
+            <Box sx={{ mb: '20px', backgroundColor: '#FFFBEB', border: '1px solid #FCD34D', padding: '12px 14px', borderRadius: '12px' }}>
+              <Typography sx={{ fontSize: FONT.body, fontWeight: 700, color: PAGE_TEXT.warning, mb: '2px' }}>
+                Returned for correction
+              </Typography>
+              <Typography sx={{ fontSize: FONT.body, color: PAGE_TEXT.primary }}>{selectedApp.resubmissionReason}</Typography>
+              <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.secondary, mt: '4px' }}>Waiting for the TODA to correct it and send it again.</Typography>
+            </Box>
+          )}
+          {selectedApp.declineReason && isDeclined && (
+            <Box sx={{ mb: '20px', backgroundColor: '#FEF2F2', border: '1px solid #FECACA', padding: '12px 14px', borderRadius: '12px' }}>
+              <Typography sx={{ fontSize: FONT.body, fontWeight: 700, color: PAGE_TEXT.danger, mb: '2px' }}>
+                Reason for declining
+              </Typography>
+              <Typography sx={{ fontSize: FONT.body, color: PAGE_TEXT.primary }}>{selectedApp.declineReason}</Typography>
+            </Box>
+          )}
+
           <DetailSection title="Organization">
             <DetailGrid>
               {organizationFields.map(([label, value]) => (
@@ -399,13 +443,27 @@ export const TodaApplicationsPage: React.FC = () => {
             </DetailGrid>
           </DetailSection>
 
+          <DetailSection title="Office">
+            <DetailGrid>
+              {officeFields.map(([label, value]) => (
+                <DetailField key={label} label={label}>{value}</DetailField>
+              ))}
+            </DetailGrid>
+            <Box sx={{ mt: '10px' }}>
+              <TodaZoneMap
+                height={180}
+                terminal={selectedApp.terminalLatitude && selectedApp.terminalLongitude ? { lat: Number(selectedApp.terminalLatitude), lng: Number(selectedApp.terminalLongitude), label: selectedApp.serviceCoverageArea || selectedApp.barangay } : null}
+              />
+            </Box>
+          </DetailSection>
+
           {selectedApp.officers && (
             <DetailSection title="Officers">
               <DetailGrid>
                 {officerFields.map((officer) => (
                   <DetailField key={officer.label} label={officer.label}>
-                    {officer.name || 'N/A'}
-                    {officer.contact && (
+                    {officer.name && officer.name !== 'N/A' ? officer.name : NOT_PROVIDED}
+                    {officer.contact && officer.contact !== 'N/A' && (
                       <Box component="span" sx={{ display: 'block', fontSize: FONT.small, fontWeight: 400, color: PAGE_TEXT.secondary }}>
                         {officer.contact}
                       </Box>
@@ -420,7 +478,12 @@ export const TodaApplicationsPage: React.FC = () => {
           <DetailSection title="Documents" note={`${selectedApp.documents.length} ${selectedApp.documents.length === 1 ? 'file' : 'files'}`}>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {selectedApp.hasBarangayClearance !== false && (
-                <ClearanceValidity validUntil={selectedApp.declaredClearanceValidUntil} sentAt={selectedApp.clearanceSubmittedAt} />
+                <ClearanceValidity
+                  recorded={isAccredited && Boolean(selectedApp.certificateValidUntil)}
+                  certificateNumber={selectedApp.certificateNumber}
+                  validUntil={isAccredited && selectedApp.certificateValidUntil ? MANILA_DAY(new Date(selectedApp.certificateValidUntil)) : selectedApp.declaredClearanceValidUntil}
+                  sentAt={selectedApp.clearanceSubmittedAt}
+                />
               )}
               {selectedApp.documents.map((doc, idx) => {
                 const isRoster = doc.name.toLowerCase().includes('roster') || doc.type.toLowerCase().includes('spreadsheet') || doc.type.toLowerCase().includes('csv') || doc.type.toLowerCase().includes('excel');
@@ -467,37 +530,41 @@ export const TodaApplicationsPage: React.FC = () => {
                         View
                       </Button>
 
-                      <Button
-                        startIcon={<AssignmentReturnIcon sx={{ fontSize: 16 }} />}
-                        aria-label={`Return ${doc.name} for correction`}
-                        onClick={() => {
-                          setTargetCorrectionDoc(doc);
-                          setResubmissionDialogOpen(true);
-                        }}
-                        sx={rowActionSx('neutral')}
-                      >
-                        Return for correction
-                      </Button>
+                      {isPending && (
+                        <Button
+                          startIcon={<AssignmentReturnIcon sx={{ fontSize: 16 }} />}
+                          aria-label={`Return ${doc.name} for correction`}
+                          onClick={() => {
+                            setTargetCorrectionDoc(doc);
+                            setResubmissionDialogOpen(true);
+                          }}
+                          sx={rowActionSx('neutral')}
+                        >
+                          Return for correction
+                        </Button>
+                      )}
                     </Box>
                   </Box>
                 );
               })}
-              {selectedApp.status !== 'Approved' && selectedApp.hasBarangayClearance === false && (
+              {!isAccredited && !isDeclined && selectedApp.hasBarangayClearance === false && (
                 <Alert
                   severity="warning"
                   sx={{ borderRadius: '12px' }}
                   action={
-                    <Button
-                      color="inherit"
-                      size="small"
-                      onClick={() => {
-                        setTargetCorrectionDoc({ name: 'Barangay Clearance', type: 'Missing' });
-                        setResubmissionDialogOpen(true);
-                      }}
-                      sx={{ textTransform: 'none', fontWeight: 600 }}
-                    >
-                      Return for correction
-                    </Button>
+                    isPending ? (
+                      <Button
+                        color="inherit"
+                        size="small"
+                        onClick={() => {
+                          setTargetCorrectionDoc({ name: 'Barangay Clearance', type: 'Missing' });
+                          setResubmissionDialogOpen(true);
+                        }}
+                        sx={{ textTransform: 'none', fontWeight: 600, whiteSpace: 'nowrap' }}
+                      >
+                        Return for correction
+                      </Button>
+                    ) : undefined
                   }
                 >
                   No Barangay Clearance was uploaded, so this TODA cannot be accredited yet.
@@ -506,29 +573,23 @@ export const TodaApplicationsPage: React.FC = () => {
             </Box>
           </DetailSection>
 
-          {/* The reason, if the application was already sent back */}
-          {selectedApp.resubmissionReason && (
-            <Box sx={{ mb: '20px', backgroundColor: '#FFFBEB', border: '1px solid #FCD34D', padding: '12px 14px', borderRadius: '12px' }}>
-              <Typography sx={{ fontSize: FONT.body, fontWeight: 700, color: PAGE_TEXT.warning, mb: '2px' }}>
-                Correction requested
-              </Typography>
-              <Typography sx={{ fontSize: FONT.body, color: PAGE_TEXT.primary }}>{selectedApp.resubmissionReason}</Typography>
-            </Box>
+          {/* Reminder to renew the Barangay Clearance (a real notice to the TODA administrators): only an accredited TODA has one to renew */}
+          {isAccredited && (
+            <>
+              <Divider sx={{ my: 2, borderColor: PAGE_DIVIDER }} />
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px 12px' }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <NotificationsActiveIcon aria-hidden sx={{ color: PAGE_TEXT.brand, fontSize: 18 }} />
+                  <Typography sx={{ fontSize: FONT.body, color: PAGE_TEXT.secondary }}>
+                    Remind the TODA to renew its Barangay Clearance.
+                  </Typography>
+                </Box>
+                <Button onClick={() => handleSendReminder(selectedApp.id)} sx={rowActionSx('neutral')}>
+                  {reminderSent === selectedApp.id ? 'Reminder sent' : 'Send reminder'}
+                </Button>
+              </Box>
+            </>
           )}
-
-          {/* Reminder to renew the Barangay Clearance (a real notice to the TODA administrators) */}
-          <Divider sx={{ my: 2, borderColor: PAGE_DIVIDER }} />
-          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px 12px' }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <NotificationsActiveIcon aria-hidden sx={{ color: PAGE_TEXT.brand, fontSize: 18 }} />
-              <Typography sx={{ fontSize: FONT.body, color: PAGE_TEXT.secondary }}>
-                Remind the TODA to renew its Barangay Clearance.
-              </Typography>
-            </Box>
-            <Button onClick={() => handleSendReminder(selectedApp.id)} sx={rowActionSx('neutral')}>
-              {reminderSent === selectedApp.id ? 'Reminder sent' : 'Send reminder'}
-            </Button>
-          </Box>
         </MacCenterModal>
       )}
 

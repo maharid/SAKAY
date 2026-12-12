@@ -97,6 +97,7 @@ export const AccreditedTodasPage: React.FC = () => {
   // the totals the Dashboard's "Accredited TODAs" figure opens (the whole registry, whatever the search and filters below show)
   const showCount = (n: number) => (isLoading ? '…' : n);
   const suspendedTodas = todas.filter((t) => t.status === 'Suspended').length;
+  const clearanceDue = todas.filter((t) => t.clearanceStatus === 'Expired' || t.clearanceStatus === 'Expiring Soon').length;
 
   return (
     <Box sx={{ maxWidth: 1600, margin: '0 auto', pb: 4.8 }}>
@@ -104,8 +105,9 @@ export const AccreditedTodasPage: React.FC = () => {
         label="Accredited TODA totals"
         stats={[
           { key: 'all', label: 'Accredited TODAs', value: showCount(todas.length), note: 'Every TODA in the registry' },
-          { key: 'active', label: 'Active', value: showCount(todas.length - suspendedTodas), tone: 'success', note: 'Drivers can take bookings' },
+          { key: 'active', label: 'Active', value: showCount(todas.length - suspendedTodas), tone: 'success', note: 'Not suspended' },
           { key: 'suspended', label: 'Suspended', value: showCount(suspendedTodas), note: 'Platform participation suspended' },
+          { key: 'clearance', label: 'Clearance due', value: showCount(clearanceDue), tone: clearanceDue > 0 ? 'brand' : 'neutral', note: 'Expired, or expires within 30 days' },
         ]}
       />
 
@@ -113,7 +115,7 @@ export const AccreditedTodasPage: React.FC = () => {
       <FilterToolbar
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
-        searchPlaceholder="Search TODA, barangay, permit number"
+        searchPlaceholder="Search TODA, barangay, registration number"
         selectFilters={[
           {
             id: 'status',
@@ -163,7 +165,7 @@ export const AccreditedTodasPage: React.FC = () => {
                     {toda.acronym && <FlagTag label={toda.acronym} tone="brand" />}
                     {toda.flaggedForReview && <FlagTag label={`Flagged (${toda.confirmedIncidents} ${toda.confirmedIncidents === 1 ? 'incident' : 'incidents'})`} tone="warning" />}
                   </Box>
-                  <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.secondary, mt: '1px' }}>Permit / cert. no. {toda.accreditationNo}</Typography>
+                  <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.secondary, mt: '1px' }}>Registration no. {toda.accreditationNo}</Typography>
                 </TableCell>
                 <TableCell>{toda.representative}</TableCell>
                 <TableCell sx={{ color: PAGE_TEXT.secondary }}>{toda.barangay}</TableCell>
@@ -180,6 +182,11 @@ export const AccreditedTodasPage: React.FC = () => {
                   <Box sx={{ mt: '3px' }}>
                     <StatusBadge status={toda.clearanceStatus as any} />
                   </Box>
+                  {toda.clearanceStatus === 'Expired' && (
+                    <Typography sx={{ fontSize: FONT.small, fontWeight: 700, color: PAGE_TEXT.danger, mt: '3px' }}>
+                      Drivers cannot go Online
+                    </Typography>
+                  )}
                   {toda.renewalSubmittedAt && (
                     <Typography sx={{ fontSize: FONT.small, fontWeight: 700, color: PAGE_TEXT.warning, mt: '3px' }}>
                       Renewal received: record it

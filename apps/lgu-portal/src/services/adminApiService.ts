@@ -483,8 +483,12 @@ export async function fetchTodaApplications(): Promise<TodaApplicationRecord[]> 
         submittedDate: row.created_at
           ? new Date(row.created_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
           : 'Recent',
-        status: normalizedStatus as 'Approved' | 'Declined' | 'Pending',
-        isOverdue5Days: isOverdue && normalizedStatus !== 'Approved',
+        status: normalizedStatus as 'Approved' | 'Declined' | 'Pending' | 'Resubmission Required',
+        submittedAt: row.created_at || null,
+        certificateValidUntil: row.certificate_expiry || null,
+        resubmissionReason: normalizedStatus === 'Resubmission Required' ? row.resubmission_reason || undefined : undefined,
+        declineReason: normalizedStatus === 'Declined' ? row.decline_reason || undefined : undefined,
+        isOverdue5Days: isOverdue && normalizedStatus === 'Pending',
         officers: {
           president: row.president_name || 'N/A',
           presidentContact: row.president_contact || row.contact_number || 'N/A',
@@ -695,9 +699,11 @@ export async function fetchAccreditedTodas(): Promise<AccreditedTodaRecord[]> {
       suspendedUntil: row.suspended_until ?? null,
       reinstatementNote: row.reinstatement_note ?? null,
       reinstatedAt: row.reinstated_at ?? null,
-      accreditationNo: row.registration_number || row.certificate_number || 'N/A',
+      accreditationNo: row.registration_number || row.certificate_number || 'Not recorded',
+      registrationNumber: row.registration_number || null,
+      dateEstablished: row.date_established || null,
       accreditedDate: row.created_at ? new Date(row.created_at).toLocaleDateString('en-US') : '',
-      expiryDate: row.certificate_expiry ? new Date(row.certificate_expiry).toLocaleDateString('en-US') : '',
+      expiryDate: row.certificate_expiry ? new Date(row.certificate_expiry).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '\u2014',
       barangayClearanceExpiry: row.certificate_expiry ? new Date(row.certificate_expiry).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '\u2014',
       clearanceStatus: clearanceStatusOf(row.certificate_expiry),
       hasBarangayClearance: Boolean(row.barangay_clearance_url && String(row.barangay_clearance_url).trim()),

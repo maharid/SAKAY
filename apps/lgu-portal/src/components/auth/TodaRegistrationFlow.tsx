@@ -307,6 +307,10 @@ export const TodaRegistrationFlow: React.FC<TodaRegistrationFlowProps> = ({ onBa
         throw new Error(detail ? 'The registration could not be saved: ' + detail : 'The registration could not be saved. Please try again.');
       }
 
+      // The office e-mail the LGU reads on the application (checklist A2.3): the address this TODA registered with. Not fatal when it fails.
+      const { error: emailError } = await supabase.from('toda').update({ email: adminEmail }).eq('toda_id', registeredTodaId);
+      if (emailError) console.warn('[TodaRegistrationFlow] The TODA email address was not saved:', emailError.message);
+
       // The date the registrant stated for the clearance (Rule 2.1). Not fatal when it fails: the LGU reads the real date from the document at approval.
       if (clearanceValidUntil) {
         const { error: validityError } = await supabase.rpc('toda_declare_clearance_validity', { p_valid_until: clearanceValidUntil });
