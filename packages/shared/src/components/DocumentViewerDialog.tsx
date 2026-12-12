@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, IconButton, Skeleton, Typography } from '@mui/material';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
@@ -136,6 +136,22 @@ export const DocumentViewerDialog: React.FC<DocumentViewerDialogProps> = ({
   const [imageLoading, setImageLoading] = useState(true);
   const [imageFailed, setImageFailed] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const pictureBox = useRef<HTMLDivElement | null>(null);
+  // which part of the picture was in the middle of the window before a zoom (as fractions of the whole), so it stays there after it
+  const middle = useRef({ x: 0.5, y: 0.5 });
+
+  const zoomTo = (next: number) => {
+    const box = pictureBox.current;
+    if (box) middle.current = { x: (box.scrollLeft + box.clientWidth / 2) / box.scrollWidth, y: (box.scrollTop + box.clientHeight / 2) / box.scrollHeight };
+    setZoom(next);
+  };
+
+  useLayoutEffect(() => {
+    const box = pictureBox.current;
+    if (!box) return;
+    box.scrollLeft = middle.current.x * box.scrollWidth - box.clientWidth / 2;
+    box.scrollTop = middle.current.y * box.scrollHeight - box.clientHeight / 2;
+  }, [zoom]);
 
   useEffect(() => {
     setIndex(0);
@@ -216,7 +232,8 @@ export const DocumentViewerDialog: React.FC<DocumentViewerDialogProps> = ({
     children
   ) : activeUrl ? (
     kind === 'image' && !imageFailed ? (
-      <Box sx={{ position: 'relative', width: '100%', height: '100%', minHeight: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'auto', backgroundColor: '#111114' }}>
+      // the picture is centred with margin: auto, not by the flex box: a zoomed picture larger than the window can then be scrolled to every edge
+      <Box ref={pictureBox} sx={{ position: 'relative', width: '100%', height: '100%', minHeight: 300, display: 'flex', overflow: 'auto', backgroundColor: '#111114' }}>
         {imageLoading && (
           // a page-shaped placeholder where the document will be (it keeps the viewer's size; nothing jumps when the picture arrives)
           <Box role="status" sx={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '10px', p: '24px' }}>
@@ -235,11 +252,11 @@ export const DocumentViewerDialog: React.FC<DocumentViewerDialogProps> = ({
             setImageFailed(true);
           }}
           sx={{
-            maxWidth: zoom === 1 ? '100%' : 'none',
-            maxHeight: zoom === 1 ? '100%' : 'none',
-            transform: `scale(${zoom})`,
-            transformOrigin: 'center center',
-            transition: 'transform 0.15s ease-out',
+            // 100% is the whole picture fitted into the window; the other steps are that size made larger or smaller
+            width: `${zoom * 100}%`,
+            height: `${zoom * 100}%`,
+            flexShrink: 0,
+            m: 'auto',
             objectFit: 'contain',
             display: imageLoading ? 'none' : 'block',
           }}
@@ -331,14 +348,14 @@ export const DocumentViewerDialog: React.FC<DocumentViewerDialogProps> = ({
           </Box>
           {showImageTools && (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
-              <IconButton size="small" onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.25).toFixed(2)))} aria-label="Zoom out" title="Zoom out" sx={{ color: MUTED }}>
+              <IconButton size="small" onClick={() => zoomTo(Math.max(0.5, +(zoom - 0.25).toFixed(2)))} aria-label="Zoom out" title="Zoom out" sx={{ color: MUTED }}>
                 <ZoomOutIcon fontSize="small" />
               </IconButton>
               <Typography sx={{ fontSize: '12.5px', fontWeight: 600, color: MUTED, minWidth: 40, textAlign: 'center' }}>{Math.round(zoom * 100)}%</Typography>
-              <IconButton size="small" onClick={() => setZoom((z) => Math.min(3, +(z + 0.25).toFixed(2)))} aria-label="Zoom in" title="Zoom in" sx={{ color: MUTED }}>
+              <IconButton size="small" onClick={() => zoomTo(Math.min(3, +(zoom + 0.25).toFixed(2)))} aria-label="Zoom in" title="Zoom in" sx={{ color: MUTED }}>
                 <ZoomInIcon fontSize="small" />
               </IconButton>
-              <IconButton size="small" onClick={() => setZoom(1)} aria-label="Reset zoom" title="Reset zoom" sx={{ color: MUTED }}>
+              <IconButton size="small" onClick={() => zoomTo(1)} aria-label="Reset zoom" title="Reset zoom" sx={{ color: MUTED }}>
                 <RestartAltIcon fontSize="small" />
               </IconButton>
             </Box>
