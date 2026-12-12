@@ -19,7 +19,7 @@ import { FONT } from '../../styles/density';
 /** how long the copy button says "Copied!" before it goes back to "Copy email address" */
 const COPIED_FOR_MS = 3000;
 
-const visuallyHidden = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const;
+const visuallyHidden = { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const;
 
 // Help and feedback, as a hub: User Guides (their own Settings category), FAQs and Submit a Ticket, one at a time (packages/shared HelpHub). Under the three:
 // contact by e-mail (the button opens the person's own mail program) and feedback, which the form stores in the database (submit_app_feedback) with the person's

@@ -43,7 +43,7 @@ export const TripDetailModal: React.FC<TripDetailModalProps> = ({ open, onClose,
     <MacCenterModal
       open={open}
       onClose={onClose}
-      title={`Trip details: ${trip.id}`}
+      title={`Trip details: #${trip.id.slice(0, 8).toUpperCase()}`}
       subtitle={`Booking ID: ${trip.bookingId} · ${trip.todaName}`}
       badge={<StatusBadge status={trip.status as any} />}
       maxWidth={624}

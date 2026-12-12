@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Box,
   Typography,
@@ -24,9 +23,6 @@ import { useAuth } from '../contexts/AuthContext';
 import { TodaRegistrationFlow } from '../components/auth/TodaRegistrationFlow';
 import { SakayToast } from '../components/common/SakayToast';
 import { consumeSessionExpiredFlag } from '@sakay/shared';
-
-// A TODA administrator who signs in here is sent on to the TODA portal. It is its own site in production: VITE_TODA_PORTAL_URL is its address (the '/toda/' fallback only fits a host that serves both).
-const TODA_PORTAL_URL: string = (import.meta as any).env?.VITE_TODA_PORTAL_URL || '/toda/';
 
 // no password-reset e-mail is set up for administrator accounts, so the link says who resets it
 const PASSWORD_HELP = 'Administrator passwords are not reset online. Ask the SAKAY system administrator to reset yours.';
@@ -75,8 +71,6 @@ const primaryButtonStyles = {
 };
 
 export const LoginPage: React.FC = () => {
-  const navigate = useNavigate();
-  const location = useLocation();
   const { signIn, error: authError, loading: authLoading } = useAuth();
 
   const [mode, setMode] = useState<'signin' | 'signup_toda'>('signin');
@@ -85,13 +79,10 @@ export const LoginPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(() => window.localStorage.getItem('sakay_keep_signed_in') !== 'false');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [authSuccessLoading, setAuthSuccessLoading] = useState(false);
   const [scrollTop, setScrollTop] = useState(0);
 
   const [localError, setLocalError] = useState<string | null>(null);
   const [localSuccess, setLocalSuccess] = useState<string | null>(null);
-
-  const fromLocation = (location.state as any)?.from?.pathname || '/dashboard';
 
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -108,18 +99,8 @@ export const LoginPage: React.FC = () => {
       window.localStorage.setItem('sakay_keep_signed_in', rememberMe.toString());
       const res = await signIn(email, password);
 
-      if (res.success) {
-        setAuthSuccessLoading(true);
-        setTimeout(() => {
-          if (res.role === 'toda_admin') {
-            window.location.href = window.location.hostname === 'localhost' ? 'http://localhost:5175/operations' : TODA_PORTAL_URL;
-          } else {
-            navigate(fromLocation, { replace: true });
-          }
-        }, 2200);
-      } else {
-        setLocalError('Incorrect email or password. Please check your details and try again.');
-      }
+      // on success the route guard opens the Dashboard
+      if (!res.success) setLocalError(res.error || 'Incorrect email or password. Please check your details and try again.');
     } catch (err: any) {
       setLocalError(err.message || 'An unexpected error occurred during sign in.');
     } finally {
@@ -241,10 +222,9 @@ export const LoginPage: React.FC = () => {
                   flexGrow: 1,
                   boxSizing: 'border-box',
                   px: { xs: 3, sm: mode === 'signup_toda' ? 6 : 6 },
-                  py: { xs: 5, sm: mode === 'signup_toda' ? 6 : 8 },
+                  py: { xs: 5, sm: mode === 'signup_toda' ? 6 : 4 },
                 }}
               >
-                {!authSuccessLoading && (
                   <Box
                     sx={{
                       display: 'flex',
@@ -262,9 +242,9 @@ export const LoginPage: React.FC = () => {
                       backdropFilter: mode === 'signup_toda' && scrollTop > 10 ? 'blur(8px)' : 'none',
                       mx: { xs: -3, sm: -6 },
                       px: { xs: 3, sm: 6 },
-                      pt: { xs: 5, sm: mode === 'signup_toda' ? 6 : 8 },
-                      pb: 4,
-                      mt: { xs: -5, sm: mode === 'signup_toda' ? -6 : -8 },
+                      pt: { xs: 5, sm: mode === 'signup_toda' ? 6 : 4 },
+                      pb: mode === 'signin' ? 2.5 : 4,
+                      mt: { xs: -5, sm: mode === 'signup_toda' ? -6 : -4 },
                       transition: 'all 0.3s ease',
                     }}
                   >
@@ -307,10 +287,9 @@ export const LoginPage: React.FC = () => {
                       </Box>
                     )}
                   </Box>
-                )}
 
                 {/* Sign In Form */}
-                {mode === 'signin' && !authSuccessLoading && (
+                {mode === 'signin' && (
                   <Fade in={true} timeout={400}>
                     <Box
                       component="form"
@@ -396,29 +375,19 @@ export const LoginPage: React.FC = () => {
                             Register
                           </Box>
                         </Typography>
+                        <Typography sx={{ mt: 1.5, fontSize: '12px', lineHeight: 1.5, color: '#6E6E73' }}>
+                          LGU administrator accounts are issued by the SAKAY system administrator. There is no public sign-up.
+                        </Typography>
                       </Box>
                     </Box>
                   </Fade>
                 )}
 
                 {/* TODA Registration Form */}
-                {mode === 'signup_toda' && !authSuccessLoading && (
+                {mode === 'signup_toda' && (
                   <Fade in={true} timeout={400}>
                     <Box sx={{ width: '100%', display: 'flex', flexGrow: 1, flexDirection: 'column' }}>
                       <TodaRegistrationFlow onBackToLogin={() => setMode('signin')} />
-                    </Box>
-                  </Fade>
-                )}
-
-                {/* Successful Login Loading Screen */}
-                {authSuccessLoading && (
-                  <Fade in={true} timeout={600}>
-                    <Box sx={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flexGrow: 1 }}>
-                      <Box component="img" src={logoTextOrange} alt="SAKAY" sx={{ height: 28, mb: 4, objectFit: 'contain' }} />
-                      <CircularProgress size={28} sx={{ color: '#FF6600', mb: 2 }} />
-                      <Typography sx={{ fontSize: '14px', color: '#86868B', fontWeight: 500 }}>
-                        Signing into SAKAY LGU Portal...
-                      </Typography>
                     </Box>
                   </Fade>
                 )}
@@ -456,18 +425,10 @@ export const LoginPage: React.FC = () => {
         </Box>
 
         {/* External Terms Text */}
-        {mode === 'signin' && !authSuccessLoading && (
+        {mode === 'signin' && (
           <Fade in={true} timeout={800}>
             <Typography sx={{ mt: 3, textAlign: 'center', fontSize: '13px', color: '#86868B' }}>
-              By signing in, you agree to our{' '}
-              <Box component="span" sx={{ color: '#1D1D1F', fontWeight: 600 }}>
-                Terms of Service
-              </Box>{' '}
-              and{' '}
-              <Box component="span" sx={{ color: '#1D1D1F', fontWeight: 600 }}>
-                Privacy Policy
-              </Box>
-              {' '}(both are in Settings once you are signed in).
+              By signing in, you agree to our Terms of Service and Privacy Policy (both are in Settings once you are signed in).
             </Typography>
           </Fade>
         )}

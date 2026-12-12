@@ -19,7 +19,7 @@ interface AuthContextType {
   adminProfile: LguAdminProfile | null;
   loading: boolean;
   error: string | null;
-  signIn: (email: string, password: string) => Promise<{ success: boolean; error?: string; role?: 'lgu_admin' | 'toda_admin' }>;
+  signIn: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
@@ -46,6 +46,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const expiringRef = useRef(false);
+  // while signIn() runs it decides what goes on screen, so the auth listener stays out of its way (a refused account is never shown as signed in)
+  const signingInRef = useRef(false);
 
   // An idle session ends: the screen first (the route guard sends the person to the login page, which says why), then the session itself, in the database
   // (recorded as ended for inactivity, revoked in Supabase Auth) and in this browser. Never loops: it runs once, and a signed-out page has nothing to expire.
@@ -159,7 +161,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         setUser(null);
         setAdminProfile(null);
         setLoading(false);
-      } else if (newSession?.user) {
+      } else if (newSession?.user && !signingInRef.current) {
         // Deferred: calling Supabase from inside this callback can deadlock the client.
         setTimeout(async () => {
           if (!isMounted) return;
@@ -175,10 +177,16 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     };
   }, [fetchAdminProfile, expireSession]);
 
-  // Sign In with email and password
-  const signIn = async (email: string, password: string): Promise<{ success: boolean; error?: string; role?: 'lgu_admin' | 'toda_admin' }> => {
+  // Sign In with email and password. Only an Active LGU administrator gets in: every other account (passenger, driver, TODA) is refused.
+  // `loading` is not touched here: it would replace the login page with the start-up spinner and lose what was typed.
+  const signIn = async (email: string, password: string): Promise<{ success: boolean; error?: string }> => {
+    const refuse = (message: string) => {
+      setError(message);
+      return { success: false, error: message };
+    };
+
+    signingInRef.current = true;
     try {
-      setLoading(true);
       setError(null);
       clearActivity(PORTAL);
 
@@ -196,46 +204,23 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         } else if (safeErrorMsg.toLowerCase().includes('invalid login credentials')) {
           safeErrorMsg = 'Invalid email or password. Please check your credentials.';
         }
-
-        setError(safeErrorMsg);
-        setLoading(false);
-        return { success: false, error: safeErrorMsg };
+        return refuse(safeErrorMsg);
       }
 
-      if (!data?.user) {
-        const msg = 'Login failed: No user returned from authentication service.';
-        setError(msg);
-        setLoading(false);
-        return { success: false, error: msg };
-      }
+      if (!data?.user) return refuse('Login failed: No user returned from authentication service.');
 
       // The administrator record decides who this is
       let profile: LguAdminProfile | null = null;
       try {
         profile = await fetchAdminProfile(data.user);
       } catch (profileErr: any) {
-        const msg = profileErr?.message || 'Unable to verify your administrator account right now. Please try again.';
-        setError(msg);
-        setLoading(false);
-        return { success: false, error: msg };
+        return refuse(profileErr?.message || 'Unable to verify your administrator account right now. Please try again.');
       }
 
       if (!profile) {
-        // A TODA administrator who signed in at the LGU portal is pointed to their own portal (the session is kept for it).
-        const { data: todaRow } = await supabase
-          .from('toda_admin')
-          .select('account_status')
-          .eq('auth_user_id', data.user.id)
-          .maybeSingle();
-        setLoading(false);
-        if (todaRow?.account_status === 'Active') {
-          return { success: true, role: 'toda_admin' };
-        }
-
-        await supabase.auth.signOut();
-        const msg = 'This account is not an LGU administrator account.';
-        setError(msg);
-        return { success: false, error: msg };
+        // only this browser's new session is ended: the person stays signed in to their own app on their other devices
+        await supabase.auth.signOut({ scope: 'local' });
+        return refuse('This account is not an LGU administrator account.');
       }
 
       clearSessionExpiredFlag(PORTAL);
@@ -243,7 +228,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setSession(data.session);
       setUser(data.user);
       setAdminProfile(profile);
-      setLoading(false);
 
       // Record last login
       try {
@@ -255,8 +239,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         console.log('[LGU AUTH] Record last login warning:', e);
       }
 
-      return { success: true, role: 'lgu_admin' };
-
+      return { success: true };
     } catch (err: any) {
       console.error('Sign in exception:', err);
 
@@ -264,10 +247,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (msg === '{}' || (typeof msg === 'object')) {
         msg = 'Unable to sign in right now. Please try again.';
       }
-
-      setError(msg);
-      setLoading(false);
-      return { success: false, error: msg };
+      return refuse(msg);
+    } finally {
+      signingInRef.current = false;
     }
   };
 

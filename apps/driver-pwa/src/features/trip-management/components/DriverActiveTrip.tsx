@@ -736,7 +736,7 @@ export const DriverActiveTrip: React.FC = () => {
                   <Skeleton variant="text" width="58%" height={20} />
                   <Skeleton variant="text" width="40%" height={14} />
                 </Box>
-                <Box component="span" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{tl ? 'Kinukuha ang detalye ng pasahero' : 'Loading passenger details'}</Box>
+                <Box component="span" sx={{ position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{tl ? 'Kinukuha ang detalye ng pasahero' : 'Loading passenger details'}</Box>
               </Box>
             ) : (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>

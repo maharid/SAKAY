@@ -17,6 +17,9 @@ import { TerminalMapPickerModal } from '../modals/TerminalMapPickerModal';
 import SakayPhoneInput from '../common/SakayPhoneInput';
 import { SakayToast } from '../common/SakayToast';
 
+// the TODA portal is its own site: VITE_TODA_PORTAL_URL is its address (the '/toda/' fallback only fits a host that serves both)
+const TODA_PORTAL_URL: string = (import.meta as any).env?.VITE_TODA_PORTAL_URL || '/toda/';
+
 const STEPS = ['Organization', 'Location & Service', 'Membership', 'President & Account', 'Documents', 'Submit'];
 
 const CALAPAN_BARANGAYS = [
@@ -335,7 +338,7 @@ export const TodaRegistrationFlow: React.FC<TodaRegistrationFlowProps> = ({ onBa
           <br /><br />
           The application is now under <b>Pending</b> status. Our City Transport Office (LGU) will review your submission and supporting documents. 
           <br /><br />
-          You can sign in with your credentials to check your Pending Account Access Information and track your status.
+          To track your application, sign in on the <a href={TODA_PORTAL_URL} style={{ color: '#FF6600', fontWeight: 700 }}>TODA portal</a> with your TODA acronym or email and password.
         </Typography>
         <Button variant="contained" onClick={onBackToLogin} sx={{ ...primaryButtonStyles, width: '200px' }}>
           Return to Sign In

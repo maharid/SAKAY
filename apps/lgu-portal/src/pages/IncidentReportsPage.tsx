@@ -106,7 +106,8 @@ export const IncidentReportsPage: React.FC = () => {
   const investigationCount = incidents.filter((i) => i.status === 'Under Investigation').length;
   const resolvedCount = incidents.filter((i) => i.status === 'Resolved').length;
   const dismissedCount = incidents.filter((i) => i.status === 'Dismissed').length;
-  const overdueCount = incidents.filter((i) => i.overdue).length;
+  const overdueCount = incidents.filter((i) => i.status === 'Pending Review' && i.overdue).length;
+  const overdueInReviewCount = incidents.filter((i) => i.status === 'Under Investigation' && i.overdue).length;
 
   const statusOptions: FilterOption[] = [
     { label: 'All Statuses', value: 'All' },
@@ -180,7 +181,7 @@ export const IncidentReportsPage: React.FC = () => {
         label="Report totals (press one to show those reports)"
         stats={[
           { key: 'Pending Review', label: 'Pending review', value: pendingCount, tone: pendingCount > 0 ? 'brand' : 'neutral', note: `Not reviewed yet${overdueCount ? ` · ${overdueCount} overdue` : ''}`, onSelect: pick('Pending Review'), selected: statusFilter === 'Pending Review' },
-          { key: 'Under Investigation', label: 'Under investigation', value: investigationCount, note: 'Being reviewed by a TODA or by the LGU', onSelect: pick('Under Investigation'), selected: statusFilter === 'Under Investigation' },
+          { key: 'Under Investigation', label: 'Under investigation', value: investigationCount, note: `Being reviewed by a TODA or by the LGU${overdueInReviewCount ? ` · ${overdueInReviewCount} overdue` : ''}`, onSelect: pick('Under Investigation'), selected: statusFilter === 'Under Investigation' },
           { key: 'Resolved', label: 'Resolved', value: resolvedCount, tone: 'success', note: 'Outcome recorded, sanctions finalized', onSelect: pick('Resolved'), selected: statusFilter === 'Resolved' },
           { key: 'Dismissed', label: 'Dismissed', value: dismissedCount, note: 'Not upheld, or withdrawn by the reporter', onSelect: pick('Dismissed'), selected: statusFilter === 'Dismissed' },
         ]}

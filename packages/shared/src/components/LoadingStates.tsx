@@ -38,7 +38,7 @@ export interface SkeletonRegionProps {
 /** Wraps skeleton pieces: one polite announcement, the pieces themselves hidden from a screen reader */
 export const SkeletonRegion: React.FC<SkeletonRegionProps> = ({ label, children, sx }) => (
   <Box role="status" aria-busy="true" aria-live="polite" sx={sx as never}>
-    <Box component="span" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>
+    <Box component="span" sx={{ position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>
       {label}
     </Box>
     <Box aria-hidden="true">{children}</Box>
@@ -145,7 +145,7 @@ export const TableRowsSkeleton: React.FC<TableRowsSkeletonProps> = ({ rows = 6, 
           {Array.from({ length: columns }, (_, c) => (
             <TableCell key={c}>
               {label && r === 0 && c === 0 && (
-                <Box component="span" role="status" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>
+                <Box component="span" role="status" sx={{ position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>
                   {label}
                 </Box>
               )}

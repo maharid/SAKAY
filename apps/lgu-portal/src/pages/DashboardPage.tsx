@@ -20,9 +20,11 @@ import { RecentTodaApplicationsCard } from '../components/dashboard/RecentTodaAp
 import { fetchDashboardStats, DashboardStats, fetchFareDisputes, fetchBookingTrend } from '../services/adminApiService';
 import type { BookingTrend } from '../services/adminApiService';
 import { supabase } from '../services/supabaseClient';
+import { useAuth } from '../contexts/AuthContext';
 import { SPACE } from '../styles/density';
 
 export const DashboardPage: React.FC = () => {
+  const { adminProfile } = useAuth();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [trend, setTrend] = useState<BookingTrend | null>(null);
@@ -104,7 +106,7 @@ export const DashboardPage: React.FC = () => {
       tone: kpis.todas.pendingReview > 0 ? 'brand' : 'neutral',
       note: 'Waiting for the LGU',
       Icon: AssignmentIcon,
-      to: '/toda-applications',
+      to: '/toda-applications?show=pending',
     },
     {
       key: 'driver-verifications',
@@ -120,7 +122,7 @@ export const DashboardPage: React.FC = () => {
       label: 'Open incidents',
       value: figure(kpis.incidents.open),
       tone: kpis.incidents.open > 0 ? 'danger' : 'neutral',
-      note: breakdown(`Of ${kpis.incidents.total} ${plural(kpis.incidents.total, 'report', 'reports')} in all`),
+      note: breakdown(`${kpis.incidents.resolved} resolved · ${kpis.incidents.total} ${plural(kpis.incidents.total, 'report', 'reports')} in all`),
       Icon: ReportProblemIcon,
       to: '/incident-reports',
     },
@@ -132,13 +134,13 @@ export const DashboardPage: React.FC = () => {
       value: figure(kpis.trips.total),
       note: breakdown(`${kpis.trips.ongoing} active · ${kpis.trips.cancelled} cancelled`),
       Icon: NavigationIcon,
-      to: '/live-trips',
+      to: '/live-trips?show=completed',
     },
     {
       key: 'drivers',
       label: 'Verified drivers',
       value: figure(kpis.drivers.active),
-      note: breakdown(`${kpis.drivers.total} registered · ${kpis.drivers.inactive} inactive`),
+      note: breakdown(`${kpis.drivers.total} registered · ${kpis.drivers.active} active · ${kpis.drivers.inactive} inactive`),
       Icon: BadgeIcon,
       to: '/drivers',
     },
@@ -167,7 +169,7 @@ export const DashboardPage: React.FC = () => {
       tone: 'danger',
       text: `${kpis.verifications.overdue5Days} TODA ${plural(kpis.verifications.overdue5Days, 'application is', 'applications are')} more than 5 days old.`,
       actionLabel: 'View pending',
-      to: '/toda-applications',
+      to: '/toda-applications?show=pending',
     });
   }
   if (kpis.verifications.overdueDrivers > 0) {
@@ -209,7 +211,7 @@ export const DashboardPage: React.FC = () => {
 
   return (
     <Box sx={{ maxWidth: 1600, margin: '0 auto', pb: 4.8 }}>
-      <WelcomeHeader />
+      <WelcomeHeader welcomeText={adminProfile?.full_name ? `Welcome back, ${adminProfile.full_name}` : undefined} />
 
       {/* What waits for the LGU, most urgent first (one card instead of a stack of banners) */}
       <AttentionList items={attention} />

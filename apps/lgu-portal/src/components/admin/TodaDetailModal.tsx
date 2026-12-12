@@ -192,10 +192,10 @@ export const TodaDetailModal: React.FC<TodaDetailModalProps> = ({ open, onClose,
             {rosterSummary ? (
               <>
                 <b>{rosterSummary.active}</b> active member{rosterSummary.active === 1 ? '' : 's'} on the Master Roster ({rosterSummary.from_registration_file} from the registration file, {rosterSummary.added_later} added since,{' '}
-                {rosterSummary.left} no longer a member), and <b>{toda.registeredDrivers}</b> registered {toda.registeredDrivers === 1 ? 'driver' : 'drivers'}.
+                {rosterSummary.left} no longer a member), and <b>{toda.registeredDrivers}</b> verified {toda.registeredDrivers === 1 ? 'driver' : 'drivers'} on SAKAY.
               </>
             ) : (
-              <>{toda.registeredDrivers} registered {toda.registeredDrivers === 1 ? 'driver' : 'drivers'}.</>
+              <>{toda.registeredDrivers} verified {toda.registeredDrivers === 1 ? 'driver' : 'drivers'} on SAKAY.</>
             )}
           </Typography>
           <Box sx={{ mt: '10px' }}>
@@ -254,7 +254,7 @@ export const TodaDetailModal: React.FC<TodaDetailModalProps> = ({ open, onClose,
             <DetailField label="Contact number">{toda.phone}</DetailField>
             <DetailField label="Email address">{toda.email || 'N/A'}</DetailField>
             <DetailField label="Service area">{toda.serviceZone || toda.barangay}</DetailField>
-            <DetailField label="Registered drivers">
+            <DetailField label="Verified drivers">
               <Box component="span" sx={{ color: PAGE_TEXT.brand }}>{toda.registeredDrivers} {toda.registeredDrivers === 1 ? 'driver' : 'drivers'}</Box>
             </DetailField>
             <DetailField label="Accreditation expires">{toda.expiryDate}</DetailField>

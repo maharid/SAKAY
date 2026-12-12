@@ -64,7 +64,10 @@ export interface AccreditedTodaRecord {
   email: string;
   barangay: string;
   serviceZone?: string;
+  /** Drivers of this TODA that the LGU has approved on SAKAY */
   registeredDrivers: number;
+  /** Tricycle units the TODA declared on its application */
+  tricycleUnits?: number;
   status: 'Active' | 'Suspended' | 'Inactive';
   accreditationNo: string;
   accreditedDate: string;

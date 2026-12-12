@@ -15,7 +15,7 @@ interface ArrivalWaitCardProps {
   compact?: boolean;
 }
 
-const HIDDEN_FROM_VIEW = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const;
+const HIDDEN_FROM_VIEW = { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const;
 
 /**
  * Rule 10.3: the live countdown the passenger sees once the driver is at the pickup, with the one-time "I'm Almost There".

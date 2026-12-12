@@ -253,7 +253,7 @@ export const PassengerManagementPage: React.FC = () => {
         minWidth={900}
         columns={[
           { label: 'Passenger' },
-          { label: 'Phone and email' },
+          { label: 'Contact' },
           { label: 'Verification' },
           { label: 'Bookings' },
           { label: 'Strikes' },
@@ -402,7 +402,7 @@ export const PassengerManagementPage: React.FC = () => {
           <DetailSection title="Account details">
             <DetailGrid>
               <DetailField label="Mobile phone">{selectedPassenger.phone}</DetailField>
-              <DetailField label="Email address">{selectedPassenger.email}</DetailField>
+              {selectedPassenger.email && <DetailField label="Email address">{selectedPassenger.email}</DetailField>}
               <DetailField label="Verification">
                 <Box component="span" sx={{ color: selectedPassenger.verificationStatus === 'Verified' ? PAGE_TEXT.success : PAGE_TEXT.warning }}>
                   {selectedPassenger.verificationStatus === 'Verified' ? 'Verified (mobile number confirmed by OTP)' : 'Unverified (the OTP step is not finished; no booking is possible yet)'}

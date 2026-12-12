@@ -67,6 +67,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
 // Route wrapper for /login so already-authenticated admins are redirected to /dashboard
 export const PublicOnlyRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { session, adminProfile, loading } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -85,8 +86,9 @@ export const PublicOnlyRoute: React.FC<{ children: React.ReactNode }> = ({ child
     );
   }
 
+  // signed in: back to the page that asked for the sign-in, else the Dashboard
   if (session && adminProfile) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={(location.state as { from?: { pathname?: string } } | null)?.from?.pathname || '/dashboard'} replace />;
   }
 
   return <>{children}</>;

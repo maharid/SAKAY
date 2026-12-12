@@ -73,9 +73,9 @@ export const AccreditedTodasPage: React.FC = () => {
     const matchesStatus = statusFilter === 'All' || t.status === statusFilter;
 
     let matchesDriverCount = true;
-    if (driverCountFilter === 'Small') matchesDriverCount = t.registeredDrivers < 25;
-    if (driverCountFilter === 'Medium') matchesDriverCount = t.registeredDrivers >= 25 && t.registeredDrivers <= 50;
-    if (driverCountFilter === 'Large') matchesDriverCount = t.registeredDrivers > 50;
+    if (driverCountFilter === 'Small') matchesDriverCount = (t.tricycleUnits ?? 0) < 25;
+    if (driverCountFilter === 'Medium') matchesDriverCount = (t.tricycleUnits ?? 0) >= 25 && (t.tricycleUnits ?? 0) <= 50;
+    if (driverCountFilter === 'Large') matchesDriverCount = (t.tricycleUnits ?? 0) > 50;
 
     return matchesSearch && matchesStatus && matchesDriverCount;
   });
@@ -187,7 +187,10 @@ export const AccreditedTodasPage: React.FC = () => {
                   )}
                 </TableCell>
                 <TableCell>
-                  <CellStack primary={`${toda.registeredDrivers} ${toda.registeredDrivers === 1 ? 'driver' : 'drivers'}`} />
+                  <CellStack
+                    primary={`${toda.registeredDrivers} verified ${toda.registeredDrivers === 1 ? 'driver' : 'drivers'}`}
+                    secondary={toda.tricycleUnits ? `${toda.tricycleUnits} tricycle units declared` : undefined}
+                  />
                 </TableCell>
                 <TableCell>
                   <StatusBadge status={toda.status as any} />

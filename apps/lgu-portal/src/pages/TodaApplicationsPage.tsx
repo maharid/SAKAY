@@ -95,7 +95,8 @@ export const TodaApplicationsPage: React.FC = () => {
   const [applications, setApplications] = useState<TodaApplicationRecord[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('All');
+  // the Dashboard opens the list already narrowed: ?show=pending
+  const [statusFilter, setStatusFilter] = useState(() => (new URLSearchParams(window.location.search).get('show') === 'pending' ? 'Pending' : 'All'));
   const [dateFilter, setDateFilter] = useState('All');
   const [reminderSent, setReminderSent] = useState<string | null>(null);
 

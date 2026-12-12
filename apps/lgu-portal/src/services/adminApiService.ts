@@ -331,7 +331,7 @@ export async function fetchBookingTrend(days = 7): Promise<BookingTrend> {
   const since = new Date(Date.now() - (2 * days + 1) * 86_400_000).toISOString();
   const { data, error } = await supabase
     .from('booking')
-    .select('created_at, booking_status, actual_fare, estimated_fare, payment_status, is_shared_trip, trip_type')
+    .select('created_at, booking_status, actual_fare, estimated_fare, payment_status, is_shared_trip')
     .gte('created_at', since)
     .limit(20000);
   if (error) throw new Error(error.message);
@@ -674,6 +674,10 @@ export async function fetchAccreditedTodas(): Promise<AccreditedTodaRecord[]> {
       return st === 'Active' || st === 'Approved' || st === 'Suspended';
     });
 
+    // the drivers each TODA really has on SAKAY (approved by the LGU); the tricycle count on the application is a different number
+    const approved = await fetchAllRows('driver_toda_affiliation', 'driver_id, toda_id', (q) => q.eq('lgu_verification_status', 'Approved'));
+    const driversOf = (todaId: string) => new Set(approved.filter((a: any) => a.toda_id === todaId).map((a: any) => a.driver_id)).size;
+
     return Promise.all(activeTodas.map(async (row: any) => ({
       id: row.toda_id,
       name: row.toda_name,
@@ -683,7 +687,8 @@ export async function fetchAccreditedTodas(): Promise<AccreditedTodaRecord[]> {
       email: row.email || '',
       barangay: row.barangay || 'Calapan City',
       serviceZone: row.service_coverage_area || row.barangay || 'Calapan City',
-      registeredDrivers: row.registered_tricycle_count || row.active_driver_count || 0,
+      registeredDrivers: driversOf(row.toda_id),
+      tricycleUnits: row.registered_tricycle_count || 0,
       status: statusOf(row) === 'Suspended' ? 'Suspended' : 'Active',
       suspensionReason: row.suspension_reason ?? null,
       suspendedAt: row.suspended_at ?? null,
@@ -1776,7 +1781,8 @@ export async function fetchPassengers(filters?: { status?: string }): Promise<Pa
       id: p.passenger_id,
       name: p.full_name,
       phone: p.contact_number,
-      email: p.email || '',
+      // the app signs passengers in with a system-made address (passenger_63...@sakay.ph): that is not their e-mail address
+      email: /^passenger_\d+@sakay\.ph$/i.test(p.email || '') ? '' : p.email || '',
       // A passenger who has not finished the OTP (account_status 'Pending ...') is Unverified and not yet Active (Rule 4.1)
       verificationStatus: String(p.account_status ?? '').startsWith('Pending') ? 'Unverified' : 'Verified',
       accountStatus: deriveRestrictionKind(p) === 'DEACTIVATED' || deriveRestrictionKind(p) === 'CLOSED'

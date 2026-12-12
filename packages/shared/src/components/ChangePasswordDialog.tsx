@@ -199,7 +199,7 @@ export const ChangePasswordDialog: React.FC<ChangePasswordDialogProps> = ({ open
               <Box component="li" key={r.label} sx={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11.5px', color: r.ok ? '#15803D' : '#4d4d52', fontWeight: r.ok ? 600 : 400 }}>
                 {r.ok ? <CheckCircleOutlineIcon aria-hidden sx={{ fontSize: 15 }} /> : <RadioButtonUncheckedIcon aria-hidden sx={{ fontSize: 15 }} />}
                 <span>
-                  <Box component="span" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{r.ok ? 'Met: ' : 'Not met yet: '}</Box>
+                  <Box component="span" sx={{ position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{r.ok ? 'Met: ' : 'Not met yet: '}</Box>
                   {r.label}
                 </span>
               </Box>

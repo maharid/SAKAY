@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Box, Button, TableBody, TableCell, TableRow, Typography } from '@mui/material';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import CenterFocusStrongOutlinedIcon from '@mui/icons-material/CenterFocusStrongOutlined';
+import { useSearchParams } from 'react-router-dom';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import appIconToto from '@sakay/shared/assets/icons/app-icon-toto.webp';
@@ -51,7 +52,9 @@ const LIST_NAMES = {
 export const LiveTripsPage: React.FC = () => {
   const [bookings, setBookings] = useState<BookingRecordItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [activeTab, setActiveTab] = useState<'Active' | 'Completed' | 'Cancelled' | 'All'>('Active');
+  // the Dashboard's "Completed trips" card opens that list: ?show=completed
+  const [searchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState<'Active' | 'Completed' | 'Cancelled' | 'All'>(() => (searchParams.get('show') === 'completed' ? 'Completed' : 'Active'));
   const [searchQuery, setSearchQuery] = useState('');
   const [todaFilter, setTodaFilter] = useState('All');
   const [selectedTrip, setSelectedTrip] = useState<any | null>(null);
@@ -121,7 +124,7 @@ export const LiveTripsPage: React.FC = () => {
       : bookings;
 
   const filteredTrips = currentList.filter((t) => {
-    const q = searchQuery.toLowerCase();
+    const q = searchQuery.toLowerCase().replace(/^#/, '');
     const matchesSearch =
       t.id.toLowerCase().includes(q) ||
       t.bookingId.toLowerCase().includes(q) ||
@@ -390,16 +393,16 @@ export const LiveTripsPage: React.FC = () => {
             filteredTrips.map((trip) => (
               <TableRow key={trip.id}>
                 <TableCell>
-                  <CellStack primary={trip.id} secondary={`${trip.pickupArea} → ${trip.destinationArea}`} />
+                  <CellStack primary={`#${trip.id.slice(0, 8).toUpperCase()}`} secondary={`${trip.pickupArea} → ${trip.destinationArea}`} />
                 </TableCell>
                 <TableCell>
-                  <CellStack primary={trip.driverName} secondary={`${trip.todaName} · ${trip.vehiclePlate}`} />
+                  <CellStack primary={trip.driverName} secondary={[trip.todaName, trip.vehiclePlate].filter((v) => v && v !== '\u2014').join(' · ')} />
                 </TableCell>
                 <TableCell>
                   <CellStack primary={trip.passengerName} secondary={trip.passengerPhone} />
                 </TableCell>
                 <TableCell>
-                  <CellStack primary={formatPeso(trip.estimatedFare)} secondary={`${trip.tripType} · ${trip.distanceKm} km`} />
+                  <CellStack primary={formatPeso(trip.finalFare ?? trip.estimatedFare)} secondary={trip.distanceKm ? `${trip.tripType} · ${trip.distanceKm.toFixed(2)} km` : trip.tripType} />
                 </TableCell>
                 <TableCell>
                   <StatusBadge status={trip.status as any} />
@@ -412,7 +415,7 @@ export const LiveTripsPage: React.FC = () => {
                   )}
                 </TableCell>
                 <TableCell align="right">
-                  <Button aria-label={`View details of trip ${trip.id}`} onClick={() => setSelectedTrip(trip)} sx={rowActionSx('neutral')}>
+                  <Button aria-label={`View details of trip ${trip.id.slice(0, 8).toUpperCase()}`} onClick={() => setSelectedTrip(trip)} sx={rowActionSx('neutral')}>
                     View details
                   </Button>
                 </TableCell>
