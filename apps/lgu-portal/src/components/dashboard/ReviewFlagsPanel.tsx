@@ -183,7 +183,7 @@ export const ReviewFlagsPanel: React.FC<ReviewFlagsPanelProps> = ({ limit, seeMo
   // "Driver Juan Dela Cruz" instead of "driver: d9086699-..."; a subject whose name could not be read keeps a short id
   const subjectLine = (flag: { subject_type?: string | null; subject_id?: string | null }) => {
     const kind = String(flag.subject_type ?? '').toLowerCase();
-    const label = kind === 'toda' ? 'TODA' : kind ? kind.charAt(0).toUpperCase() + kind.slice(1) : 'Record';
+    const label = kind === 'toda' ? 'TODA' : kind === 'driver_application' ? 'Applicant' : kind ? kind.charAt(0).toUpperCase() + kind.slice(1).replace(/_/g, ' ') : 'Record';
     const name = flag.subject_id ? names[String(flag.subject_id)] : undefined;
     return name ? `${label} ${name}` : `${label} ${String(flag.subject_id ?? '').slice(0, 8)}`;
   };

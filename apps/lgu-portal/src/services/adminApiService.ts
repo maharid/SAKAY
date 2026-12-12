@@ -2881,6 +2881,15 @@ export async function fetchFlagSubjectNames(flags: Array<{ subject_type?: string
       read('passenger', 'passenger_id', 'full_name', ids('passenger')),
       read('toda', 'toda_id', 'toda_name', ids('toda')),
     ]);
+    // a driver application is flagged by its affiliation: the name is the applicant's
+    const applications = ids('driver_application');
+    if (applications.length > 0) {
+      const { data } = await supabase.from('driver_toda_affiliation').select('affiliation_id, driver(full_name)').in('affiliation_id', applications);
+      for (const row of (data ?? []) as unknown as Array<{ affiliation_id: string; driver: { full_name?: string | null } | null }>) {
+        const name = String(row.driver?.full_name ?? '').trim();
+        if (name) out[row.affiliation_id] = name;
+      }
+    }
   } catch {
     // names are a convenience: the flags still show without them
   }
