@@ -22,6 +22,11 @@ body {
   background-color: #FFF8F2;
 }
 
+/* every password box has its own show/hide button, so Edge does not draw a second eye */
+input::-ms-reveal {
+  display: none;
+}
+
 ::selection {
   background: rgba(255, 102, 0, 0.18);
 }
