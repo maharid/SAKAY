@@ -181,7 +181,7 @@ export const IncidentReportsPage: React.FC = () => {
         label="Report totals (press one to show those reports)"
         stats={[
           { key: 'Pending Review', label: 'Pending review', value: pendingCount, tone: pendingCount > 0 ? 'brand' : 'neutral', note: `Not reviewed yet${overdueCount ? ` · ${overdueCount} overdue` : ''}`, onSelect: pick('Pending Review'), selected: statusFilter === 'Pending Review' },
-          { key: 'Under Investigation', label: 'Under investigation', value: investigationCount, note: `Being reviewed by a TODA or by the LGU${overdueInReviewCount ? ` · ${overdueInReviewCount} overdue` : ''}`, onSelect: pick('Under Investigation'), selected: statusFilter === 'Under Investigation' },
+          { key: 'Under Investigation', label: 'Under investigation', value: investigationCount, note: `With a TODA or the LGU${overdueInReviewCount ? ` · ${overdueInReviewCount} overdue` : ''}`, onSelect: pick('Under Investigation'), selected: statusFilter === 'Under Investigation' },
           { key: 'Resolved', label: 'Resolved', value: resolvedCount, tone: 'success', note: 'Outcome recorded, sanctions finalized', onSelect: pick('Resolved'), selected: statusFilter === 'Resolved' },
           { key: 'Dismissed', label: 'Dismissed', value: dismissedCount, note: 'Not upheld, or withdrawn by the reporter', onSelect: pick('Dismissed'), selected: statusFilter === 'Dismissed' },
         ]}

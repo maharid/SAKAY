@@ -69,6 +69,18 @@ export const LiveTripsPage: React.FC = () => {
   const [routeTick, setRouteTick] = useState(0);
   const redrawRoutes = useCallback(() => setRouteTick((n) => n + 1), []);
 
+  // opened from the Dashboard's figure, the page moves down to the list it asked for (the disputes and the map are above it)
+  const listHeadingRef = useRef<HTMLHeadingElement>(null);
+  const listAskedForRef = useRef(searchParams.get('show') === 'completed');
+  useEffect(() => {
+    if (isLoading || !listAskedForRef.current) return;
+    const timer = window.setTimeout(() => {
+      listAskedForRef.current = false;
+      listHeadingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [isLoading]);
+
   // frames every active trip that has a driver position (the map also does this by itself the first time)
   const fitAllTrips = useCallback(() => {
     const map = mapInstanceRef.current;
@@ -358,7 +370,7 @@ export const LiveTripsPage: React.FC = () => {
       </Box>
 
       {/* The trips: search, filter, list */}
-      <Typography component="h2" sx={{ fontSize: FONT.cardTitle, fontWeight: 700, color: PAGE_TEXT.primary, mb: '10px' }}>
+      <Typography ref={listHeadingRef} component="h2" sx={{ fontSize: FONT.cardTitle, fontWeight: 700, color: PAGE_TEXT.primary, mb: '10px' }}>
         {listName.heading} {isLoading ? '' : `(${filteredTrips.length})`}
       </Typography>
 
