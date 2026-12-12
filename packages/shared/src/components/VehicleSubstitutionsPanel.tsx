@@ -67,7 +67,7 @@ export const VehicleSubstitutionsPanel: React.FC<VehicleSubstitutionsPanelProps>
         <Typography sx={{ fontSize: '12px', color: '#64748B' }}>asked {manila(r.createdAt)}</Typography>
       </Box>
       <Typography sx={{ fontSize: '13px', color: '#334155', mt: 0.5 }}>
-        Uses <b>{r.substitutePlate}</b> (franchise {r.substituteFranchise}) for {r.requestedDays} day{r.requestedDays === 1 ? '' : 's'}
+        {r.status === 'Active' ? 'Uses' : 'Asks to use'} <b>{r.substitutePlate}</b> (franchise {r.substituteFranchise}) for {r.requestedDays} day{r.requestedDays === 1 ? '' : 's'}
         {r.originalPlate ? <> instead of {r.originalPlate}</> : null}.
       </Typography>
       <Typography sx={{ fontSize: '12.5px', color: '#475569', lineHeight: 1.5 }}>Reason: "{r.reason}"</Typography>
