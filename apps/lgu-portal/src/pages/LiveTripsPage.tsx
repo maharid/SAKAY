@@ -12,7 +12,7 @@ import { TripDetailModal } from '../components/admin/TripDetailModal';
 import { CellStack, DataTableCard, DataTableMessageRow } from '../components/common/DataTable';
 import { StatStrip } from '../components/common/StatStrip';
 import { DashboardCard } from '../components/dashboard/DashboardCard';
-import { fetchAllBookings, BookingRecordItem, fetchTripsNeedingReconciliation, reconcileTrip, fetchFareDisputes, resolveFareDispute, endTripSafely, signLguCaseEvidence } from '../services/adminApiService';
+import { fetchAllBookings, BookingRecordItem, fetchTripsNeedingReconciliation, reconcileTrip, fetchFareDisputes, resolveFareDispute, endTripSafely, signLguCaseEvidence, ACTIVE_BOOKING_STATUSES, isCancelledBooking } from '../services/adminApiService';
 import { FareDisputesPanel, SafetyEndTripPanel, TripReconciliationPanel, formatPeso, localizeCancellationReason, startPoller } from '@sakay/shared';
 import type { FareDisputeRow } from '@sakay/shared';
 import type { ReconciliationTrip } from '@sakay/shared';
@@ -105,24 +105,10 @@ export const LiveTripsPage: React.FC = () => {
 
   // Categorize bookings
   // Active = a booking that is not finished: still searching for a driver (Pending), or a driver is committed to it
-  const activeTrips = bookings.filter((b) =>
-    [
-      'Pending',
-      'Searching Driver',
-      'Accepted',
-      'Driver Assigned',
-      'Driver En Route',
-      'In Transit',
-      'Arrived at Pickup',
-      'Driver Arrived',
-      'Trip Ongoing',
-      'Heading to Passenger',
-      'Arrived at Destination',
-    ].includes(b.status)
-  );
+  const activeTrips = bookings.filter((b) => ACTIVE_BOOKING_STATUSES.includes(b.status));
   activeTripsRef.current = activeTrips;
   const completedTrips = bookings.filter((b) => b.status === 'Completed');
-  const cancelledTrips = bookings.filter((b) => (b.status || '').toLowerCase().includes('cancel') || b.status === 'No Driver Found');
+  const cancelledTrips = bookings.filter((b) => isCancelledBooking(b.status || ''));
 
   // Filter based on active tab and search
   const currentList =

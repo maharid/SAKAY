@@ -18,8 +18,6 @@ export interface StatItem {
   tone?: StatTone;
   /** Makes the whole cell a link to the screen that lists these records */
   to?: string;
-  /** With `to`: the call to action at the bottom of the cell, saying what opens ("View ... ") */
-  cta?: string;
   /** Makes the whole cell a button that picks this group of records in the list below (the cell the list shows is marked with `selected`) */
   onSelect?: () => void;
   selected?: boolean;
@@ -79,18 +77,12 @@ export const StatStrip: React.FC<StatStripProps> = ({ stats, label = 'Key number
                   {stat.note}
                 </Typography>
               )}
-              {stat.cta && stat.to && (
-                // at the bottom of the cell, so the actions line up across a row whatever the notes are
-                <Typography component="span" sx={{ display: 'block', mt: 'auto', pt: '10px', fontSize: FONT.small, fontWeight: 600, lineHeight: 1.4, color: PAGE_TEXT.brand }}>
-                  {stat.cta}{' '}→
-                </Typography>
-              )}
             </>
           );
           return (
             <Box key={stat.key} component="li" sx={{ backgroundColor: stat.selected ? '#FFF6EE' : '#FFFFFF', minWidth: 0, boxShadow: stat.selected ? `inset 0 -3px 0 #C75000` : 'none', ...(index === count - 1 ? lastQueries : {}) }}>
               {stat.to ? (
-                <Box component={RouterLink} to={stat.to} sx={{ ...cellSx, display: 'flex', flexDirection: 'column', cursor: 'pointer','&:hover': { backgroundColor: '#FAFAF8' }, ...FOCUS_INSIDE }}>
+                <Box component={RouterLink} to={stat.to} sx={{ ...cellSx, cursor: 'pointer', '&:hover': { backgroundColor: '#FAFAF8' }, ...FOCUS_INSIDE }}>
                   {body}
                 </Box>
               ) : stat.onSelect ? (

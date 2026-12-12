@@ -84,7 +84,7 @@ export interface DashboardStats {
     drivers: { total: number; active: number; inactive: number };
     todas: { total: number; suspended: number; pendingReview: number };
     trips: { total: number; ongoing: number; allBookings: number; cancelled: number };
-    verifications: { pending: number; overdue5Days: number; overdueDrivers: number };
+    verifications: { drivers: number; overdue5Days: number; overdueDrivers: number };
     incidents: { open: number; total: number; resolved: number };
   };
   /** Every driver account is in exactly one group, from its real status: the groups add up to the total */
@@ -122,17 +122,22 @@ export interface DashboardStats {
   }>;
 }
 
+/** The driver accounts the Drivers page lists (its "Registered drivers") */
+const DRIVER_LIST_STATUSES = ['TODA Approved', 'TODA Endorsed', 'Endorsed to LGU', 'LGU Approved', 'Active', 'Verified', 'Rejected', 'Suspended', 'Deactivated', 'Resubmission Required', 'Pending Verification', 'Pending'];
+
+/** A driver application the TODA has endorsed and the LGU has not decided: what waits for the LGU (the sidebar's Drivers number) */
+export const isAwaitingLgu = (todaStage: string, lguStage: string): boolean => todaStage === 'Endorsed' && lguStage === 'Pending';
+
 /**
  * Fetches real live dashboard statistics aggregated from Supabase tables.
  */
 export async function fetchDashboardStats(): Promise<DashboardStats> {
   try {
     const [
-      passengersTotal,
-      passengersActive,
+      passengerRows,
       driversTotal,
       driversVerified,
-      driversPending,
+      driversActive,
       driversSuspended,
       todasRes,
       bookingsTotal,
@@ -141,24 +146,26 @@ export async function fetchDashboardStats(): Promise<DashboardStats> {
       incidentsTotal,
       incidentsOpen,
       bookingsCancelled,
+      bookingsNoDriver,
       incidentsResolved,
       recentIncidentsRes,
       incidentReportsRes,
       waitingApplicationsRes,
     ] = await Promise.all([
-      supabase.from('passenger').select('*', { count: 'exact', head: true }),
-      supabase.from('passenger').select('*', { count: 'exact', head: true }).eq('account_status', 'Active'),
-      supabase.from('driver').select('*', { count: 'exact', head: true }).in('account_status', ['Pending Verification', 'Verified', 'Rejected', 'Suspended', 'Deactivated', 'Resubmission Required']),
+      fetchAllRows('passenger', 'account_status, self_deactivated_at, closed_at, deactivated_at'),
+      supabase.from('driver').select('*', { count: 'exact', head: true }).in('account_status', DRIVER_LIST_STATUSES),
       supabase.from('driver').select('*', { count: 'exact', head: true }).eq('account_status', 'Verified'),
-      supabase.from('driver_verification').select('*', { count: 'exact', head: true }).in('verification_status', ['Approved', 'TODA Approved', 'TODA Endorsed', 'Endorsed to LGU', 'Resubmission Required']).is('lgu_approved_at', null),
+      // active = verified, and not deactivated by the driver (the Drivers page's "Active accounts")
+      supabase.from('driver').select('*', { count: 'exact', head: true }).eq('account_status', 'Verified').is('self_deactivated_at', null),
       supabase.from('driver').select('*', { count: 'exact', head: true }).eq('account_status', 'Suspended'),
       supabase.from('toda').select('*').order('created_at', { ascending: false }),
       supabase.from('booking').select('*', { count: 'exact', head: true }),
       supabase.from('booking').select('*', { count: 'exact', head: true }).eq('booking_status', 'Completed'),
-      supabase.from('booking').select('*', { count: 'exact', head: true }).in('booking_status', ['Accepted', 'In Transit', 'Arrived at Pickup', 'Trip Ongoing', 'Arrived at Destination', 'Driver Assigned', 'Driver En Route', 'Driver Arrived', 'Heading to Passenger']),
+      supabase.from('booking').select('*', { count: 'exact', head: true }).in('booking_status', ACTIVE_BOOKING_STATUSES),
       supabase.from('incident_report').select('*', { count: 'exact', head: true }),
       supabase.from('incident_report').select('*', { count: 'exact', head: true }).is('outcome', null).neq('status', 'Cancelled'),
-      supabase.from('booking').select('*', { count: 'exact', head: true }).ilike('booking_status', 'Cancel%'),
+      supabase.from('booking').select('*', { count: 'exact', head: true }).ilike('booking_status', '%cancel%'),
+      supabase.from('booking').select('*', { count: 'exact', head: true }).eq('booking_status', 'No Driver Found'),
       // resolved = a decision (an outcome) is recorded; a report the reporter withdrew is neither open nor resolved
       supabase.from('incident_report').select('*', { count: 'exact', head: true }).not('outcome', 'is', null),
       supabase.from('incident_report').select('*').order('created_at', { ascending: false }).limit(5),
@@ -172,11 +179,10 @@ export async function fetchDashboardStats(): Promise<DashboardStats> {
       supabase.from('driver').select('*', { count: 'exact', head: true }).eq('account_status', 'Deactivated'),
     ]);
 
-    const totalP = passengersTotal.count || 0;
-    const activeP = passengersActive.count || 0;
+    const totalP = passengerRows.length;
+    const activeP = passengerRows.filter(isActivePassengerRow).length;
     const totalD = driversTotal.count || 0;
     const verifiedD = driversVerified.count || 0;
-    const pendingD = driversPending.count || 0;
     const suspendedD = driversSuspended.count || 0;
 
     const allTodas = todasRes.data || [];
@@ -187,7 +193,8 @@ export async function fetchDashboardStats(): Promise<DashboardStats> {
     const pendingTodas = allTodas.filter((t: any) => ['Pending', 'Pending Verification', 'Under Review'].includes(todaStatusOf(t)));
     const overdueTodas = pendingTodas.filter((t: any) => t.created_at && (Date.now() - new Date(t.created_at).getTime() > 5 * 24 * 60 * 60 * 1000));
 
-    // drivers (not applications) so the number matches the list the Dashboard opens
+    // drivers (not applications) so the numbers match the lists the Dashboard opens
+    const waitingDrivers = new Set((waitingApplicationsRes.data || []).filter((a: any) => isAwaitingLgu(a.toda_endorsement_status, a.lgu_verification_status)).map((a: any) => a.driver_id)).size;
     const overdueDrivers = new Set((waitingApplicationsRes.data || []).filter((a: any) => isDriverApplicationOverdue(a)).map((a: any) => a.driver_id)).size;
 
     const totalB = bookingsTotal.count || 0;
@@ -195,7 +202,7 @@ export async function fetchDashboardStats(): Promise<DashboardStats> {
     const ongoingB = bookingsOngoing.count || 0;
     const totalI = incidentsTotal.count || 0;
     const openI = incidentsOpen.count || 0;
-    const cancelledB = bookingsCancelled.count || 0;
+    const cancelledB = (bookingsCancelled.count || 0) + (bookingsNoDriver.count || 0);
     const resolvedI = incidentsResolved.count || 0;
 
     const recentIncidents = (recentIncidentsRes.data || []).map((inc: any) => ({
@@ -258,8 +265,8 @@ export async function fetchDashboardStats(): Promise<DashboardStats> {
         },
         drivers: {
           total: totalD,
-          active: verifiedD,
-          inactive: Math.max(0, totalD - verifiedD),
+          active: driversActive.count || 0,
+          inactive: Math.max(0, totalD - (driversActive.count || 0)),
         },
         todas: {
           total: activeTodas.length + suspendedTodas.length,
@@ -273,7 +280,7 @@ export async function fetchDashboardStats(): Promise<DashboardStats> {
           cancelled: cancelledB,
         },
         verifications: {
-          pending: pendingD + pendingTodas.length,
+          drivers: waitingDrivers,
           overdue5Days: overdueTodas.length,
           overdueDrivers,
         },
@@ -304,7 +311,7 @@ export async function fetchDashboardStats(): Promise<DashboardStats> {
         drivers: { total: 0, active: 0, inactive: 0 },
         todas: { total: 0, suspended: 0, pendingReview: 0 },
         trips: { total: 0, ongoing: 0, allBookings: 0, cancelled: 0 },
-        verifications: { pending: 0, overdue5Days: 0, overdueDrivers: 0 },
+        verifications: { drivers: 0, overdue5Days: 0, overdueDrivers: 0 },
         incidents: { open: 0, total: 0, resolved: 0 },
       },
       driverBreakdown: { total: 0, approved: 0, pending: 0, rejected: 0, suspended: 0, deactivated: 0 },
@@ -969,7 +976,7 @@ export async function fetchDrivers(filters?: { status?: string; toda?: string })
     // Drivers whose TODA has endorsed an affiliation and the LGU has not decided it yet.
     const awaitingLguDriverIds = new Set<string>();
     for (const [driverId, list] of affByDriver) {
-      if (list.some((a) => a.todaStage === 'Endorsed' && a.lguStage === 'Pending')) awaitingLguDriverIds.add(driverId);
+      if (list.some((a) => isAwaitingLgu(a.todaStage, a.lguStage))) awaitingLguDriverIds.add(driverId);
     }
 
     // Collect TODA-endorsed driver IDs. A driver with affiliations is endorsed when one of THEM is awaiting the LGU. Only a driver with NO
@@ -993,7 +1000,7 @@ export async function fetchDrivers(filters?: { status?: string; toda?: string })
     }
 
     // STRICT LGU FILTERING: Only show drivers that have TODA endorsement or are in final stages
-    const allowedStatuses = ['TODA Approved', 'TODA Endorsed', 'Endorsed to LGU', 'LGU Approved', 'Active', 'Verified', 'Rejected', 'Suspended', 'Deactivated', 'Resubmission Required', 'Pending Verification', 'Pending'];
+    const allowedStatuses = DRIVER_LIST_STATUSES;
 
     // Fetch drivers in two queries: by account_status AND by TODA-endorsed IDs, merge results
     const [mainRes, endorsedRes] = await Promise.all([
@@ -1643,6 +1650,13 @@ function deriveRestrictionKind(row: any): DriverRecord['restrictionKind'] {
   if (row.suspension_kind === 'INVESTIGATION') return 'INVESTIGATION';
   if (row.account_status === 'Suspended') return 'SUSPENDED';
   return undefined;
+}
+
+/** The same test as the Passengers page's "Active accounts": not closed, deactivated (by an administrator or the owner), suspended or waiting for the OTP */
+function isActivePassengerRow(row: any): boolean {
+  const kind = deriveRestrictionKind(row);
+  const status = String(row.account_status ?? '');
+  return kind !== 'CLOSED' && kind !== 'DEACTIVATED' && status !== 'Suspended' && !status.startsWith('Pending') && !row.self_deactivated_at;
 }
 
 /** Violations an administrator may record by hand (system-detected ones are issued by the platform). */
@@ -2481,6 +2495,12 @@ const LIVE_BOOKING_STATUSES = [
   'Heading to Passenger',
   'Arrived at Destination',
 ];
+
+/** Not finished: still searching for a driver, or a driver is committed to it (Live Trips' "Active trips") */
+export const ACTIVE_BOOKING_STATUSES = ['Pending', 'Searching Driver', ...LIVE_BOOKING_STATUSES];
+
+/** Live Trips' "Cancelled bookings": cancelled by either side, or no driver was found */
+export const isCancelledBooking = (status: string): boolean => status.toLowerCase().includes('cancel') || status === 'No Driver Found';
 
 export async function fetchAllBookings(filterStatus?: string): Promise<BookingRecordItem[]> {
   try {

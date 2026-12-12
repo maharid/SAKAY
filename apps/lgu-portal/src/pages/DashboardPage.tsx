@@ -1,12 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import { Box, CircularProgress, Typography } from '@mui/material';
+import { Box, CircularProgress } from '@mui/material';
+import AssignmentIcon from '@mui/icons-material/Assignment';
+import BadgeIcon from '@mui/icons-material/Badge';
+import NavigationIcon from '@mui/icons-material/Navigation';
+import PeopleIcon from '@mui/icons-material/People';
+import ReportProblemIcon from '@mui/icons-material/ReportProblem';
+import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
 import { fetchAllSupportTickets } from '@sakay/shared';
 
 import { WelcomeHeader } from '../components/layout/WelcomeHeader';
 import { AttentionList } from '../components/dashboard/AttentionList';
 import type { AttentionItem } from '../components/dashboard/AttentionList';
-import { StatStrip } from '../components/common/StatStrip';
-import type { StatItem } from '../components/common/StatStrip';
+import { FigureCards } from '../components/dashboard/FigureCards';
+import type { FigureCardItem } from '../components/dashboard/FigureCards';
 import { ReviewFlagsPanel } from '../components/dashboard/ReviewFlagsPanel';
 import { BookingTrendCard } from '../components/dashboard/BookingTrendCard';
 import { RecentIncidentReportsCard } from '../components/dashboard/RecentIncidentReportsCard';
@@ -14,8 +20,7 @@ import { RecentTodaApplicationsCard } from '../components/dashboard/RecentTodaAp
 import { fetchDashboardStats, DashboardStats, fetchFareDisputes, fetchBookingTrend } from '../services/adminApiService';
 import type { BookingTrend } from '../services/adminApiService';
 import { supabase } from '../services/supabaseClient';
-import { FONT, SPACE } from '../styles/density';
-import { PAGE_TEXT } from '../styles/pageTheme';
+import { SPACE } from '../styles/density';
 
 export const DashboardPage: React.FC = () => {
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -76,7 +81,7 @@ export const DashboardPage: React.FC = () => {
     drivers: { total: 0, active: 0, inactive: 0 },
     todas: { total: 0, suspended: 0, pendingReview: 0 },
     trips: { total: 0, ongoing: 0, allBookings: 0, cancelled: 0 },
-    verifications: { pending: 0, overdue5Days: 0, overdueDrivers: 0 },
+    verifications: { drivers: 0, overdue5Days: 0, overdueDrivers: 0 },
     incidents: { open: 0, total: 0, resolved: 0 },
   };
 
@@ -86,59 +91,72 @@ export const DashboardPage: React.FC = () => {
   // the number while the page is still reading it, then the figure
   const figure = (n: number) => (isLoading ? <CircularProgress size={24} aria-label="Loading" sx={{ color: 'var(--sakay-orange)' }} /> : n.toLocaleString());
 
-  // Six numbers: the three that ask for work, then the three registries. Each one opens the screen that lists those records, and its call to action says what is
-  // there (panel comment: the breakdowns behind a figure are not visible until it is clicked, so the cell has to say so).
-  const driversWaiting = kpis.verifications.pending - kpis.todas.pendingReview;
-  const statItems: StatItem[] = [
+  // what the numbers are of: blank while the page is still reading them
+  const breakdown = (text: string) => (isLoading ? undefined : text);
+
+  // Two rows of cards: the work that waits, then the registries. A card shows its breakdown and opens the page that lists those records, where the same
+  // numbers are counted the same way (panel comment: the Dashboard has to say there is more behind a figure).
+  const pendingCards: FigureCardItem[] = [
     {
-      key: 'verifications',
-      label: 'Waiting for verification',
-      value: figure(kpis.verifications.pending),
-      tone: kpis.verifications.pending > 0 ? 'brand' : 'neutral',
-      note: isLoading ? undefined : `${kpis.todas.pendingReview} TODA, ${driversWaiting} drivers`,
-      to: kpis.todas.pendingReview === 0 && driversWaiting > 0 ? '/drivers' : '/toda-applications',
-      cta: 'View pending applications',
+      key: 'toda-applications',
+      label: 'Pending TODA applications',
+      value: figure(kpis.todas.pendingReview),
+      tone: kpis.todas.pendingReview > 0 ? 'brand' : 'neutral',
+      note: 'Waiting for the LGU',
+      Icon: AssignmentIcon,
+      to: '/toda-applications',
+    },
+    {
+      key: 'driver-verifications',
+      label: 'Pending driver verifications',
+      value: figure(kpis.verifications.drivers),
+      tone: kpis.verifications.drivers > 0 ? 'brand' : 'neutral',
+      note: 'Waiting for the LGU',
+      Icon: BadgeIcon,
+      to: '/drivers?show=waiting',
     },
     {
       key: 'incidents',
       label: 'Open incidents',
       value: figure(kpis.incidents.open),
       tone: kpis.incidents.open > 0 ? 'danger' : 'neutral',
-      note: isLoading ? undefined : `${kpis.incidents.total} reports in all`,
+      note: breakdown(`Of ${kpis.incidents.total} ${plural(kpis.incidents.total, 'report', 'reports')} in all`),
+      Icon: ReportProblemIcon,
       to: '/incident-reports',
-      cta: 'View open and resolved incidents',
     },
+  ];
+  const totalCards: FigureCardItem[] = [
     {
       key: 'trips',
-      label: 'Trips in transit',
-      value: figure(kpis.trips.ongoing),
-      note: isLoading ? undefined : `${kpis.trips.total.toLocaleString()} completed in all`,
+      label: 'Completed trips',
+      value: figure(kpis.trips.total),
+      note: breakdown(`${kpis.trips.ongoing} active · ${kpis.trips.cancelled} cancelled`),
+      Icon: NavigationIcon,
       to: '/live-trips',
-      cta: 'View completed, ongoing and cancelled trips',
     },
     {
       key: 'drivers',
       label: 'Verified drivers',
       value: figure(kpis.drivers.active),
-      note: isLoading ? undefined : `${kpis.drivers.total} registered`,
+      note: breakdown(`${kpis.drivers.total} registered · ${kpis.drivers.inactive} inactive`),
+      Icon: BadgeIcon,
       to: '/drivers',
-      cta: 'View active and inactive drivers',
     },
     {
       key: 'passengers',
       label: 'Registered passengers',
       value: figure(kpis.passengers.total),
-      note: 'Passenger accounts',
+      note: breakdown(`${kpis.passengers.active} active · ${kpis.passengers.inactive} inactive`),
+      Icon: PeopleIcon,
       to: '/passengers',
-      cta: 'View active and inactive passengers',
     },
     {
       key: 'todas',
       label: 'Accredited TODAs',
       value: figure(kpis.todas.total),
-      note: isLoading ? undefined : `${kpis.todas.suspended} suspended`,
+      note: breakdown(`${kpis.todas.total - kpis.todas.suspended} active · ${kpis.todas.suspended} suspended`),
+      Icon: VerifiedUserIcon,
       to: '/accredited-todas',
-      cta: 'View accredited TODAs',
     },
   ];
 
@@ -196,11 +214,9 @@ export const DashboardPage: React.FC = () => {
       {/* What waits for the LGU, most urgent first (one card instead of a stack of banners) */}
       <AttentionList items={attention} />
 
-      {/* The key numbers: each one opens the screen that lists those records */}
-      <Typography sx={{ fontSize: FONT.body, color: PAGE_TEXT.secondary, mb: '8px' }}>
-        Click any figure to view the full records and totals behind it.
-      </Typography>
-      <StatStrip stats={statItems} minCellWidth={210} />
+      {/* The key numbers: each card opens the screen that lists those records */}
+      <FigureCards title="Pending and open" items={pendingCards} />
+      <FigureCards title="Totals" items={totalCards} />
 
       {/* What waits for a decision, and what just happened: previews of three, each card with ONE way to its full page */}
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' }, gap: SPACE.gapLarge, mb: SPACE.gapLarge, alignItems: 'stretch' }}>
@@ -208,7 +224,7 @@ export const DashboardPage: React.FC = () => {
         <RecentIncidentReportsCard reports={stats?.recentIncidents?.slice(0, 3)} />
       </Box>
 
-      {/* The week at a glance beside the latest accreditation work (the live map has its own page: the "Trips in transit" number opens it) */}
+      {/* The week at a glance beside the latest accreditation work (the live map has its own page: the "Completed trips" card opens it) */}
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '7fr 5fr' }, gap: SPACE.gapLarge }}>
         <BookingTrendCard days={trend?.days} previousTotal={trend?.previousTotal} loading={trendLoading} />
         <RecentTodaApplicationsCard applications={stats?.recentApplications?.slice(0, 3)} />

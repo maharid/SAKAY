@@ -8,7 +8,7 @@ import { StatusBadge } from '../components/common/StatusBadge';
 import { StatStrip } from '../components/common/StatStrip';
 import { DriverDetailModal } from '../components/admin/DriverDetailModal';
 import { CellStack, DataTableCard, DataTableMessageRow, FlagTag, PersonCell } from '../components/common/DataTable';
-import { fetchDrivers } from '../services/adminApiService';
+import { fetchDrivers, isAwaitingLgu } from '../services/adminApiService';
 import { FONT } from '../styles/density';
 import { PAGE_TEXT, rowActionSx } from '../styles/pageTheme';
 
@@ -29,8 +29,8 @@ export const DriverManagementPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchParams, setSearchParams] = useSearchParams();
-  // the Dashboard's overdue notice opens the list already narrowed to those drivers: ?show=overdue
-  const [verificationFilter, setVerificationFilter] = useState(searchParams.get('show') === 'overdue' ? 'Overdue' : 'All');
+  // the Dashboard opens the list already narrowed: ?show=overdue (its notice) or ?show=waiting (its figure)
+  const [verificationFilter, setVerificationFilter] = useState(() => ({ overdue: 'Overdue', waiting: 'Waiting' } as Record<string, string>)[searchParams.get('show') ?? ''] ?? 'All');
   const [onlineFilter, setOnlineFilter] = useState('All');
   const [selectedDriver, setSelectedDriver] = useState<DriverRecord | null>(null);
   // a notice opens this record: ?affiliation=<id> (read once, then removed from the address)
@@ -75,6 +75,7 @@ export const DriverManagementPage: React.FC = () => {
     const matchesVerification =
       verificationFilter === 'All' ||
       (verificationFilter === 'Overdue' ? Boolean(d.isOverdue5Days) : false) ||
+      (verificationFilter === 'Waiting' ? (d.affiliations ?? []).some((a) => isAwaitingLgu(a.todaStage, a.lguStage)) : false) ||
       (verificationFilter === 'Resubmitted' || verificationFilter === 'Resubmitted (Awaiting Review)'
         ? (Boolean(d.isResubmitted) || d.verificationStatus === 'Resubmitted (Awaiting Review)')
         : verificationFilter === 'Pending'
@@ -88,6 +89,7 @@ export const DriverManagementPage: React.FC = () => {
   const verificationOptions: FilterOption[] = [
     { label: 'All Verifications', value: 'All' },
     { label: 'Resubmitted (Awaiting Review)', value: 'Resubmitted' },
+    { label: 'Waiting for the LGU', value: 'Waiting' },
     { label: 'Overdue (over 5 days)', value: 'Overdue' },
     { label: 'Endorsed to LGU', value: 'Endorsed to LGU' },
     { label: 'Resubmission Required', value: 'Resubmission Required' },
