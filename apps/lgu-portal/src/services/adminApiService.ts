@@ -3005,6 +3005,8 @@ export async function fetchFlagSubjectNames(flags: Array<{ subject_type?: string
         const name = String(row.driver?.full_name ?? '').trim();
         if (name) out[row.affiliation_id] = name;
       }
+      // a duplicate-number flag names the applicant by their driver id instead
+      await read('driver', 'driver_id', 'full_name', applications.filter((id) => !out[id]));
     }
   } catch {
     // names are a convenience: the flags still show without them
