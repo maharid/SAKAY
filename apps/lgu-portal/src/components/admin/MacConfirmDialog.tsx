@@ -25,7 +25,7 @@ interface MacConfirmDialogProps {
   optionLabel?: string;
   /** Optional date shown after the reason (e.g. when a suspension ends); onConfirm receives it as YYYY-MM-DD, or '' when left empty. */
   dateField?: { label: string; hint?: string; min?: string; max?: string };
-  onConfirm: (reason?: string, option?: string, date?: string) => void;
+  onConfirm: (reason?: string, option?: string, date?: string) => void | Promise<void>;
 }
 
 export const MacConfirmDialog: React.FC<MacConfirmDialogProps> = ({
@@ -46,9 +46,18 @@ export const MacConfirmDialog: React.FC<MacConfirmDialogProps> = ({
   const [reason, setReason] = useState('');
   const [option, setOption] = useState('');
   const [date, setDate] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  const handleConfirm = () => {
-    onConfirm(requireReason ? reason : undefined, options ? option : undefined, dateField ? date : undefined);
+  // What was typed stays on screen while the action runs; the form empties only once the dialog has gone.
+  const handleConfirm = async () => {
+    setBusy(true);
+    try {
+      await onConfirm(requireReason ? reason : undefined, options ? option : undefined, dateField ? date : undefined);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const emptyForm = () => {
     setReason('');
     setOption('');
     setDate('');
@@ -59,6 +68,7 @@ export const MacConfirmDialog: React.FC<MacConfirmDialogProps> = ({
       open={open}
       onClose={onClose}
       slotProps={{
+        transition: { onExited: emptyForm },
         backdrop: {
           sx: {
             backgroundColor: 'rgba(0, 0, 0, 0.45)',
@@ -177,7 +187,7 @@ export const MacConfirmDialog: React.FC<MacConfirmDialogProps> = ({
 
         <Button
           onClick={handleConfirm}
-          disabled={(requireReason && reason.trim().length < minReasonLength) || (Boolean(options) && !option)}
+          disabled={busy || (requireReason && reason.trim().length < minReasonLength) || (Boolean(options) && !option)}
           variant="contained"
           sx={confirmVariant === 'danger' ? dangerButtonSx : primaryButtonSx}
         >

@@ -485,6 +485,9 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
   if (driver.renewalStatus === 'Pending LGU Verification') historyEntries.push({ title: 'Document renewal waiting for the LGU', detail: [driver.pendingLicenseExpiry ? `New licence expiry ${driver.pendingLicenseExpiry}` : '', driver.pendingMtopExpiry ? `New MTOP expiry ${driver.pendingMtopExpiry}` : ''].filter(Boolean).join(' · ') || undefined, tone: 'warn' });
   if (driver.isPermanentlyDisqualified) historyEntries.push({ title: 'Permanently disqualified', detail: driver.disqualificationReason, tone: 'bad' });
   const isVerified = driver.verificationStatus === 'Verified';
+  // rejected or disqualified: the LGU has decided, so there is nothing left to approve, return or reject
+  const isDecidedAgainst = !isVerified && (driver.verificationStatus === 'Rejected' || Boolean(driver.isPermanentlyDisqualified));
+  const canDecide = !isVerified && !isDecidedAgainst;
 
   const todayInManila = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
   const expiredDocuments = [
@@ -832,7 +835,9 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
   let primaryActionDisabled = false;
   let onPrimaryAction: () => void = () => {};
 
-  if (!isVerified) {
+  if (isDecidedAgainst) {
+    // no decision button
+  } else if (!isVerified) {
     primaryActionLabel = 'Approve Stage 2 verification';
     primaryActionColor = 'primary';
     // With TODA applications on record, the LGU can only decide one that its TODA has already endorsed (sequential review, Policy 3.1).
@@ -858,11 +863,11 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
         primaryActionColor={primaryActionColor}
         primaryActionDisabled={primaryActionDisabled}
         onPrimaryAction={onPrimaryAction}
-        secondaryActionLabel={!isVerified ? 'Reject application' : undefined}
-        secondaryActionColor={!isVerified ? 'error' : 'inherit'}
-        onSecondaryAction={!isVerified ? () => setRejectDialogOpen(true) : handleRequestClose}
+        secondaryActionLabel={canDecide ? 'Reject application' : isDecidedAgainst ? 'Close' : undefined}
+        secondaryActionColor={canDecide ? 'error' : 'inherit'}
+        onSecondaryAction={canDecide ? () => setRejectDialogOpen(true) : handleRequestClose}
         extraActions={
-          !isVerified ? (
+          canDecide ? (
             <Badge
               badgeContent={pendingReturnCount}
               color="error"
@@ -908,7 +913,7 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
                 Return for resubmission
               </Button>
             </Badge>
-          ) : driver.restrictionKind !== 'CLOSED' ? (
+          ) : isVerified && driver.restrictionKind !== 'CLOSED' ? (
             <CloseAccountButton
               subjectType="driver"
               subjectId={driver.id}
@@ -1282,7 +1287,7 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
                 Verification documents ({docList.length})
               </Typography>
             </Box>
-            {!isVerified && !allDocumentsVerified && !hasResubmissionIssues && (
+            {canDecide && !allDocumentsVerified && !hasResubmissionIssues && (
               <Typography sx={{ fontSize: FONT.caption, color: '#D97706', fontWeight: 600 }}>
                 * Inspect and verify all 4 documents to enable Stage 2 Approval
               </Typography>
