@@ -893,6 +893,9 @@ export async function fetchDrivers(filters?: { status?: string; toda?: string })
         });
         duplicatesByDriver.set(String(f.subject_id), list);
       }
+      // always named in the same order: license, MTOP, plate
+      const order = ['license', 'franchise', 'plate'];
+      duplicatesByDriver.forEach((list) => list.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)));
     } catch (dupErr) {
       console.warn('[adminApiService] fetchDrivers duplicate flag note:', dupErr);
     }

@@ -26,6 +26,10 @@ const expiryState = (value?: string): ExpiryState => {
 
 const needsExpiryLook = (d: DriverRecord) => [d.licenseExpiry, d.mtopExpiry].some((v) => ['expired', 'expiring'].includes(expiryState(v)));
 
+/** Names which numbers another driver already uses, e.g. "Duplicate license, MTOP, plate" */
+const duplicateLabel = (flags: NonNullable<DriverRecord['duplicateFlags']>) =>
+  `Duplicate ${flags.map((f) => (f.kind === 'franchise' ? 'MTOP' : f.kind)).join(', ')}`;
+
 const ExpiryLine: React.FC<{ label: string; value?: string }> = ({ label, value }) => {
   const state = expiryState(value);
   const date = value ? new Date(`${value.slice(0, 10)}T00:00:00+08:00`).toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' }) : 'Not recorded';
@@ -232,7 +236,7 @@ export const DriverManagementPage: React.FC = () => {
                     <StatusBadge status={driver.verificationStatus as any} />
                     {driver.isResubmitted && <FlagTag label="Resubmitted" tone="warning" />}
                     {driver.isOverdue5Days && <FlagTag label="Overdue (over 5 days)" tone="danger" />}
-                    {(driver.duplicateFlags ?? []).length > 0 && <FlagTag label="Duplicate number" tone="danger" />}
+                    {(driver.duplicateFlags ?? []).length > 0 && <FlagTag label={duplicateLabel(driver.duplicateFlags ?? [])} tone="danger" />}
                     {driver.renewalStatus === 'Pending LGU Verification' && <FlagTag label="Renewal to review" tone="warning" />}
                   </Box>
                 </TableCell>
