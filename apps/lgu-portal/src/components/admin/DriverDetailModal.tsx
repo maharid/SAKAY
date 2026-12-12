@@ -1449,12 +1449,14 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
                 ))
               )}
             </Box>
-            <Box>
-              <Typography sx={{ fontSize: FONT.small, color: 'var(--mac-text-muted)', mb: '3px' }}>TODA Membership No.</Typography>
-              <Typography sx={{ fontSize: FONT.body, fontWeight: 600, color: 'var(--mac-text-primary)' }}>
-                {driver.affiliations?.find((a) => a.isActive)?.membershipNo ?? driver.affiliations?.find((a) => a.membershipNo)?.membershipNo ?? 'Not recorded'}
-              </Typography>
-            </Box>
+            {driver.affiliations?.some((a) => a.membershipNo) && (
+              <Box>
+                <Typography sx={{ fontSize: FONT.small, color: 'var(--mac-text-muted)', mb: '3px' }}>TODA Membership No.</Typography>
+                <Typography sx={{ fontSize: FONT.body, fontWeight: 600, color: 'var(--mac-text-primary)' }}>
+                  {driver.affiliations.find((a) => a.isActive)?.membershipNo ?? driver.affiliations.find((a) => a.membershipNo)?.membershipNo}
+                </Typography>
+              </Box>
+            )}
             <Box>
               <Typography sx={{ fontSize: FONT.small, color: 'var(--mac-text-muted)', mb: '3px' }}>Assigned Corridor</Typography>
               <Typography sx={{ fontSize: FONT.body, fontWeight: 600, color: 'var(--mac-text-primary)' }}>{driver.barangay}</Typography>

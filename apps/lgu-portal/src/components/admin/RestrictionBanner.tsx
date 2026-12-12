@@ -3,6 +3,7 @@ import { Box, Typography } from '@mui/material';
 import ReportProblemIcon from '@mui/icons-material/ReportProblem';
 
 import { formatManilaDateTime } from '@sakay/shared/utils/restrictionUtils';
+import { violationTitle } from '@sakay/shared/utils/violationLabels';
 import type { AccountRestrictionKind } from '../../mockData/adminData';
 import { FONT } from '../../styles/density';
 
@@ -33,6 +34,8 @@ export const RestrictionBanner: React.FC<RestrictionBannerProps> = ({ kind, susp
   }
 
   const until = formatManilaDateTime(suspendedUntil);
+  // the database writes the violation's code into the reason; it is named in words here
+  const words = reason?.replace(/\b(?:DRV|PAX)_[A-Z_]+\b/g, (code) => violationTitle(code, null, 'en').toLowerCase());
   const headline =
     kind === 'CLOSED'
       ? 'Account Permanently Closed'
@@ -50,8 +53,8 @@ export const RestrictionBanner: React.FC<RestrictionBannerProps> = ({ kind, susp
         <ReportProblemIcon sx={{ color: '#DC2626', fontSize: '18px' }} />
         <Typography sx={{ fontSize: FONT.heading, fontWeight: 600, color: '#991B1B' }}>{headline}</Typography>
       </Box>
-      {reason && (
-        <Typography sx={{ fontSize: FONT.small, color: '#B91C1C', mt: '3px' }}>{reason}</Typography>
+      {words && (
+        <Typography sx={{ fontSize: FONT.small, color: '#B91C1C', mt: '3px' }}>{words}</Typography>
       )}
       {kind === 'SUSPENDED' && (
         <Typography sx={{ fontSize: FONT.small, color: '#B91C1C', mt: '3px' }}>
