@@ -219,6 +219,9 @@ const dateText = (value?: string | null): string => {
   return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' });
 };
 
+const noticeSx = { mb: 1.6, borderRadius: '12px', fontSize: FONT.body, alignItems: 'flex-start' } as const;
+const viewFileSx = { mt: 0.4, px: 0, textTransform: 'none', fontWeight: 700, fontSize: FONT.small } as const;
+
 export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
   open,
   onClose,
@@ -230,6 +233,7 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
   const [docList, setDocList] = useState(driver?.documents || []);
   const [selectedDoc, setSelectedDoc] = useState<{ doc: DriverRecord['documents'][number]; index: number } | null>(null);
   const [reminderSent, setReminderSent] = useState(false);
+  const [renewalFile, setRenewalFile] = useState<{ name: string; url: string } | null>(null);
   // which part of the record is open (the window always opens on the first)
   const [detailTab, setDetailTab] = useState<'personal' | 'license' | 'membership' | 'history'>('personal');
   // what the workflow recorded about this driver's verification (read when the History tab is opened, once per driver)
@@ -482,6 +486,14 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
   if (driver.isPermanentlyDisqualified) historyEntries.push({ title: 'Permanently disqualified', detail: driver.disqualificationReason, tone: 'bad' });
   const isVerified = driver.verificationStatus === 'Verified';
 
+  const todayInManila = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+  const expiredDocuments = [
+    { what: "Driver's License", on: driver.licenseExpiry },
+    { what: 'MTOP franchise', on: driver.mtopExpiry },
+  ].filter((d) => Boolean(d.on) && String(d.on).slice(0, 10) < todayInManila);
+  const renewalWaiting = driver.renewalStatus === 'Pending LGU Verification';
+  const renewedWhat = [driver.pendingLicenseExpiry ? "Driver's License" : '', driver.pendingMtopExpiry ? 'MTOP franchise' : ''].filter(Boolean).join(' and ') || 'document';
+
   // Per-TODA applications: every affiliation is verified by its TODA first and then decided by the LGU on its own.
   const affiliations = driver.affiliations ?? [];
   const isAwaitingLgu = (a: { todaStage: string; lguStage: string }) => a.todaStage === 'Endorsed' && a.lguStage === 'Pending';
@@ -526,10 +538,10 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
   /**
    * Action Handler: Reject Driver Application
    */
-  const handleRejectConfirm = async (reason?: string) => {
+  const handleRejectConfirm = async (reason?: string, ground?: 'ineligible' | 'fraudulent') => {
     const finalReason = reason || 'Non-compliance with LGU franchise documentary guidelines.';
     try {
-      await rejectDriver(driver.id, finalReason, undefined, decisionAffiliationId);
+      await rejectDriver(driver.id, finalReason, undefined, decisionAffiliationId, ground);
       setSnackbarMsg(`Driver application for ${driver.name}${decisionAffiliation ? ` to ${decisionAffiliation.todaName}` : ''} has been rejected.`);
       const rejectedId = decisionAffiliationId;
       const nextAffiliations = affiliations.map((a) =>
@@ -753,6 +765,8 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
       const updated: DriverRecord = {
         ...driver,
         renewalStatus: 'Approved',
+        pendingLicensePhotoUrl: undefined,
+        pendingMtopPhotoUrl: undefined,
         licenseExpiry: driver.pendingLicenseExpiry || driver.licenseExpiry,
         mtopExpiry: driver.pendingMtopExpiry || driver.mtopExpiry,
         pendingLicenseExpiry: undefined,
@@ -993,6 +1007,40 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
           <ReviewNotice driver={driver} returned={driver.verificationStatus === 'Resubmission Required'} />
         )}
 
+        {/* Where the application stands, and what needs a look by hand */}
+        {!isVerified && driver.verificationStatus !== 'Rejected' && driver.verificationStatus !== 'Suspended' && (awaitingAffiliations.length > 0 ? (
+          <Alert severity="info" sx={noticeSx}>
+            Endorsed by {decisionTodaLabel}{decisionAffiliation?.endorsedAt ? ` on ${dateText(decisionAffiliation.endorsedAt)}` : ''}. The driver stays inactive until you approve.
+          </Alert>
+        ) : affiliations.some((a) => a.todaStage === 'Submitted') ? (
+          <Alert severity="warning" sx={noticeSx}>
+            Waiting for the TODA. You can approve only after {affiliations.find((a) => a.todaStage === 'Submitted')?.todaName} endorses this application.
+          </Alert>
+        ) : null)}
+
+        {(driver.duplicateFlags ?? []).length > 0 && (
+          <Alert severity="error" sx={noticeSx}>
+            <Box component="span" sx={{ display: 'block', fontWeight: 700 }}>Check by hand: another driver already uses {(driver.duplicateFlags ?? []).length === 1 ? 'this number' : 'these numbers'}. It is never approved automatically.</Box>
+            {(driver.duplicateFlags ?? []).map((f) => (
+              <Box component="span" key={f.kind} sx={{ display: 'block' }}>
+                {f.kind === 'license' ? "Driver's License" : f.kind === 'plate' ? 'Plate' : 'MTOP franchise'} number {f.number}: also on the record of {f.otherDriverName}.
+              </Box>
+            ))}
+          </Alert>
+        )}
+
+        {expiredDocuments.length > 0 && (
+          <Alert severity="error" sx={noticeSx}>
+            {expiredDocuments.map((d) => `${d.what} expired on ${dateText(d.on)}.`).join(' ')} The driver cannot go Online until a renewed one is approved.
+          </Alert>
+        )}
+
+        {renewalWaiting && (
+          <Alert severity="warning" sx={noticeSx}>
+            A renewed {renewedWhat} is waiting for your review, under License and documents.
+          </Alert>
+        )}
+
         {/* Header Profile Summary Bar */}
         <Box
           sx={{
@@ -1114,6 +1162,68 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
         )}
         {detailTab === 'license' && (
           <Box role="tabpanel" id="driver-panel-license" aria-labelledby="driver-tab-license">
+        {/* Section 4B: Pending Document Renewal Review (Rule 24.2) */}
+        {renewalWaiting && (
+          <Box sx={{ mb: 3.2, backgroundColor: '#FFFBEB', border: '1px solid #FCD34D', borderRadius: '12px', padding: '16px' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.6 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+                <VerifiedUserIcon sx={{ color: '#D97706', fontSize: 16 }} />
+                <Typography sx={{ fontSize: FONT.small, fontWeight: 700, color: PAGE_TEXT.warning }}>
+                  Pending document renewal application
+                </Typography>
+              </Box>
+              <Chip label="Pending LGU Verification" size="small" sx={{ backgroundColor: '#FEF3C7', color: '#92400E', fontWeight: 600, fontSize: FONT.caption }} />
+            </Box>
+
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.6, mb: 2 }}>
+              {driver.pendingLicenseExpiry && (
+                <Box sx={{ backgroundColor: '#FFFFFF', p: 1.2, borderRadius: '8px', border: '1px solid #FDE68A' }}>
+                  <Typography sx={{ fontSize: FONT.caption, color: '#92400E', fontWeight: 600 }}>Proposed License Expiry</Typography>
+                  <Typography sx={{ fontSize: FONT.small, fontWeight: 700, color: '#1F2937' }}>{dateText(driver.pendingLicenseExpiry)}</Typography>
+                  <Typography sx={{ fontSize: FONT.caption, color: 'var(--mac-text-muted)' }}>Current: {dateText(driver.licenseExpiry)}</Typography>
+                  {driver.pendingLicensePhotoUrl && (
+                    <Button size="small" variant="text" onClick={() => setRenewalFile({ name: "Renewed Driver's License", url: driver.pendingLicensePhotoUrl as string })} sx={viewFileSx}>
+                      View renewed license
+                    </Button>
+                  )}
+                </Box>
+              )}
+              {driver.pendingMtopExpiry && (
+                <Box sx={{ backgroundColor: '#FFFFFF', p: 1.2, borderRadius: '8px', border: '1px solid #FDE68A' }}>
+                  <Typography sx={{ fontSize: FONT.caption, color: '#92400E', fontWeight: 600 }}>Proposed MTOP Expiry</Typography>
+                  <Typography sx={{ fontSize: FONT.small, fontWeight: 700, color: '#1F2937' }}>{dateText(driver.pendingMtopExpiry)}</Typography>
+                  <Typography sx={{ fontSize: FONT.caption, color: 'var(--mac-text-muted)' }}>Current: {dateText(driver.mtopExpiry)}</Typography>
+                  {driver.pendingMtopPhotoUrl && (
+                    <Button size="small" variant="text" onClick={() => setRenewalFile({ name: 'Renewed MTOP Franchise Permit', url: driver.pendingMtopPhotoUrl as string })} sx={viewFileSx}>
+                      View renewed MTOP
+                    </Button>
+                  )}
+                </Box>
+              )}
+            </Box>
+
+            <Box sx={{ display: 'flex', gap: 1.2, justifyContent: 'flex-end' }}>
+              <Button
+                variant="outlined"
+                color="error"
+                size="small"
+                onClick={() => setRenewalRejectDialogOpen(true)}
+                sx={{ textTransform: 'none', fontWeight: 600, fontSize: FONT.small }}
+              >
+                Reject renewal
+              </Button>
+              <Button
+                variant="contained"
+                size="small"
+                onClick={() => setRenewalApproveDialogOpen(true)}
+                sx={{ backgroundColor: '#D97706', '&:hover': { backgroundColor: '#B45309' }, textTransform: 'none', fontWeight: 600, fontSize: FONT.small }}
+              >
+                Approve & Update Expiry
+              </Button>
+            </Box>
+          </Box>
+        )}
+
         {/* Section 4: Vehicle & License Credentials */}
         <Box sx={{ mb: 3.2 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2, mb: 1.6 }}>
@@ -1162,58 +1272,6 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
             />
           </Box>
         </Box>
-
-        {/* Section 4B: Pending Document Renewal Review (Rule 24.2) */}
-        {(driver.renewalStatus === 'Pending LGU Verification' || Boolean(driver.pendingLicenseExpiry || driver.pendingMtopExpiry)) && (
-          <Box sx={{ mb: 3.2, backgroundColor: '#FFFBEB', border: '1px solid #FCD34D', borderRadius: '12px', padding: '16px' }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.6 }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
-                <VerifiedUserIcon sx={{ color: '#D97706', fontSize: 16 }} />
-                <Typography sx={{ fontSize: FONT.small, fontWeight: 700, color: PAGE_TEXT.warning }}>
-                  Pending document renewal application
-                </Typography>
-              </Box>
-              <Chip label="Pending LGU Verification" size="small" sx={{ backgroundColor: '#FEF3C7', color: '#92400E', fontWeight: 600, fontSize: FONT.caption }} />
-            </Box>
-
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.6, mb: 2 }}>
-              {driver.pendingLicenseExpiry && (
-                <Box sx={{ backgroundColor: '#FFFFFF', p: 1.2, borderRadius: '8px', border: '1px solid #FDE68A' }}>
-                  <Typography sx={{ fontSize: FONT.caption, color: '#92400E', fontWeight: 600 }}>Proposed License Expiry</Typography>
-                  <Typography sx={{ fontSize: FONT.small, fontWeight: 700, color: '#1F2937' }}>{dateText(driver.pendingLicenseExpiry)}</Typography>
-                  <Typography sx={{ fontSize: FONT.caption, color: 'var(--mac-text-muted)' }}>Current: {dateText(driver.licenseExpiry)}</Typography>
-                </Box>
-              )}
-              {driver.pendingMtopExpiry && (
-                <Box sx={{ backgroundColor: '#FFFFFF', p: 1.2, borderRadius: '8px', border: '1px solid #FDE68A' }}>
-                  <Typography sx={{ fontSize: FONT.caption, color: '#92400E', fontWeight: 600 }}>Proposed MTOP Expiry</Typography>
-                  <Typography sx={{ fontSize: FONT.small, fontWeight: 700, color: '#1F2937' }}>{dateText(driver.pendingMtopExpiry)}</Typography>
-                  <Typography sx={{ fontSize: FONT.caption, color: 'var(--mac-text-muted)' }}>Current: {dateText(driver.mtopExpiry)}</Typography>
-                </Box>
-              )}
-            </Box>
-
-            <Box sx={{ display: 'flex', gap: 1.2, justifyContent: 'flex-end' }}>
-              <Button
-                variant="outlined"
-                color="error"
-                size="small"
-                onClick={() => setRenewalRejectDialogOpen(true)}
-                sx={{ textTransform: 'none', fontWeight: 600, fontSize: FONT.small }}
-              >
-                Reject renewal
-              </Button>
-              <Button
-                variant="contained"
-                size="small"
-                onClick={() => setRenewalApproveDialogOpen(true)}
-                sx={{ backgroundColor: '#D97706', '&:hover': { backgroundColor: '#B45309' }, textTransform: 'none', fontWeight: 600, fontSize: FONT.small }}
-              >
-                Approve & Update Expiry
-              </Button>
-            </Box>
-          </Box>
-        )}
 
         {/* Section 5: Verification Credentials */}
         <Box sx={{ mb: 1 }}>
@@ -1342,7 +1400,17 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
             </Box>
             <Box>
               <Typography sx={{ fontSize: FONT.small, color: 'var(--mac-text-muted)', mb: '3px' }}>TODA Stage 1 Endorsement</Typography>
-              <StatusBadge status={driver.todaVerificationStatus as any} />
+              {affiliations.length === 0 ? (
+                <StatusBadge status={driver.todaVerificationStatus as any} />
+              ) : (
+                affiliations.map((a) => (
+                  <Typography key={a.affiliationId} sx={{ fontSize: FONT.body, fontWeight: 600, color: 'var(--mac-text-primary)' }}>
+                    {a.todaStage === 'Endorsed'
+                      ? `Endorsed by ${a.todaName}${a.endorsedAt ? ` on ${dateText(a.endorsedAt)}` : ''}`
+                      : a.todaStage === 'Submitted' ? `Waiting for ${a.todaName}` : a.todaStage === 'Rejected' ? `Rejected by ${a.todaName}` : `Returned by ${a.todaName}`}
+                  </Typography>
+                ))
+              )}
             </Box>
             <Box>
               <Typography sx={{ fontSize: FONT.small, color: 'var(--mac-text-muted)', mb: '3px' }}>TODA Membership No.</Typography>
@@ -1820,12 +1888,18 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
         open={rejectDialogOpen}
         onClose={() => { setRejectDialogOpen(false); setTargetAffiliationId(null); }}
         title="Reject this driver application?"
-        message={`Disapprove Stage 2 LGU verification for "${driver.name}" (${decisionTodaLabel}). Only this TODA application is rejected; the driver's other TODA applications are not affected. Specify the reason for rejection or return for correction.`}
+        message={`Reject "${driver.name}" (${decisionTodaLabel}) only if the applicant is not eligible or the submission is falsified. For a document that only needs correcting, use Return for resubmission. The driver's other TODA applications are not affected.`}
         confirmLabel="Reject application"
         confirmVariant="danger"
+        options={[
+          { value: 'ineligible', label: 'The applicant is not eligible' },
+          { value: 'fraudulent', label: 'The submission is falsified' },
+        ]}
+        optionLabel="Ground for rejection"
         requireReason
-        reasonPlaceholder="Specify rejection reasons (e.g. Expired Professional License, Invalid MTOP)..."
-        onConfirm={handleRejectConfirm}
+        minReasonLength={10}
+        reasonPlaceholder="State what was found (at least 10 characters)"
+        onConfirm={(reason, ground) => handleRejectConfirm(reason, ground as 'ineligible' | 'fraudulent')}
       />
 
       <MacConfirmDialog
@@ -1889,6 +1963,10 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
         reasonPlaceholder="Specify reason for renewal rejection (e.g. illegible photocopy, mismatched validity)..."
         onConfirm={handleRenewalRejectConfirm}
       />
+
+      {renewalFile && (
+        <DocumentPreviewModal open onClose={() => setRenewalFile(null)} documentName={renewalFile.name} documentType="Sent by the driver as a renewal" url={renewalFile.url} />
+      )}
 
       {/* Document Inspection Popover */}
       {selectedDoc && (() => {

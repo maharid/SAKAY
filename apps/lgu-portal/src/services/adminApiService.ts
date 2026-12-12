@@ -873,6 +873,26 @@ export async function fetchDrivers(filters?: { status?: string; toda?: string })
     const statusByDriver = new Map<string, ApplicationStatus>();
     // drivers with an application still waiting past the 5-day review period (Rule 3.7)
     const overdueDriverIds = new Set<string>();
+    // numbers an application shares with another driver (the open DUPLICATE_* review flags the database raises), per driver
+    const duplicatesByDriver = new Map<string, { kind: 'license' | 'plate' | 'franchise'; number: string; otherId: string }[]>();
+    try {
+      const { data: dupRows } = await supabase
+        .from('admin_review_flag')
+        .select('flag_type, subject_id, details')
+        .in('flag_type', ['DUPLICATE_LICENSE', 'DUPLICATE_PLATE', 'DUPLICATE_MTOP'])
+        .in('status', ['Open', 'Under Review']);
+      for (const f of (dupRows || []) as any[]) {
+        const list = duplicatesByDriver.get(String(f.subject_id)) || [];
+        list.push({
+          kind: f.flag_type === 'DUPLICATE_LICENSE' ? 'license' : f.flag_type === 'DUPLICATE_PLATE' ? 'plate' : 'franchise',
+          number: String(f.details?.number ?? ''),
+          otherId: String(f.details?.conflicting_driver_id ?? ''),
+        });
+        duplicatesByDriver.set(String(f.subject_id), list);
+      }
+    } catch (dupErr) {
+      console.warn('[adminApiService] fetchDrivers duplicate flag note:', dupErr);
+    }
     try {
       const { data: affRows } = await supabase
         .from('driver_toda_affiliation')
@@ -961,6 +981,7 @@ export async function fetchDrivers(filters?: { status?: string; toda?: string })
           lguStage: a.lgu_verification_status,
           isActive: Boolean(a.is_active_selection),
           rosterMismatchOpen: openRosterFlags.has(String(a.affiliation_id)),
+          endorsedAt: a.toda_endorsed_at || undefined,
         });
         affByDriver.set(a.driver_id, list);
       }
@@ -1066,6 +1087,14 @@ export async function fetchDrivers(filters?: { status?: string; toda?: string })
     const { data: todas } = await supabase.from('toda').select('toda_id, toda_name, toda_acronym, barangay');
     const todaMap = new Map((todas || []).map((t: any) => [t.toda_id, t]));
     const todaEndorsedSet = new Set(todaEndorsedDriverIds);
+
+    // the names of the drivers a duplicated number points to
+    const otherIds = [...new Set([...duplicatesByDriver.values()].flat().map((f) => f.otherId).filter(Boolean))];
+    const otherNames = new Map<string, string>();
+    if (otherIds.length > 0) {
+      const { data: others } = await supabase.from('driver').select('driver_id, full_name').in('driver_id', otherIds);
+      for (const o of (others || []) as any[]) otherNames.set(o.driver_id, o.full_name);
+    }
 
     return await Promise.all(data.map(async (d: any) => {
       const todaInfo = d.toda || todaMap.get(d.toda_id);
@@ -1192,6 +1221,14 @@ export async function fetchDrivers(filters?: { status?: string; toda?: string })
         resolveStorageDocUrl('mtop-permits', tricyclePath, 'driver-licenses'),
         resolveStorageDocUrl('driver-selfies', selfiePath, 'driver-licenses'),
       ]);
+      // a renewal the driver sent and the LGU has not decided (Rule 24.2), with the renewed files
+      const renewalWaiting = verif?.renewal_status === 'Pending LGU Verification';
+      const [pendingLicUrl, pendingMtopUrl] = renewalWaiting
+        ? await Promise.all([
+            resolveStorageDocUrl('driver-licenses', verif?.pending_license_photo_url),
+            resolveStorageDocUrl('mtop-permits', verif?.pending_mtop_photo_url, 'driver-licenses'),
+          ])
+        : [null, null];
 
         const documents = [
           {
@@ -1270,6 +1307,12 @@ export async function fetchDrivers(filters?: { status?: string; toda?: string })
           disqualificationReason: d.disqualification_reason || undefined,
           isResubmitted,
           isOverdue5Days: overdueDriverIds.has(d.driver_id),
+          duplicateFlags: (duplicatesByDriver.get(d.driver_id) || []).map((f) => ({ kind: f.kind, number: f.number, otherDriverName: otherNames.get(f.otherId) || 'a driver no longer on record' })),
+          renewalStatus: verif?.renewal_status || undefined,
+          pendingLicenseExpiry: (renewalWaiting && verif?.pending_license_expiry) || undefined,
+          pendingMtopExpiry: (renewalWaiting && verif?.pending_mtop_expiry) || undefined,
+          pendingLicensePhotoUrl: pendingLicUrl || undefined,
+          pendingMtopPhotoUrl: pendingMtopUrl || undefined,
           selfDeactivatedAt: d.self_deactivated_at || undefined,
           resubmittedAt: reviewStatus?.resubmittedAt || undefined,
           documents,
@@ -1370,7 +1413,7 @@ export async function verifyDriver(driverId: string, franchiseNumber?: string, a
 }
 
 /** Rejects ONE TODA application. The driver is rejected as a whole only when no other application of theirs is left alive. */
-export async function rejectDriver(driverId: string, reason: string, notes?: string, affiliationId?: string) {
+export async function rejectDriver(driverId: string, reason: string, notes?: string, affiliationId?: string, category?: 'ineligible' | 'fraudulent') {
   console.log('[adminApiService] Rejecting driver application:', driverId, affiliationId ? `(affiliation ${affiliationId})` : '');
   try {
     const targetId = await resolveLguAffiliationId(driverId, affiliationId);
@@ -1378,7 +1421,7 @@ export async function rejectDriver(driverId: string, reason: string, notes?: str
 
     const { data, error } = await supabase.rpc('reject_driver_affiliation', {
       p_affiliation_id: targetId,
-      p_reason_category: lguRejectionCategoryOf(reason),
+      p_reason_category: category ?? lguRejectionCategoryOf(reason),
       p_notes: finalComment,
     });
     if (error) throw new Error(error.message);

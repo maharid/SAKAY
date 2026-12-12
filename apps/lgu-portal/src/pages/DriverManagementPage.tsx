@@ -12,6 +12,31 @@ import { fetchDrivers, isAwaitingLgu } from '../services/adminApiService';
 import { FONT } from '../styles/density';
 import { PAGE_TEXT, rowActionSx } from '../styles/pageTheme';
 
+/** A licence or MTOP counts as expiring this many days before its date (the same window as a TODA's clearance) */
+const EXPIRING_DAYS = 30;
+
+type ExpiryState = 'expired' | 'expiring' | 'ok' | 'none';
+
+const expiryState = (value?: string): ExpiryState => {
+  if (!value) return 'none';
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+  const days = Math.round((Date.parse(value.slice(0, 10)) - Date.parse(today)) / 86_400_000);
+  return days < 0 ? 'expired' : days <= EXPIRING_DAYS ? 'expiring' : 'ok';
+};
+
+const needsExpiryLook = (d: DriverRecord) => [d.licenseExpiry, d.mtopExpiry].some((v) => ['expired', 'expiring'].includes(expiryState(v)));
+
+const ExpiryLine: React.FC<{ label: string; value?: string }> = ({ label, value }) => {
+  const state = expiryState(value);
+  const date = value ? new Date(`${value.slice(0, 10)}T00:00:00+08:00`).toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' }) : 'Not recorded';
+  const colour = state === 'expired' ? PAGE_TEXT.danger : state === 'expiring' ? PAGE_TEXT.warning : PAGE_TEXT.secondary;
+  return (
+    <Typography sx={{ fontSize: FONT.small, color: colour, fontWeight: state === 'expired' || state === 'expiring' ? 700 : 400, whiteSpace: 'nowrap' }}>
+      {label}: {date}{state === 'expired' ? ' (expired)' : state === 'expiring' ? ' (soon)' : ''}
+    </Typography>
+  );
+};
+
 /**
  * ============================================================================
  * DRIVER MANAGEMENT PAGE COMPONENT
@@ -76,6 +101,9 @@ export const DriverManagementPage: React.FC = () => {
       verificationFilter === 'All' ||
       (verificationFilter === 'Overdue' ? Boolean(d.isOverdue5Days) : false) ||
       (verificationFilter === 'Waiting' ? (d.affiliations ?? []).some((a) => isAwaitingLgu(a.todaStage, a.lguStage)) : false) ||
+      (verificationFilter === 'Expiry' ? needsExpiryLook(d) : false) ||
+      (verificationFilter === 'Renewal' ? d.renewalStatus === 'Pending LGU Verification' : false) ||
+      (verificationFilter === 'Duplicate' ? (d.duplicateFlags ?? []).length > 0 : false) ||
       (verificationFilter === 'Resubmitted' || verificationFilter === 'Resubmitted (Awaiting Review)'
         ? (Boolean(d.isResubmitted) || d.verificationStatus === 'Resubmitted (Awaiting Review)')
         : verificationFilter === 'Pending'
@@ -91,6 +119,9 @@ export const DriverManagementPage: React.FC = () => {
     { label: 'Resubmitted (Awaiting Review)', value: 'Resubmitted' },
     { label: 'Waiting for the LGU', value: 'Waiting' },
     { label: 'Overdue (over 5 days)', value: 'Overdue' },
+    { label: 'Duplicate numbers', value: 'Duplicate' },
+    { label: 'License or MTOP expiring or expired', value: 'Expiry' },
+    { label: 'Renewal to review', value: 'Renewal' },
     { label: 'Endorsed to LGU', value: 'Endorsed to LGU' },
     { label: 'Resubmission Required', value: 'Resubmission Required' },
     { label: 'Verified', value: 'Verified' },
@@ -158,11 +189,12 @@ export const DriverManagementPage: React.FC = () => {
       {/* 2. The drivers */}
       <DataTableCard
         label="Drivers"
-        minWidth={940}
+        minWidth={1100}
         columns={[
           { label: 'Driver' },
           { label: 'TODA' },
           { label: 'Franchise and plate' },
+          { label: 'Valid until' },
           { label: 'Online' },
           { label: 'Verification' },
           { label: 'Account' },
@@ -171,7 +203,7 @@ export const DriverManagementPage: React.FC = () => {
       >
         <TableBody>
           {isLoading ? (
-            <DataTableMessageRow colSpan={7} kind="loading" loadingText="Loading drivers..." />
+            <DataTableMessageRow colSpan={8} kind="loading" loadingText="Loading drivers..." />
           ) : filteredDrivers.length > 0 ? (
             filteredDrivers.map((driver) => (
               <TableRow key={driver.id}>
@@ -185,6 +217,10 @@ export const DriverManagementPage: React.FC = () => {
                   <CellStack primary={`MTOP ${driver.mtopNo}`} secondary={`Plate ${driver.vehiclePlate}`} />
                 </TableCell>
                 <TableCell>
+                  <ExpiryLine label="License" value={driver.licenseExpiry} />
+                  <ExpiryLine label="MTOP" value={driver.mtopExpiry} />
+                </TableCell>
+                <TableCell>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <Box aria-hidden sx={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: driver.onlineStatus === 'Online' ? '#34A853' : '#9AA0A6' }} />
                     <Typography sx={{ fontSize: FONT.body, color: PAGE_TEXT.secondary }}>{driver.onlineStatus}</Typography>
@@ -195,6 +231,8 @@ export const DriverManagementPage: React.FC = () => {
                     <StatusBadge status={driver.verificationStatus as any} />
                     {driver.isResubmitted && <FlagTag label="Resubmitted" tone="warning" />}
                     {driver.isOverdue5Days && <FlagTag label="Overdue (over 5 days)" tone="danger" />}
+                    {(driver.duplicateFlags ?? []).length > 0 && <FlagTag label="Duplicate number" tone="danger" />}
+                    {driver.renewalStatus === 'Pending LGU Verification' && <FlagTag label="Renewal to review" tone="warning" />}
                   </Box>
                 </TableCell>
                 <TableCell>
@@ -209,7 +247,7 @@ export const DriverManagementPage: React.FC = () => {
             ))
           ) : (
             <DataTableMessageRow
-              colSpan={7}
+              colSpan={8}
               kind={drivers.length > 0 ? 'noResults' : 'empty'}
               title={drivers.length > 0 ? 'No drivers match' : 'No drivers registered yet'}
               hint={

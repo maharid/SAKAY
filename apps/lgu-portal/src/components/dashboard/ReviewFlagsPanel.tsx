@@ -36,6 +36,7 @@ export const ReviewFlagsPanel: React.FC<ReviewFlagsPanelProps> = ({ limit, seeMo
   const [flagDialogOpen, setFlagDialogOpen] = useState(false);
   const [flagError, setFlagError] = useState<string | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
+  const [namesRead, setNamesRead] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -44,7 +45,9 @@ export const ReviewFlagsPanel: React.FC<ReviewFlagsPanelProps> = ({ limit, seeMo
         if (!isMounted) return;
         setAdminFlags(flags || []);
         void fetchFlagSubjectNames(flags || []).then((n) => {
-          if (isMounted) setNames(n);
+          if (!isMounted) return;
+          setNames(n);
+          setNamesRead(true);
         });
       })
       .catch((err) => {
@@ -180,12 +183,12 @@ export const ReviewFlagsPanel: React.FC<ReviewFlagsPanelProps> = ({ limit, seeMo
 
   if (listed.length === 0 && !showWhenEmpty) return <>{null}</>;
 
-  // "Driver Juan Dela Cruz" instead of "driver: d9086699-..."; a subject whose name could not be read keeps a short id
+  // "Driver Juan Dela Cruz" instead of "driver: d9086699-..."; a subject whose record was removed says so
   const subjectLine = (flag: { subject_type?: string | null; subject_id?: string | null }) => {
     const kind = String(flag.subject_type ?? '').toLowerCase();
     const label = kind === 'toda' ? 'TODA' : kind === 'driver_application' ? 'Applicant' : kind ? kind.charAt(0).toUpperCase() + kind.slice(1).replace(/_/g, ' ') : 'Record';
     const name = flag.subject_id ? names[String(flag.subject_id)] : undefined;
-    return name ? `${label} ${name}` : `${label} ${String(flag.subject_id ?? '').slice(0, 8)}`;
+    return name ? `${label} ${name}` : namesRead ? `${label} account no longer on record` : label;
   };
 
   return (

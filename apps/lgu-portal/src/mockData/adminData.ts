@@ -161,6 +161,15 @@ export interface DriverAffiliationRecord {
   isActive: boolean;
   /** An open Roster Mismatch flag (Rule 2.4): the applicant is not on the TODA's master roster. Approving needs a written reason. */
   rosterMismatchOpen?: boolean;
+  /** When the TODA endorsed it */
+  endorsedAt?: string;
+}
+
+/** A number on this application that another driver already has (Rule 3.2): for the LGU to verify by hand */
+export interface DuplicateNumberFlag {
+  kind: 'license' | 'plate' | 'franchise';
+  number: string;
+  otherDriverName: string;
 }
 
 export interface DriverRecord {
@@ -192,6 +201,7 @@ export interface DriverRecord {
   phone: string;
   barangay: string;
   isOverdue5Days?: boolean;
+  duplicateFlags?: DuplicateNumberFlag[];
   renewalStatus?: 'Pending LGU Verification' | 'Approved' | 'Rejected' | 'None';
   pendingLicenseExpiry?: string;
   pendingMtopExpiry?: string;
