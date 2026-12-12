@@ -1060,7 +1060,8 @@ export async function fetchDrivers(filters?: { status?: string; toda?: string })
     for (const d of endorsedData) {
       if (!mergedMap.has(d.driver_id)) mergedMap.set(d.driver_id, d);
     }
-    let data = Array.from(mergedMap.values());
+    // a fixed order, newest registration first: without one the database returns a changed row somewhere else, so the list reshuffled after every decision
+    let data = Array.from(mergedMap.values()).sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')) || String(a.full_name ?? '').localeCompare(String(b.full_name ?? '')));
 
     // Apply status filter
     if (filters?.status && filters.status !== 'All') {
