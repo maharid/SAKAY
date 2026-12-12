@@ -5,6 +5,7 @@ import { Box, Button, TableBody, TableCell, TableRow, Typography } from '@mui/ma
 import { DriverRecord } from '../mockData/adminData';
 import { FilterToolbar, FilterOption } from '../components/admin/FilterToolbar';
 import { StatusBadge } from '../components/common/StatusBadge';
+import { StatStrip } from '../components/common/StatStrip';
 import { DriverDetailModal } from '../components/admin/DriverDetailModal';
 import { CellStack, DataTableCard, DataTableMessageRow, FlagTag, PersonCell } from '../components/common/DataTable';
 import { fetchDrivers } from '../services/adminApiService';
@@ -106,8 +107,21 @@ export const DriverManagementPage: React.FC = () => {
     setSelectedDriver(updatedDriver);
   };
 
+  // the totals the Dashboard's "Verified drivers" figure opens (all accounts, whatever the search and filters below show)
+  const showCount = (n: number) => (isLoading ? '…' : n);
+  const activeAccounts = drivers.filter((d) => d.accountStatus === 'Active').length;
+
   return (
     <Box sx={{ maxWidth: 1600, margin: '0 auto', pb: 4.8 }}>
+      <StatStrip
+        label="Driver accounts"
+        stats={[
+          { key: 'all', label: 'Registered drivers', value: showCount(drivers.length), note: 'Every driver account' },
+          { key: 'active', label: 'Active accounts', value: showCount(activeAccounts), tone: 'success', note: 'Verified by the LGU' },
+          { key: 'inactive', label: 'Inactive accounts', value: showCount(drivers.length - activeAccounts), note: 'Not yet verified, rejected, suspended or deactivated' },
+        ]}
+      />
+
       {/* 1. Search and filters */}
       <FilterToolbar
         searchQuery={searchQuery}

@@ -5,6 +5,7 @@ import { Box, Button, TableBody, TableCell, TableRow, Typography } from '@mui/ma
 import { AccreditedTodaRecord } from '../mockData/adminData';
 import { FilterToolbar, FilterOption } from '../components/admin/FilterToolbar';
 import { StatusBadge } from '../components/common/StatusBadge';
+import { StatStrip } from '../components/common/StatStrip';
 import { TodaDetailModal } from '../components/admin/TodaDetailModal';
 import { CellStack, DataTableCard, DataTableMessageRow, FlagTag } from '../components/common/DataTable';
 import { fetchAccreditedTodas } from '../services/adminApiService';
@@ -93,8 +94,21 @@ export const AccreditedTodasPage: React.FC = () => {
     { label: 'Large (over 50 units)', value: 'Large' },
   ];
 
+  // the totals the Dashboard's "Accredited TODAs" figure opens (the whole registry, whatever the search and filters below show)
+  const showCount = (n: number) => (isLoading ? '…' : n);
+  const suspendedTodas = todas.filter((t) => t.status === 'Suspended').length;
+
   return (
     <Box sx={{ maxWidth: 1600, margin: '0 auto', pb: 4.8 }}>
+      <StatStrip
+        label="Accredited TODA totals"
+        stats={[
+          { key: 'all', label: 'Accredited TODAs', value: showCount(todas.length), note: 'Every TODA in the registry' },
+          { key: 'active', label: 'Active', value: showCount(todas.length - suspendedTodas), tone: 'success', note: 'Drivers can take bookings' },
+          { key: 'suspended', label: 'Suspended', value: showCount(suspendedTodas), note: 'Platform participation suspended' },
+        ]}
+      />
+
       {/* 1. Search and filters */}
       <FilterToolbar
         searchQuery={searchQuery}

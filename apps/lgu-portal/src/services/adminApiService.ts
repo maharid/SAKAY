@@ -82,7 +82,7 @@ export interface DashboardStats {
   kpis: {
     passengers: { total: number; active: number; inactive: number };
     drivers: { total: number; active: number; inactive: number };
-    todas: { total: number; pendingReview: number };
+    todas: { total: number; suspended: number; pendingReview: number };
     trips: { total: number; ongoing: number; allBookings: number; cancelled: number };
     verifications: { pending: number; overdue5Days: number };
     incidents: { open: number; total: number; resolved: number };
@@ -178,8 +178,11 @@ export async function fetchDashboardStats(): Promise<DashboardStats> {
     const suspendedD = driversSuspended.count || 0;
 
     const allTodas = todasRes.data || [];
-    const activeTodas = allTodas.filter((t: any) => (t.toda_status || t.account_status) === 'Active');
-    const pendingTodas = allTodas.filter((t: any) => (t.toda_status || t.account_status) !== 'Active');
+    const todaStatusOf = (t: any): string => t.toda_status || t.account_status || 'Pending Verification';
+    const activeTodas = allTodas.filter((t: any) => ['Active', 'Approved'].includes(todaStatusOf(t)));
+    const suspendedTodas = allTodas.filter((t: any) => todaStatusOf(t) === 'Suspended');
+    // waiting for the LGU: a new or resubmitted application only (a suspended, declined or returned TODA is not waiting)
+    const pendingTodas = allTodas.filter((t: any) => ['Pending', 'Pending Verification', 'Under Review'].includes(todaStatusOf(t)));
     const overdueTodas = pendingTodas.filter((t: any) => t.created_at && (Date.now() - new Date(t.created_at).getTime() > 5 * 24 * 60 * 60 * 1000));
 
     const totalB = bookingsTotal.count || 0;
@@ -213,7 +216,7 @@ export async function fetchDashboardStats(): Promise<DashboardStats> {
       submittedDate: toda.created_at
         ? new Date(toda.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
         : 'Recent',
-      status: (toda.toda_status || toda.account_status) === 'Active' ? 'Approved' : (toda.toda_status || toda.account_status) === 'Deactivated' ? 'Declined' : 'Pending',
+      status: ['Active', 'Approved', 'Suspended'].includes(todaStatusOf(toda)) ? 'Approved' : todaStatusOf(toda) === 'Deactivated' ? 'Declined' : 'Pending',
       representative: toda.president_name || 'TODA Officer',
       memberCount: toda.registered_tricycle_count || toda.active_driver_count || 0,
     }));
@@ -254,7 +257,8 @@ export async function fetchDashboardStats(): Promise<DashboardStats> {
           inactive: Math.max(0, totalD - verifiedD),
         },
         todas: {
-          total: activeTodas.length,
+          total: activeTodas.length + suspendedTodas.length,
+          suspended: suspendedTodas.length,
           pendingReview: pendingTodas.length,
         },
         trips: {
@@ -292,7 +296,7 @@ export async function fetchDashboardStats(): Promise<DashboardStats> {
       kpis: {
         passengers: { total: 0, active: 0, inactive: 0 },
         drivers: { total: 0, active: 0, inactive: 0 },
-        todas: { total: 0, pendingReview: 0 },
+        todas: { total: 0, suspended: 0, pendingReview: 0 },
         trips: { total: 0, ongoing: 0, allBookings: 0, cancelled: 0 },
         verifications: { pending: 0, overdue5Days: 0 },
         incidents: { open: 0, total: 0, resolved: 0 },
@@ -426,7 +430,8 @@ export async function fetchTodaApplications(): Promise<TodaApplicationRecord[]> 
       const docs = await todaDocumentsOf(row);
 
       const rawStatus = row.toda_status || row.account_status || row.status || 'Pending';
-      const currentStatus = (rawStatus === 'Active' || rawStatus === 'Approved') ? 'Approved' : rawStatus;
+      // a suspended TODA is already accredited (it is handled under Accredited TODAs), not an application that waits
+      const currentStatus = (rawStatus === 'Active' || rawStatus === 'Approved' || rawStatus === 'Suspended') ? 'Approved' : rawStatus;
       const normalizedStatus =
         currentStatus === 'Approved'
           ? 'Approved'
@@ -979,7 +984,7 @@ export async function fetchDrivers(filters?: { status?: string; toda?: string })
     }
 
     // STRICT LGU FILTERING: Only show drivers that have TODA endorsement or are in final stages
-    const allowedStatuses = ['TODA Approved', 'TODA Endorsed', 'Endorsed to LGU', 'LGU Approved', 'Active', 'Verified', 'Rejected', 'Suspended', 'Resubmission Required', 'Pending Verification', 'Pending'];
+    const allowedStatuses = ['TODA Approved', 'TODA Endorsed', 'Endorsed to LGU', 'LGU Approved', 'Active', 'Verified', 'Rejected', 'Suspended', 'Deactivated', 'Resubmission Required', 'Pending Verification', 'Pending'];
 
     // Fetch drivers in two queries: by account_status AND by TODA-endorsed IDs, merge results
     const [mainRes, endorsedRes] = await Promise.all([

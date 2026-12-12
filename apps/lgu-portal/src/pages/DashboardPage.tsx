@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Box, CircularProgress } from '@mui/material';
+import { Box, CircularProgress, Typography } from '@mui/material';
 import { fetchAllSupportTickets } from '@sakay/shared';
 
 import { WelcomeHeader } from '../components/layout/WelcomeHeader';
@@ -14,7 +14,8 @@ import { RecentTodaApplicationsCard } from '../components/dashboard/RecentTodaAp
 import { fetchDashboardStats, DashboardStats, fetchFareDisputes, fetchBookingTrend } from '../services/adminApiService';
 import type { BookingTrend } from '../services/adminApiService';
 import { supabase } from '../services/supabaseClient';
-import { SPACE } from '../styles/density';
+import { FONT, SPACE } from '../styles/density';
+import { PAGE_TEXT } from '../styles/pageTheme';
 
 export const DashboardPage: React.FC = () => {
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -73,7 +74,7 @@ export const DashboardPage: React.FC = () => {
   const kpis = stats?.kpis || {
     passengers: { total: 0, active: 0, inactive: 0 },
     drivers: { total: 0, active: 0, inactive: 0 },
-    todas: { total: 0, pendingReview: 0 },
+    todas: { total: 0, suspended: 0, pendingReview: 0 },
     trips: { total: 0, ongoing: 0, allBookings: 0, cancelled: 0 },
     verifications: { pending: 0, overdue5Days: 0 },
     incidents: { open: 0, total: 0, resolved: 0 },
@@ -85,16 +86,18 @@ export const DashboardPage: React.FC = () => {
   // the number while the page is still reading it, then the figure
   const figure = (n: number) => (isLoading ? <CircularProgress size={24} aria-label="Loading" sx={{ color: 'var(--sakay-orange)' }} /> : n.toLocaleString());
 
-  // Four numbers, the ones that ask for work first. Totals that are only counts (passengers, accredited TODAs) are on their own pages; the driver breakdown is
-  // on Drivers. Each number opens the screen that lists those records.
+  // Six numbers: the three that ask for work, then the three registries. Each one opens the screen that lists those records, and its call to action says what is
+  // there (panel comment: the breakdowns behind a figure are not visible until it is clicked, so the cell has to say so).
+  const driversWaiting = kpis.verifications.pending - kpis.todas.pendingReview;
   const statItems: StatItem[] = [
     {
       key: 'verifications',
       label: 'Waiting for verification',
       value: figure(kpis.verifications.pending),
       tone: kpis.verifications.pending > 0 ? 'brand' : 'neutral',
-      note: isLoading ? undefined : `${kpis.todas.pendingReview} TODA, ${kpis.verifications.pending - kpis.todas.pendingReview} drivers`,
-      to: '/toda-applications',
+      note: isLoading ? undefined : `${kpis.todas.pendingReview} TODA, ${driversWaiting} drivers`,
+      to: kpis.todas.pendingReview === 0 && driversWaiting > 0 ? '/drivers' : '/toda-applications',
+      cta: 'View pending applications',
     },
     {
       key: 'incidents',
@@ -103,6 +106,7 @@ export const DashboardPage: React.FC = () => {
       tone: kpis.incidents.open > 0 ? 'danger' : 'neutral',
       note: isLoading ? undefined : `${kpis.incidents.total} reports in all`,
       to: '/incident-reports',
+      cta: 'View open and resolved incidents',
     },
     {
       key: 'trips',
@@ -110,6 +114,7 @@ export const DashboardPage: React.FC = () => {
       value: figure(kpis.trips.ongoing),
       note: isLoading ? undefined : `${kpis.trips.total.toLocaleString()} completed in all`,
       to: '/live-trips',
+      cta: 'View completed, ongoing and cancelled trips',
     },
     {
       key: 'drivers',
@@ -117,6 +122,23 @@ export const DashboardPage: React.FC = () => {
       value: figure(kpis.drivers.active),
       note: isLoading ? undefined : `${kpis.drivers.total} registered`,
       to: '/drivers',
+      cta: 'View active and inactive drivers',
+    },
+    {
+      key: 'passengers',
+      label: 'Registered passengers',
+      value: figure(kpis.passengers.total),
+      note: 'Passenger accounts',
+      to: '/passengers',
+      cta: 'View active and inactive passengers',
+    },
+    {
+      key: 'todas',
+      label: 'Accredited TODAs',
+      value: figure(kpis.todas.total),
+      note: isLoading ? undefined : `${kpis.todas.suspended} suspended`,
+      to: '/accredited-todas',
+      cta: 'View accredited TODAs',
     },
   ];
 
@@ -166,7 +188,10 @@ export const DashboardPage: React.FC = () => {
       <AttentionList items={attention} />
 
       {/* The key numbers: each one opens the screen that lists those records */}
-      <StatStrip stats={statItems} />
+      <Typography sx={{ fontSize: FONT.body, color: PAGE_TEXT.secondary, mb: '8px' }}>
+        Click any figure to view the full records and totals behind it.
+      </Typography>
+      <StatStrip stats={statItems} minCellWidth={210} />
 
       {/* What waits for a decision, and what just happened: previews of three, each card with ONE way to its full page */}
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' }, gap: SPACE.gapLarge, mb: SPACE.gapLarge, alignItems: 'stretch' }}>

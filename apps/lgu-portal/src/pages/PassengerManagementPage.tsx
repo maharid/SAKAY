@@ -6,6 +6,7 @@ import ShieldIcon from '@mui/icons-material/Shield';
 import { PassengerRecord } from '../mockData/adminData';
 import { FilterToolbar, FilterOption } from '../components/admin/FilterToolbar';
 import { StatusBadge } from '../components/common/StatusBadge';
+import { StatStrip } from '../components/common/StatStrip';
 import { MacCenterModal } from '../components/admin/MacCenterModal';
 import { MacConfirmDialog } from '../components/admin/MacConfirmDialog';
 import { CloseAccountButton, VoidStrikeButton } from '../components/admin/AccountSanctionActions';
@@ -199,8 +200,21 @@ export const PassengerManagementPage: React.FC = () => {
 
   const strikeLevel = getStrikeLevel(activeStrikes);
 
+  // the totals the Dashboard's "Registered passengers" figure opens (all accounts, whatever the search and filters below show)
+  const showCount = (n: number) => (isLoading ? '…' : n);
+  const activeAccounts = passengers.filter((p) => p.accountStatus === 'Active').length;
+
   return (
     <Box sx={{ maxWidth: 1600, margin: '0 auto', pb: 4.8 }}>
+      <StatStrip
+        label="Passenger accounts"
+        stats={[
+          { key: 'all', label: 'Registered passengers', value: showCount(passengers.length), note: 'Every passenger account' },
+          { key: 'active', label: 'Active accounts', value: showCount(activeAccounts), tone: 'success', note: 'Able to book a ride' },
+          { key: 'inactive', label: 'Inactive accounts', value: showCount(passengers.length - activeAccounts), note: 'Waiting for OTP, suspended or deactivated' },
+        ]}
+      />
+
       {/* 1. Search and filters */}
       <FilterToolbar
         searchQuery={searchQuery}
