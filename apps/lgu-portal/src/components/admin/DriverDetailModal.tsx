@@ -2141,7 +2141,8 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
       </Dialog>
 
       {/* Snackbar Alert */}
-      <SakayToast message={snackbarMsg} autoHideDuration={4000} onClose={() => setSnackbarMsg(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }} />
+      {/* bottom left: at the centre it sat on top of this window's own buttons, so a click on Return or Approve right after an action hit the toast */}
+      <SakayToast message={snackbarMsg} autoHideDuration={4000} onClose={() => setSnackbarMsg(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }} />
       <MacConfirmDialog
         open={reapplyTarget !== null}
         onClose={() => setReapplyTarget(null)}
