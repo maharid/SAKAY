@@ -2068,7 +2068,7 @@ export async function fetchIncidents(): Promise<IncidentReportRecord[]> {
           tripId: i.booking_id || 'N/A',
           reportedBy: (i.reported_by as any) || 'Passenger',
           reporterName: i.reported_by === 'Driver' ? (i.driver?.full_name || 'Driver') : i.reported_by === 'System' ? 'SAKAY (recorded by the system)' : (i.passenger?.full_name || 'Passenger'),
-          driverName: i.driver?.full_name || 'Driver',
+          driverName: i.driver?.full_name || (i.driver_id ? 'Driver' : 'No driver on record'),
           todaName: i.driver?.toda?.toda_name || 'N/A',
           vehiclePlate: i.driver?.plate_number || 'N/A',
           passengerName: i.passenger?.full_name || 'Passenger',

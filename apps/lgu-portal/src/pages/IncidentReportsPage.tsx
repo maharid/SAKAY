@@ -255,7 +255,7 @@ export const IncidentReportsPage: React.FC = () => {
                   )}
                 </TableCell>
                 <TableCell>
-                  <CellStack primary={inc.driverName} secondary={inc.todaName} />
+                  <CellStack primary={inc.driverName} secondary={inc.todaName === 'N/A' ? undefined : inc.todaName} />
                 </TableCell>
                 <TableCell>
                   <CellStack primary={inc.reporterName} secondary={inc.reportedBy} />
