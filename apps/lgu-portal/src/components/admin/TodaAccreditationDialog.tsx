@@ -28,6 +28,10 @@ interface TodaAccreditationDialogProps {
 const manilaDay = (offsetDays = 0): string =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + offsetDays * 86_400_000));
 
+/** "December 1, 2026" from a calendar day (YYYY-MM-DD) */
+const longDay = (day: string): string =>
+  new Date(`${day.slice(0, 10)}T00:00:00+08:00`).toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'long', day: 'numeric', year: 'numeric' });
+
 /**
  * Rule 2.1 / checklist A2.5, A2.8: the LGU Administrator reads the Barangay Clearance and types its certificate number and the date it is valid until. Nothing is made up
  * on the way: a missing number or date, a date that is not in the future, or a TODA with no clearance on file cannot be saved.
@@ -55,6 +59,8 @@ export const TodaAccreditationDialog: React.FC<TodaAccreditationDialogProps> = (
     : !validUntil ? 'Enter the date the Barangay Clearance is valid until.'
     : validUntil < tomorrow ? 'The Barangay Clearance must be valid beyond today.'
     : null;
+  // said on screen, not only by a greyed-out button: the date read on the document (or the one the TODA states) has passed
+  const expiredOn = validUntil && validUntil < tomorrow ? validUntil : !validUntil && declaredValidUntil && declaredValidUntil < tomorrow ? declaredValidUntil : null;
 
   const submit = async () => {
     if (problem || busy || !hasClearance) return;
@@ -112,12 +118,17 @@ export const TodaAccreditationDialog: React.FC<TodaAccreditationDialogProps> = (
             label="Valid until"
             value={validUntil}
             onChange={setValidUntil}
-            min={tomorrow}
             disabled={!hasClearance}
-            helperText={declaredValidUntil ? `The TODA states ${declaredValidUntil}. Correct it if the clearance differs.` : 'The TODA stated no date: read it from the clearance.'}
+            helperText={declaredValidUntil ? `The TODA states ${longDay(declaredValidUntil)}. Correct it if the clearance differs.` : 'The TODA stated no date: read it from the clearance.'}
             sx={{ '& .MuiOutlinedInput-root': { borderRadius: '10px' } }}
           />
         </Box>
+        {hasClearance && expiredOn && (
+          <Alert severity="error" sx={{ borderRadius: '10px' }}>
+            The Barangay Clearance {validUntil ? 'expired' : 'is stated to have expired'} on {longDay(expiredOn)}. An expired clearance cannot be {mode === 'approve' ? 'approved. Return the application for correction so the TODA uploads a current one.' : 'recorded as a renewal.'}
+          </Alert>
+        )}
+
         <TextField
           fullWidth
           multiline

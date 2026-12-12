@@ -170,7 +170,7 @@ export const TodaDetailModal: React.FC<TodaDetailModalProps> = ({ open, onClose,
               </Button>
             }
           >
-            It was valid until <b>{toda.barangayClearanceExpiry}</b>. {toda.registeredDrivers === 1 ? 'The verified driver' : `The ${toda.registeredDrivers} verified drivers`} of this TODA cannot go Online or take bookings until the renewal is recorded.
+            It was valid until <b>{toda.barangayClearanceExpiry}</b>. {toda.registeredDrivers === 0 ? 'Drivers' : toda.registeredDrivers === 1 ? 'The verified driver' : `The ${toda.registeredDrivers} verified drivers`} of this TODA cannot go Online or take bookings until the renewal is recorded.
           </PageNotice>
         )}
 
@@ -280,7 +280,7 @@ export const TodaDetailModal: React.FC<TodaDetailModalProps> = ({ open, onClose,
             {toda.renewalSubmittedAt && (
               <Typography sx={{ fontSize: FONT.body, fontWeight: 600, color: PAGE_TEXT.warning, mt: '12px', backgroundColor: '#FFFBEB', border: '1px solid #FCD34D', borderRadius: '8px', p: '8px 12px', lineHeight: 1.5 }}>
                 The TODA sent a renewed Barangay Clearance on {new Date(toda.renewalSubmittedAt).toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' })}
-                {toda.declaredClearanceValidUntil ? `, stating it is valid until ${toda.declaredClearanceValidUntil}` : ''}. Open it with View, then press Record renewal and enter the certificate number and the date you read on it.
+                {toda.declaredClearanceValidUntil ? `, stating it is valid until ${formatCalendarDate(toda.declaredClearanceValidUntil)}` : ''}. Open it with View, then press Record renewal and enter the certificate number and the date you read on it.
               </Typography>
             )}
             {accreditationFeedback && (
