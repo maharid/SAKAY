@@ -2099,12 +2099,12 @@ export async function closeAccountPermanently(subjectType: AppealSubjectType, su
   return null;
 }
 
-/** A deactivated account's review flag is answered by the decision itself: reactivating or closing the account settles it (Rule 22.2). */
+/** The review flags of a deactivated account are answered by the decision itself: reactivating or closing it, after its history was reviewed, settles them (Rule 22.2). */
 async function settleDeactivationReview(subjectType: AppealSubjectType, subjectId: string, resolution: string): Promise<void> {
   const { data, error } = await supabase
     .from('admin_review_flag')
     .select('flag_id')
-    .eq('flag_type', 'DEACTIVATION_REVIEW')
+    .in('flag_type', ['DEACTIVATION_REVIEW', 'ADMIN_REVIEW_3_STRIKES', 'SUSPENSION_NEW_VIOLATION'])
     .eq('subject_type', subjectType)
     .eq('subject_id', subjectId)
     .in('status', ['Open', 'Under Review']);
