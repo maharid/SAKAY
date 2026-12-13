@@ -1383,6 +1383,7 @@ function lguRejectionCategoryOf(reason: string): 'ineligible' | 'fraudulent' {
  * Tells a driver applicant the outcome of their application by SMS. The browser says only WHICH message and for WHICH driver; the server
  * takes the number from the driver's own record, writes the text from a template and refuses a message the record does not support
  * (server/src/routes/driverNotifyRoutes.ts). A failure is logged and never undoes the decision that was just saved.
+ * Callers do not wait for it: the decision is already saved, and sending the text can take half a minute.
  */
 async function notifyDriverOutcome(
   driverId: string,
@@ -1421,7 +1422,7 @@ export async function verifyDriver(driverId: string, franchiseNumber?: string, a
     }
 
     // Tell the driver (the number is the one on the driver's record; the server writes the Tagalog message about THIS TODA)
-    await notifyDriverOutcome(driverId, 'approved', { affiliationId: targetId });
+    void notifyDriverOutcome(driverId, 'approved', { affiliationId: targetId });
 
     return { success: true, data: data.data };
   } catch (err: any) {
@@ -1446,7 +1447,7 @@ export async function rejectDriver(driverId: string, reason: string, notes?: str
     if (!data || data.success !== true) throw new Error(data?.error || 'The rejection was not accepted by the database.');
 
     // Tell the driver
-    await notifyDriverOutcome(driverId, 'rejected', { reason, affiliationId: targetId });
+    void notifyDriverOutcome(driverId, 'rejected', { reason, affiliationId: targetId });
 
     return { success: true };
   } catch (err: any) {
@@ -1503,7 +1504,7 @@ export async function returnDriverForCorrection(
     if (!data || data.success !== true) throw new Error(data?.error || 'The return was not accepted by the database.');
 
     // Tell the driver which documents to correct
-    await notifyDriverOutcome(driverId, 'returned', {
+    void notifyDriverOutcome(driverId, 'returned', {
       reason,
       notes,
       documents: (data.documents as string[]) || returned.map((i) => i.documentType),

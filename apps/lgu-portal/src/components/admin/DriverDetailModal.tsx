@@ -272,6 +272,11 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
   const [noDocForReturnDialogOpen, setNoDocForReturnDialogOpen] = useState<boolean>(false);
   const [unsubmittedExitDialogOpen, setUnsubmittedExitDialogOpen] = useState<boolean>(false);
   const prevModalDriverIdRef = React.useRef<string | null>(null);
+  // the resubmission window fades out after its issue is cleared: keep drawing the last one until it is gone
+  const shownDocIssueRef = React.useRef(configureDocIssue);
+  if (configureDocIssue) shownDocIssueRef.current = configureDocIssue;
+  const shownDocIssue = configureDocIssue ?? shownDocIssueRef.current;
+  const [returning, setReturning] = useState(false);
 
   // Authoritative strike ledger + violation catalog (read from the policy engine)
   const strikeData = useStrikeData('driver', open ? driver?.id : null);
@@ -582,6 +587,7 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
    * Action Handler: Return Driver Application for Resubmission (Rule 3.8)
    */
   const handleReturnConfirm = async () => {
+    setReturning(true);
     try {
       const summaryReason = returnIssues
         .map((i) => {
@@ -657,8 +663,10 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
       console.error('[DriverDetailModal] Return error:', err);
       setSnackbarMsg(`Error: ${(err as Error).message}`);
     }
-    setReturnIssues([]);
+    setReturning(false);
     setReturnSummaryDialogOpen(false);
+    // cleared once the window has faded out, so that it does not empty in front of the reviewer
+    setTimeout(() => setReturnIssues([]), 300);
   };
 
   /**
@@ -1722,6 +1730,7 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
 
           <Button
             onClick={handleReturnConfirm}
+            disabled={returning}
             variant="contained"
             sx={{
               height: CONTROL.height,
@@ -1737,7 +1746,7 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
               '&:hover': { backgroundColor: '#B45309' },
             }}
           >
-            Confirm & Return Application ({returnIssues.length} {returnIssues.length === 1 ? 'Issue' : 'Issues'})
+            {returning ? 'Returning\u2026' : `Confirm & Return Application (${returnIssues.length} ${returnIssues.length === 1 ? 'Issue' : 'Issues'})`}
           </Button>
         </DialogActions>
       </Dialog>
@@ -1783,7 +1792,7 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
         </SakayDialogTitle>
 
         <DialogContent sx={{ p: '16px 19px !important' }}>
-          {configureDocIssue && (
+          {shownDocIssue && (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.6 }}>
               {/* Document Type - Locked / Non-editable */}
               <Box>
@@ -1802,7 +1811,7 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
                   }}
                 >
                   <Typography sx={{ fontSize: FONT.caption, fontWeight: 700, color: '#0F172A' }}>
-                    {configureDocIssue.docName}
+                    {shownDocIssue.docName}
                   </Typography>
                   <Chip label="Selected" size="small" sx={{ backgroundColor: '#FEF3C7', color: '#B45309', fontWeight: 700, fontSize: FONT.caption }} />
                 </Box>
@@ -1815,13 +1824,13 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
                 </Typography>
                 <FormControl fullWidth size="small">
                   <Select
-                    value={configureDocIssue.grounds}
+                    value={shownDocIssue.grounds}
                     onChange={(e) =>
                       setConfigureDocIssue((prev) => (prev ? { ...prev, grounds: e.target.value } : null))
                     }
                     sx={{ borderRadius: '8px', fontSize: FONT.body, backgroundColor: '#FFFFFF' }}
                   >
-                    {(GROUNDS_BY_DOC_TYPE[configureDocIssue.docType] || []).map((ground) => (
+                    {(GROUNDS_BY_DOC_TYPE[shownDocIssue.docType] || []).map((ground) => (
                       <MenuItem key={ground} value={ground} sx={{ fontSize: FONT.body }}>
                         {ground}
                       </MenuItem>
@@ -1837,8 +1846,8 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
                   multiline
                   rows={3}
                   label="Reviewer notes and instructions for the driver"
-                  placeholder={DEFAULT_NOTES_BY_DOC_TYPE[configureDocIssue.docType]}
-                  value={configureDocIssue.notes}
+                  placeholder={DEFAULT_NOTES_BY_DOC_TYPE[shownDocIssue.docType]}
+                  value={shownDocIssue.notes}
                   onChange={(e) =>
                     setConfigureDocIssue((prev) => (prev ? { ...prev, notes: e.target.value } : null))
                   }
@@ -1882,7 +1891,7 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
 
           <Button
             onClick={handleSaveDocIssue}
-            disabled={!configureDocIssue?.grounds || !configureDocIssue?.notes.trim()}
+            disabled={!shownDocIssue?.grounds || !shownDocIssue?.notes.trim()}
             variant="contained"
             sx={{
               height: 36,
