@@ -395,7 +395,7 @@ export const IncidentResolutionStepper: React.FC<IncidentResolutionStepperProps>
       {/* ---------------- 1. review ---------------- */}
       {active === 0 && (
         <>
-          {record.escalation_reason && (
+          {record.routing === 'LGU' && record.escalation_reason && (
             <Box sx={section}>
               <Typography sx={{ fontSize: FONT.small, fontWeight: 700, color: PAGE_TEXT.secondary, mb: '4px' }}>WHY IT IS WITH THE LGU</Typography>
               <Typography sx={{ fontSize: FONT.body, color: PAGE_TEXT.primary, lineHeight: 1.55 }}>{record.escalation_reason}</Typography>
@@ -436,7 +436,7 @@ export const IncidentResolutionStepper: React.FC<IncidentResolutionStepperProps>
       {/* ---------------- 2. investigate ---------------- */}
       {active === 1 && (
         <>
-          {record.escalation_reason && (
+          {record.routing === 'LGU' && record.escalation_reason && (
             <Box sx={section}>
               <Typography sx={{ fontSize: FONT.small, fontWeight: 700, color: PAGE_TEXT.secondary, mb: '4px' }}>WHY IT IS WITH THE LGU</Typography>
               <Typography sx={{ fontSize: FONT.body, color: PAGE_TEXT.primary, lineHeight: 1.55 }}>{record.escalation_reason}</Typography>
