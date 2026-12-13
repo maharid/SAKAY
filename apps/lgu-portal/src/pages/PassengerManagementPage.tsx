@@ -429,7 +429,7 @@ export const PassengerManagementPage: React.FC = () => {
                 </Box>
               </DetailField>
               <DetailField label="Account status"><StatusBadge status={accountLabel(selectedPassenger)} /></DetailField>
-              <DetailField label="Completed rides">{selectedPassenger.totalBookings} {selectedPassenger.totalBookings === 1 ? 'booking' : 'bookings'}</DetailField>
+              <DetailField label="Bookings made">{selectedPassenger.totalBookings} {selectedPassenger.totalBookings === 1 ? 'booking' : 'bookings'}</DetailField>
             </DetailGrid>
           </DetailSection>
 
