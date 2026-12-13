@@ -39,6 +39,7 @@ import {
 import { awaitsTodaDecision } from '../utils/applicantStage';
 import type { GpsArea } from '../services/todaApiService';
 import { GpsAreasCard } from '../components/admin/GpsAreasCard';
+import { FarePolicyNote } from '../components/operations/FarePolicyNote';
 import { FareDisputesPanel, ReportDriverAvailabilityDialog, ReviewFlagsPanel, SafetyEndTripPanel, TripReconciliationPanel, VehicleSubstitutionsPanel, CoverageGapsPanel, DeclineHistoryDialog, fetchCoverageGaps, fetchDeclineHistory, asSubstitutionClient, decideVehicleSubstitution, endVehicleSubstitution, fetchVehicleSubstitutions } from '@sakay/shared';
 import type { CoverageGaps, DeclineHistory, FareDisputeRow, ReconciliationTrip, ReviewFlagRow, VehicleSubstitution } from '@sakay/shared';
 import { supabase } from '../services/supabaseClient';
@@ -441,6 +442,8 @@ export const TodaOperationsPage: React.FC = () => {
           <BookingsTable bookings={bookings.slice(0, PREVIEW_ROWS)} isLoading={isLoading} />
         </OperationsListCard>
       </Box>
+
+      <FarePolicyNote />
     </Box>
   );
 };
