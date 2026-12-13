@@ -17,7 +17,7 @@ import { loadXlsx } from '../utils/loadXlsx';
 import { FONT, SPACE } from '../styles/density';
 import { PAGE_TEXT, rowActionSx } from '../styles/pageTheme';
 
-const PRIORITY_RANK: Record<string, number> = { Serious: 0, Emergency: 1, Standard: 2 };
+const PRIORITY_RANK: Record<string, number> = { Emergency: 0, Serious: 1, Standard: 2 };
 
 /**
  * ============================================================================
@@ -75,7 +75,7 @@ export const IncidentReportsPage: React.FC = () => {
     loadIncidents();
   }, []);
 
-  // The most urgent first: serious, then emergency, then the overdue, then the newest
+  // The most urgent first: emergency, then serious, then the overdue, then the newest
   const sorted = useMemo(
     () =>
       [...incidents].sort((a, b) => {
