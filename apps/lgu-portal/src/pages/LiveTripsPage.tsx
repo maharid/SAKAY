@@ -13,8 +13,9 @@ import { TripDetailModal } from '../components/admin/TripDetailModal';
 import { CellStack, DataTableCard, DataTableMessageRow } from '../components/common/DataTable';
 import { StatStrip } from '../components/common/StatStrip';
 import { DashboardCard } from '../components/dashboard/DashboardCard';
+import { cancellationText } from '../utils/cancellationText';
 import { fetchAllBookings, BookingRecordItem, fetchTripsNeedingReconciliation, reconcileTrip, fetchFareDisputes, resolveFareDispute, endTripSafely, signLguCaseEvidence, ACTIVE_BOOKING_STATUSES, isCancelledBooking } from '../services/adminApiService';
-import { FareDisputesPanel, SafetyEndTripPanel, TripReconciliationPanel, formatPeso, localizeCancellationReason, startPoller } from '@sakay/shared';
+import { FareDisputesPanel, SafetyEndTripPanel, TripReconciliationPanel, formatPeso, startPoller } from '@sakay/shared';
 import type { FareDisputeRow } from '@sakay/shared';
 import type { ReconciliationTrip } from '@sakay/shared';
 import { hasRoutablePlaces, roadBetween } from '../utils/tripRoutes';
@@ -34,6 +35,7 @@ const LIST_NAMES = {
   Active: { heading: 'Active trips', none: 'active trips' },
   Completed: { heading: 'Completed trips', none: 'completed trips' },
   Cancelled: { heading: 'Cancelled bookings', none: 'cancelled bookings' },
+  NoDriver: { heading: 'Bookings with no driver found', none: 'bookings with no driver found' },
   All: { heading: 'All bookings', none: 'bookings' },
 } as const;
 
@@ -54,7 +56,7 @@ export const LiveTripsPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   // the Dashboard's "Completed trips" card opens that list: ?show=completed
   const [searchParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState<'Active' | 'Completed' | 'Cancelled' | 'All'>(() => (searchParams.get('show') === 'completed' ? 'Completed' : 'Active'));
+  const [activeTab, setActiveTab] = useState<keyof typeof LIST_NAMES>(() => (searchParams.get('show') === 'completed' ? 'Completed' : 'Active'));
   const [searchQuery, setSearchQuery] = useState('');
   const [todaFilter, setTodaFilter] = useState('All');
   const [selectedTrip, setSelectedTrip] = useState<any | null>(null);
@@ -123,7 +125,9 @@ export const LiveTripsPage: React.FC = () => {
   const activeTrips = bookings.filter((b) => ACTIVE_BOOKING_STATUSES.includes(b.status));
   activeTripsRef.current = activeTrips;
   const completedTrips = bookings.filter((b) => b.status === 'Completed');
-  const cancelledTrips = bookings.filter((b) => isCancelledBooking(b.status || ''));
+  // a search that ended with no driver was not cancelled by anyone: it has its own list
+  const noDriverTrips = bookings.filter((b) => b.status === 'No Driver Found');
+  const cancelledTrips = bookings.filter((b) => isCancelledBooking(b.status || '') && b.status !== 'No Driver Found');
 
   // Filter based on active tab and search
   const currentList =
@@ -133,6 +137,8 @@ export const LiveTripsPage: React.FC = () => {
       ? completedTrips
       : activeTab === 'Cancelled'
       ? cancelledTrips
+      : activeTab === 'NoDriver'
+      ? noDriverTrips
       : bookings;
 
   const filteredTrips = currentList.filter((t) => {
@@ -220,6 +226,12 @@ export const LiveTripsPage: React.FC = () => {
         Last GPS: ${ageSeconds === null ? 'none' : ageSeconds < 60 ? `${ageSeconds} s ago` : `${Math.round(ageSeconds / 60)} min ago`}${stale ? ' (not current)' : ''}
       `);
 
+      // a label beside the marker says who it is and how old the position is, without opening anything
+      marker.bindTooltip(
+        `<b>${escapeHtml(trip.driverName)}</b><br/>${escapeHtml(trip.status)} · GPS ${ageSeconds === null ? 'none' : ageSeconds < 60 ? `${ageSeconds} s ago` : `${Math.round(ageSeconds / 60)} min ago`}`,
+        { permanent: true, direction: 'right', offset: [20, 0] }
+      );
+
       marker.on('click', () => setSelectedTrip(trip));
 
       // Route line: the road from the pickup to the destination (asked for once per trip, utils/tripRoutes.ts). While the road is still loading nothing is drawn; if no
@@ -304,6 +316,7 @@ export const LiveTripsPage: React.FC = () => {
           { key: 'Active', label: 'Active trips', value: showCount(activeTrips.length), note: 'On the way or looking for a driver', onSelect: () => setActiveTab('Active'), selected: activeTab === 'Active' },
           { key: 'Completed', label: 'Completed trips', value: showCount(completedTrips.length), tone: 'success', note: 'Rides that finished', onSelect: () => setActiveTab('Completed'), selected: activeTab === 'Completed' },
           { key: 'Cancelled', label: 'Cancelled bookings', value: showCount(cancelledTrips.length), note: 'Cancelled by a passenger or a driver', onSelect: () => setActiveTab('Cancelled'), selected: activeTab === 'Cancelled' },
+          { key: 'NoDriver', label: 'No Driver Found', value: showCount(noDriverTrips.length), note: 'No driver took the booking', onSelect: () => setActiveTab('NoDriver'), selected: activeTab === 'NoDriver' },
           { key: 'All', label: 'All bookings', value: showCount(bookings.length), note: 'Every booking so far', onSelect: () => setActiveTab('All'), selected: activeTab === 'All' },
         ]}
       />
@@ -418,11 +431,9 @@ export const LiveTripsPage: React.FC = () => {
                 </TableCell>
                 <TableCell>
                   <StatusBadge status={trip.status as any} />
-                  {(trip.cancelledBy || trip.cancellationReason) && (
+                  {(trip.cancelledBy || cancellationText(trip.cancellationReason)) && (
                     <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.secondary, mt: '3px', maxWidth: 240, overflowWrap: 'anywhere' }}>
-                      {trip.cancelledBy ? `By ${trip.cancelledBy}` : ''}
-                      {trip.cancelledBy && trip.cancellationReason ? ': ' : ''}
-                      {localizeCancellationReason(trip.cancellationReason, 'en')}
+                      {[trip.cancelledBy ? `By ${trip.cancelledBy}` : '', cancellationText(trip.cancellationReason)].filter(Boolean).join(': ')}
                     </Typography>
                   )}
                 </TableCell>

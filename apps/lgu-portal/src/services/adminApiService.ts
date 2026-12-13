@@ -2744,6 +2744,35 @@ export async function fetchTripTrack(bookingId: string): Promise<Array<{ lat: nu
     .map((r) => ({ lat: Number(r.latitude), lng: Number(r.longitude), at: String(r.recorded_at) }));
 }
 
+export interface RouteDeviationEntry {
+  loggedAt: string;
+  previousFare: number;
+  newFare: number;
+  quotedKm: number | null;
+  drivenKm: number | null;
+  toleranceKm: number | null;
+}
+
+/** The route deviations the database logged for a booking when its final fare was computed (Rule 6.2.4) */
+export async function fetchRouteDeviations(bookingId: string): Promise<RouteDeviationEntry[]> {
+  const { data, error } = await supabase
+    .from('fare_adjustment_history')
+    .select('created_at, previous_fare, new_fare, estimated_distance_km, actual_distance_km, tolerance_km')
+    .eq('booking_id', bookingId)
+    .eq('reason_code', 'ROUTE_DEVIATION')
+    .order('created_at', { ascending: true });
+  if (error || !data) return [];
+  const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
+  return (data as any[]).map((r) => ({
+    loggedAt: String(r.created_at),
+    previousFare: Number(r.previous_fare),
+    newFare: Number(r.new_fare),
+    quotedKm: num(r.estimated_distance_km),
+    drivenKm: num(r.actual_distance_km),
+    toleranceKm: num(r.tolerance_km),
+  }));
+}
+
 // ============================================================================
 // 9. PASSENGER FEEDBACK & RATINGS SERVICES
 // ============================================================================

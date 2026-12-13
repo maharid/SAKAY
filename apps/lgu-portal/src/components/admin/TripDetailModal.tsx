@@ -3,13 +3,14 @@ import { Box, Typography } from '@mui/material';
 
 import type { BookingRecordItem } from '../../services/adminApiService';
 import { formatManilaDateTime } from '@sakay/shared/utils/restrictionUtils';
-import { localizeCancellationReason } from '@sakay/shared';
 import { MacCenterModal } from './MacCenterModal';
 import { StatusBadge } from '../common/StatusBadge';
 import { FlagTag } from '../common/DataTable';
 import { DetailField, DetailGrid, DetailSection } from '../common/DetailSection';
 import { TripCorrectionSection } from './TripCorrectionSection';
 import { TripRouteMap } from './TripRouteMap';
+import { RouteDeviationLog } from './RouteDeviationLog';
+import { cancellationText } from '../../utils/cancellationText';
 import { FONT } from '../../styles/density';
 import { PAGE_BORDER, PAGE_TEXT } from '../../styles/pageTheme';
 
@@ -162,6 +163,7 @@ export const TripDetailModal: React.FC<TripDetailModalProps> = ({ open, onClose,
             </DetailField>
           )}
         </DetailGrid>
+        {trip.fareDeviation && <RouteDeviationLog bookingId={trip.bookingId} />}
       </DetailSection>
 
       {(cancelled || noDriver) && (
@@ -175,7 +177,7 @@ export const TripDetailModal: React.FC<TripDetailModalProps> = ({ open, onClose,
                   Cancelled by {trip.cancelledBy ?? 'unknown'}{trip.cancelledAt ? ` on ${fmt(trip.cancelledAt)}` : ''}
                 </Typography>
                 <Typography sx={{ fontSize: FONT.body, color: '#7F1D1D', mt: '3px' }}>
-                  Reason: {localizeCancellationReason(trip.cancellationReason, 'en') || 'none was recorded'}
+                  Reason: {cancellationText(trip.cancellationReason) || 'none was recorded'}
                 </Typography>
               </>
             )}
