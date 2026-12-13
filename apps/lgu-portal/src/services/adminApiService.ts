@@ -19,6 +19,8 @@ import type { ReconcileInput, ReconciliationTrip } from '@sakay/shared';
 import { signCaseEvidence, asAnnouncementEventType, mapVerificationHistoryRows, messageForLanguage, volumeByPeriod, isDriverApplicationOverdue } from '@sakay/shared';
 import type { VerificationHistoryEvent } from '@sakay/shared';
 import type { BookingLike, GeoBoundary, VolumeRow } from '@sakay/shared';
+import { INCIDENT_OUTCOME_LABEL } from '@sakay/shared';
+import type { IncidentOutcome } from '@sakay/shared';
 import type { CaseEvidenceFile } from '@sakay/shared';
 import { supabase } from './supabaseClient';
 import { formatManilaDateTime } from '@sakay/shared/utils/restrictionUtils';
@@ -2127,6 +2129,15 @@ async function settleDeactivationReview(subjectType: AppealSubjectType, subjectI
 // ============================================================================
 
 /** What the audit log says happened to each report (the review timeline): who did what, when */
+/** A report's history line as a person reads it: the database writes its role, outcome and violation codes into the sentence. A long one is cut at a word. */
+function historyInWords(text: string): string {
+  const words = text
+    .replace(/\bThe (lgu|toda) admin\b/g, (_, role: string) => `The ${role === 'lgu' ? 'LGU' : 'TODA'} Administrator`)
+    .replace(/: (UPHELD|NOT_UPHELD|FABRICATED)\b/, (_, outcome: IncidentOutcome) => `: ${INCIDENT_OUTCOME_LABEL[outcome].toLowerCase()}`)
+    .replace(/\(strike ([A-Z][A-Z0-9_]+)\)/, (_, code: string) => `(strike: ${violationTitle(code, null, 'en')})`);
+  return words.length <= 320 ? words : `${words.slice(0, words.lastIndexOf(' ', 320))}...`;
+}
+
 async function incidentTimeline(ids: string[]): Promise<Map<string, IncidentReportRecord['statusHistory']>> {
   const out = new Map<string, IncidentReportRecord['statusHistory']>();
   if (ids.length === 0) return out;
@@ -2139,7 +2150,7 @@ async function incidentTimeline(ids: string[]): Promise<Map<string, IncidentRepo
   for (const row of data ?? []) {
     const list = out.get(row.target_id) ?? [];
     list.push({
-      step: String(row.details ?? row.action_type).slice(0, 220),
+      step: historyInWords(String(row.details ?? row.action_type)),
       timestamp: row.performed_at ? new Date(row.performed_at).toLocaleString('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '',
       actor: row.actor_role === 'lgu_admin' ? 'LGU Administrator' : row.actor_role === 'toda_admin' ? 'TODA Administrator' : row.actor_role === 'system' ? 'System' : String(row.actor_role ?? ''),
     });
