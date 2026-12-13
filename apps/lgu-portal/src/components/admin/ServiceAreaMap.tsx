@@ -77,10 +77,12 @@ export const ServiceAreaMap: React.FC<ServiceAreaMapProps> = ({ active, terminal
         fit.push(circle.getBounds());
       }
     }
+    let previewBounds: L.LatLngBounds | null = null;
     if (preview) {
       const dashed = L.circle([preview.lat, preview.lng], { radius: preview.radiusKm * 1000, color: '#1D5FA8', weight: 2, dashArray: '8 6', fillColor: '#1D5FA8', fillOpacity: 0.06 }).addTo(layer);
       dashed.bindTooltip(`The pilot area being set up: ${preview.radiusKm} km`, { sticky: true });
-      fit.push(dashed.getBounds());
+      previewBounds = dashed.getBounds();
+      fit.push(previewBounds);
     }
     terminals.forEach((t) => {
       const marker = L.marker([t.lat, t.lng], { icon: pin(t.id === highlightTerminalId), keyboard: true, title: t.name }).addTo(layer);
@@ -88,11 +90,12 @@ export const ServiceAreaMap: React.FC<ServiceAreaMapProps> = ({ active, terminal
     });
     if (fit.length === 0 && terminals.length > 0) fit.push(L.latLngBounds(terminals.map((t) => [t.lat, t.lng] as L.LatLngTuple)));
 
-    // frame the map when the shape changes (not on every keystroke of the radius: the preview is allowed to grow past the frame)
-    const key = `${active?.name ?? ''}|${active?.isWholeCity ? 'city' : active?.radiusKm ?? ''}|${preview ? `${preview.lat},${preview.lng}` : ''}`;
+    // frame the map when what it shows changes. A pilot circle being set up gets the frame to itself: at city zoom a circle of a
+    // kilometre or so is hidden behind the terminal pins
+    const key = `${active?.name ?? ''}|${active?.isWholeCity ? 'city' : active?.radiusKm ?? ''}|${preview ? `${preview.lat},${preview.lng},${preview.radiusKm}` : ''}`;
     if (fit.length > 0 && fittedFor.current !== key) {
       map.invalidateSize();
-      const all = fit.reduce((a, b) => a.extend(b));
+      const all = previewBounds ?? fit.reduce((a, b) => a.extend(b));
       map.fitBounds(all, { padding: [30, 30], maxZoom: 15 });
       fittedFor.current = key;
     }
