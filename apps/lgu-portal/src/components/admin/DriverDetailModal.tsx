@@ -696,7 +696,7 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
         wasDeactivated ? 'Reactivated after manual review of the full violation history' : 'Suspension lifted by LGU Administrator',
         wasDeactivated
       );
-      setSnackbarMsg(`Driver ${driver.name} account has been reactivated.`);
+      setSnackbarMsg(`Driver ${driver.name} has been reactivated.`);
       const updated: DriverRecord = {
         ...driver,
         accountStatus: 'Active',
