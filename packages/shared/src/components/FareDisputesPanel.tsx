@@ -45,6 +45,10 @@ const KIND_TITLES: Record<FareDisputeRow['kind'], string> = {
   SAFETY_REVIEW: 'Safety early end: fare to review',
   NON_PAYMENT: 'Driver reports the fare was not paid',
 };
+/** Who wrote a statement, as a person reads it */
+const partyName = (party: string): string =>
+  ({ passenger: 'Passenger', driver: 'Driver', toda_admin: 'TODA Administrator', lgu_admin: 'LGU Administrator' } as Record<string, string>)[party] ?? party.replace('_', ' ');
+
 const shortDay = (iso: string | null): string => {
   const ms = iso ? Date.parse(iso) : NaN;
   return Number.isFinite(ms) ? new Date(ms).toLocaleString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric' }) : '-';
@@ -143,7 +147,7 @@ const DisputeRow: React.FC<{
         ))}
         {latest && !open && (
           <Typography sx={{ fontSize: '12.5px', color: '#475569', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            <Box component="span" sx={{ fontWeight: 600, textTransform: 'capitalize' }}>{latest.party.replace('_', ' ')}:</Box> {latest.note}
+            <Box component="span" sx={{ fontWeight: 600 }}>{partyName(latest.party)}:</Box> {latest.note}
           </Typography>
         )}
         <Box
@@ -170,7 +174,7 @@ const DisputeRow: React.FC<{
               {d.notes.map((n, i) => (
                 <Box key={i}>
                   <Typography sx={{ fontSize: '12.5px', color: '#334155', lineHeight: 1.45 }}>
-                    <strong style={{ textTransform: 'capitalize' }}>{n.party.replace('_', ' ')}</strong> ({manila(n.created_at)}): {n.note}
+                    <strong>{partyName(n.party)}</strong> ({manila(n.created_at)}): {n.note}
                   </Typography>
                   {(n.evidence_paths ?? []).length > 0 && (signEvidence
                     ? <EvidenceLinks paths={n.evidence_paths ?? []} sign={signEvidence} label="Photos sent with this statement" />
