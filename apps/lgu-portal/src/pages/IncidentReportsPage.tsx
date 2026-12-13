@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Box, Button, TableBody, TableCell, TableRow, Typography } from '@mui/material';
+import { Box, Button, TableBody, TableCell, TableRow, Typography, CircularProgress } from '@mui/material';
 
 import { ExportToolbar, INCIDENT_CATEGORIES } from '@sakay/shared';
 import type { ReportTable } from '@sakay/shared';
@@ -109,6 +109,8 @@ export const IncidentReportsPage: React.FC = () => {
     return matchesSearch && matchesStatus && matchesCategory && matchesPriority && matchesRouting && matchesToda;
   });
 
+  // no zeros while the reports are still on their way: a count shows only once it is known
+  const shown = (n: number) => (isLoading ? <CircularProgress size={24} aria-label="Loading" sx={{ color: 'var(--sakay-orange)' }} /> : n);
   const pendingCount = incidents.filter((i) => i.status === 'Pending Review').length;
   const investigationCount = incidents.filter((i) => i.status === 'Under Investigation').length;
   const resolvedCount = incidents.filter((i) => i.status === 'Resolved').length;
@@ -187,10 +189,10 @@ export const IncidentReportsPage: React.FC = () => {
       <StatStrip
         label="Report totals (press one to show those reports)"
         stats={[
-          { key: 'Pending Review', label: 'Pending review', value: pendingCount, tone: pendingCount > 0 ? 'brand' : 'neutral', note: `Not reviewed yet${overdueCount ? ` · ${overdueCount} overdue` : ''}`, onSelect: pick('Pending Review'), selected: statusFilter === 'Pending Review' },
-          { key: 'Under Investigation', label: 'Under investigation', value: investigationCount, note: `With a TODA or the LGU${overdueInReviewCount ? ` · ${overdueInReviewCount} overdue` : ''}`, onSelect: pick('Under Investigation'), selected: statusFilter === 'Under Investigation' },
-          { key: 'Resolved', label: 'Resolved', value: resolvedCount, tone: 'success', note: 'Outcome recorded, sanctions finalized', onSelect: pick('Resolved'), selected: statusFilter === 'Resolved' },
-          { key: 'Dismissed', label: 'Dismissed', value: dismissedCount, note: 'Not upheld, or withdrawn by the reporter', onSelect: pick('Dismissed'), selected: statusFilter === 'Dismissed' },
+          { key: 'Pending Review', label: 'Pending review', value: shown(pendingCount), tone: pendingCount > 0 ? 'brand' : 'neutral', note: `Not reviewed yet${overdueCount ? ` · ${overdueCount} overdue` : ''}`, onSelect: pick('Pending Review'), selected: statusFilter === 'Pending Review' },
+          { key: 'Under Investigation', label: 'Under investigation', value: shown(investigationCount), note: `With a TODA or the LGU${overdueInReviewCount ? ` · ${overdueInReviewCount} overdue` : ''}`, onSelect: pick('Under Investigation'), selected: statusFilter === 'Under Investigation' },
+          { key: 'Resolved', label: 'Resolved', value: shown(resolvedCount), tone: 'success', note: 'Outcome recorded, sanctions finalized', onSelect: pick('Resolved'), selected: statusFilter === 'Resolved' },
+          { key: 'Dismissed', label: 'Dismissed', value: shown(dismissedCount), note: 'Not upheld, or withdrawn by the reporter', onSelect: pick('Dismissed'), selected: statusFilter === 'Dismissed' },
         ]}
       />
 
