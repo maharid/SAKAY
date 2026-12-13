@@ -75,7 +75,7 @@ describe('reading the database\'s rows', () => {
   });
   it('a request whose strike or person cannot be read still shows, with plain words and no invented numbers', () => {
     const [r] = mapAppealRows({ requests: [request({ strike_id: 'gone', subject_id: 'nobody' })], strikes: [], people: [], catalog: [] }, NOW);
-    assert.equal(r.subjectName, 'Passenger');
+    assert.equal(r.subjectName, 'Account no longer on record');
     assert.equal(r.violation, 'Strike');
     assert.deepEqual([r.pointsActive, r.pointsIssued], [0, 0]);
   });

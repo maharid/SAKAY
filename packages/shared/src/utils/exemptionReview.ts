@@ -118,7 +118,7 @@ export function mapAppealRows(
       requestId: String(r.request_id),
       subjectType: type,
       subjectId: String(r.subject_id),
-      subjectName: nameOf.get(`${type}:${String(r.subject_id)}`) ?? (type === 'driver' ? 'Driver' : 'Passenger'),
+      subjectName: nameOf.get(`${type}:${String(r.subject_id)}`) ?? 'Account no longer on record',
       strikeId: String(r.strike_id),
       // the plain name every app uses (violationLabels), with the rule for the administrator
       violation: strike ? `${violationTitle(String(strike.violation_code), described.get(String(strike.violation_code)) ?? String(strike.violation_code), 'en')}${strike.source_rule ? ` (${String(strike.source_rule)})` : ''}` : 'Strike',
