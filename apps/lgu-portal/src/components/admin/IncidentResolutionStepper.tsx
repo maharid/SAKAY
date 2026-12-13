@@ -456,7 +456,7 @@ export const IncidentResolutionStepper: React.FC<IncidentResolutionStepperProps>
                         }}
                         sx={alt.key === 'serious' ? dangerOutlineButtonSx : secondaryButtonSx}
                       >
-                        {other === alt.key ? 'Cancel' : alt.key === 'lost' ? 'Record contact' : alt.key === 'serious' ? 'Mark as serious' : 'Hand back'}
+                        {other === alt.key ? 'Cancel' : alt.key === 'lost' ? 'Record contact' : alt.key === 'serious' ? 'Mark as serious' : 'Forward'}
                       </Button>
                     </Box>
                     {other === alt.key && (
@@ -476,7 +476,7 @@ export const IncidentResolutionStepper: React.FC<IncidentResolutionStepperProps>
                           rows={2}
                           fullWidth
                           required
-                          label={alt.key === 'lost' ? `Who was contacted and what was agreed or found (at least ${INCIDENT_NOTE_MIN} characters)` : alt.key === 'serious' ? `Why it is serious (at least ${INCIDENT_NOTE_MIN} characters)` : `Why it goes back to the TODA (at least ${INCIDENT_NOTE_MIN} characters)`}
+                          label={alt.key === 'lost' ? `Who was contacted and what was agreed or found (at least ${INCIDENT_NOTE_MIN} characters)` : alt.key === 'serious' ? `Why it is serious (at least ${INCIDENT_NOTE_MIN} characters)` : `Why it goes to the TODA (at least ${INCIDENT_NOTE_MIN} characters)`}
                           value={otherReason}
                           onChange={(e) => setOtherReason(e.target.value)}
                           error={otherReason.length > 0 && !reasonOk}
