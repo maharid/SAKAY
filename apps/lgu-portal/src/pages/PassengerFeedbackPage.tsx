@@ -25,13 +25,15 @@ export const PassengerFeedbackPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [ratingFilter, setRatingFilter] = useState('All');
-  const [categoryFilter, setCategoryFilter] = useState('All');
+  const [driverFilter, setDriverFilter] = useState('All');
+  const [tagFilter, setTagFilter] = useState('All');
   // Rule 23.5: the LGU Administrator excludes a malicious or retaliatory rating from the Average Rating, with a reason (kept in the audit log)
   const [excludeTarget, setExcludeTarget] = useState<PassengerFeedbackItem | null>(null);
   const [actionNote, setActionNote] = useState<{ severity: 'success' | 'error'; text: string } | null>(null);
 
-  const loadFeedback = async () => {
-    setIsLoading(true);
+  const loadFeedback = async (quiet = false) => {
+    // after an exclusion the list is replaced in place, without going blank
+    if (!quiet) setIsLoading(true);
     try {
       const data = await fetchPassengerFeedback();
       setFeedbackList(data);
@@ -52,7 +54,8 @@ export const PassengerFeedbackPage: React.FC = () => {
       item.passengerName.toLowerCase().includes(q) ||
       item.driverName.toLowerCase().includes(q) ||
       item.todaName.toLowerCase().includes(q) ||
-      item.comment.toLowerCase().includes(q);
+      item.comment.toLowerCase().includes(q) ||
+      item.tags.some((tag) => tag.toLowerCase().includes(q));
 
     let matchesRating = true;
     if (ratingFilter === '5') matchesRating = item.ratingValue === 5;
@@ -60,15 +63,19 @@ export const PassengerFeedbackPage: React.FC = () => {
     if (ratingFilter === '3') matchesRating = item.ratingValue === 3;
     if (ratingFilter === 'Complaints') matchesRating = item.ratingValue <= 2 || item.isComplaint;
 
-    const matchesCategory = categoryFilter === 'All' || item.category === categoryFilter;
+    const matchesDriver = driverFilter === 'All' || item.driverId === driverFilter;
+    const matchesTag = tagFilter === 'All' || item.tags.includes(tagFilter);
 
-    return matchesSearch && matchesRating && matchesCategory;
+    return matchesSearch && matchesRating && matchesDriver && matchesTag;
   });
 
-  // Rule 23.1: the mean of the ratings that count (excluded ones leave the sum and the count); no ratings = Not Yet Rated, never a default score
-  const counted = feedbackList.filter((f) => !f.isExcluded);
+  // Rule 23.1: the mean of the ratings that count (excluded ones leave the sum and the count); no ratings = Not Yet Rated, never a default score.
+  // With a driver chosen, the totals are that driver's, so an exclusion shows what it did to their Average Rating.
+  const inScope = driverFilter === 'All' ? feedbackList : feedbackList.filter((f) => f.driverId === driverFilter);
+  const driverName = driverFilter === 'All' ? null : inScope[0]?.driverName ?? null;
+  const counted = inScope.filter((f) => !f.isExcluded);
   const totalReviews = counted.length;
-  const avgRating = totalReviews > 0 ? (counted.reduce((sum, f) => sum + f.ratingValue, 0) / totalReviews).toFixed(1) : null;
+  const avgRating = totalReviews > 0 ? (counted.reduce((sum, f) => sum + f.ratingValue, 0) / totalReviews).toFixed(2) : null;
   const complaintsCount = counted.filter((f) => f.ratingValue <= 2 || f.isComplaint).length;
   const fiveStarCount = counted.filter((f) => f.ratingValue === 5).length;
 
@@ -77,8 +84,15 @@ export const PassengerFeedbackPage: React.FC = () => {
     setExcludeTarget(null);
     if (!target) return;
     const problem = await excludeRating(target.ratingId, !target.isExcluded, reason || '');
-    setActionNote(problem ? { severity: 'error', text: problem } : { severity: 'success', text: target.isExcluded ? 'The rating counts again.' : 'The rating was excluded from the Average Rating. The reason was recorded in the audit log.' });
-    if (!problem) await loadFeedback();
+    if (problem) {
+      setActionNote({ severity: 'error', text: problem });
+      return;
+    }
+    // the driver's Average Rating as it now stands (the same ratings the database counts)
+    const after = feedbackList.filter((f) => f.driverId === target.driverId && !(f.ratingId === target.ratingId ? !target.isExcluded : f.isExcluded));
+    const average = after.length > 0 ? `${(after.reduce((sum, f) => sum + f.ratingValue, 0) / after.length).toFixed(2)} from ${after.length} ${after.length === 1 ? 'rating' : 'ratings'}` : 'Not yet rated';
+    setActionNote({ severity: 'success', text: `${target.isExcluded ? 'The rating counts again.' : 'The rating was excluded and the reason was recorded in the audit log.'} ${target.driverName}'s average rating is now ${average}.` });
+    await loadFeedback(true);
   };
 
   const ratingOptions: FilterOption[] = [
@@ -89,13 +103,16 @@ export const PassengerFeedbackPage: React.FC = () => {
     { label: 'Complaints (2 stars or lower)', value: 'Complaints' },
   ];
 
-  const categoryOptions: FilterOption[] = [
-    { label: 'All Categories', value: 'All' },
-    { label: 'Cleanliness', value: 'Cleanliness' },
-    { label: 'Courtesy', value: 'Courtesy' },
-    { label: 'Safe Driving', value: 'Safe Driving' },
-    { label: 'Fair Pricing', value: 'Fair Pricing' },
-    { label: 'General', value: 'General' },
+  const driverOptions: FilterOption[] = [
+    { label: 'All Drivers', value: 'All' },
+    ...Array.from(new Map(feedbackList.filter((f) => f.driverName !== 'Driver account removed').map((f) => [f.driverId, f.driverName])))
+      .sort((a, b) => a[1].localeCompare(b[1]))
+      .map(([value, label]) => ({ value, label })),
+  ];
+
+  const tagOptions: FilterOption[] = [
+    { label: 'All Tags', value: 'All' },
+    ...Array.from(new Set(feedbackList.flatMap((f) => f.tags))).sort().map((t) => ({ label: t, value: t })),
   ];
 
   const showCount = (n: number) => (isLoading ? <CircularProgress size={24} aria-label="Loading" sx={{ color: 'var(--sakay-orange)' }} /> : n);
@@ -108,8 +125,8 @@ export const PassengerFeedbackPage: React.FC = () => {
         stats={[
           {
             key: 'average',
-            label: 'Average rating',
-            value: isLoading ? <CircularProgress size={24} aria-label="Loading" sx={{ color: 'var(--sakay-orange)' }} /> : avgRating === null ? 'Not yet rated' : `${avgRating} / 5.0`,
+            label: driverName ? `Average rating: ${driverName}` : 'Average rating',
+            value: isLoading ? <CircularProgress size={24} aria-label="Loading" sx={{ color: 'var(--sakay-orange)' }} /> : avgRating === null ? 'Not yet rated' : `${avgRating} / 5`,
             note: `From ${totalReviews} ${totalReviews === 1 ? 'rating' : 'ratings'}`,
           },
           { key: 'fiveStar', label: '5-star ratings', value: showCount(fiveStarCount), tone: 'success', note: 'Excellent driver reviews' },
@@ -132,17 +149,25 @@ export const PassengerFeedbackPage: React.FC = () => {
             onChange: setRatingFilter,
           },
           {
-            id: 'category',
-            label: 'Category',
-            value: categoryFilter,
-            options: categoryOptions,
-            onChange: setCategoryFilter,
+            id: 'driver',
+            label: 'Driver',
+            value: driverFilter,
+            options: driverOptions,
+            onChange: setDriverFilter,
+          },
+          {
+            id: 'tag',
+            label: 'Tag',
+            value: tagFilter,
+            options: tagOptions,
+            onChange: setTagFilter,
           },
         ]}
         onResetFilters={() => {
           setSearchQuery('');
           setRatingFilter('All');
-          setCategoryFilter('All');
+          setDriverFilter('All');
+          setTagFilter('All');
         }}
       />
 
@@ -170,21 +195,23 @@ export const PassengerFeedbackPage: React.FC = () => {
                   <CellStack primary={item.passengerName} secondary={item.createdAt} />
                 </TableCell>
                 <TableCell>
-                  <CellStack primary={item.driverName} secondary={item.todaName} />
+                  <CellStack primary={item.driverName} secondary={item.todaName || undefined} />
                 </TableCell>
                 <TableCell>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <Rating value={item.ratingValue} readOnly size="small" />
                     <Typography sx={{ fontSize: FONT.body, fontWeight: 700, color: PAGE_TEXT.primary }}>{item.ratingValue}.0</Typography>
                   </Box>
-                  <Box sx={{ mt: '4px' }}>
-                    <FlagTag label={item.category} tone="neutral" />
-                  </Box>
                 </TableCell>
                 <TableCell>
-                  <Typography sx={{ fontSize: FONT.body, color: PAGE_TEXT.primary, overflowWrap: 'anywhere' }}>"{item.comment}"</Typography>
-                  {(item.isComplaint || item.isExcluded) && (
+                  {item.comment ? (
+                    <Typography sx={{ fontSize: FONT.body, color: PAGE_TEXT.primary, overflowWrap: 'anywhere' }}>"{item.comment}"</Typography>
+                  ) : (
+                    <Typography sx={{ fontSize: FONT.body, color: PAGE_TEXT.secondary }}>No written comment</Typography>
+                  )}
+                  {(item.tags.length > 0 || item.isComplaint || item.isExcluded) && (
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '4px 6px', mt: '4px' }}>
+                      {item.tags.map((tag) => <FlagTag key={tag} label={tag} tone="neutral" />)}
                       {item.isComplaint && <FlagTag label="Complaint for LGU review" tone="danger" />}
                       {item.isExcluded && <FlagTag label="Excluded from the Average Rating" tone="warning" />}
                     </Box>
@@ -211,7 +238,7 @@ export const PassengerFeedbackPage: React.FC = () => {
                   ? 'Nothing matches your search or filter. Try clearing them.'
                   : 'Ratings and comments appear here after passengers review their rides.'
               }
-              onRefresh={loadFeedback}
+              onRefresh={() => void loadFeedback()}
             />
           )}
         </TableBody>

@@ -22,6 +22,9 @@ interface TripDetailModalProps {
   onChanged?: () => void | Promise<void>;
 }
 
+const paymentColor = (status: string): string =>
+  status === 'Paid' ? PAGE_TEXT.success : status === 'Payment Disputed' ? PAGE_TEXT.warning : status === 'Unpaid' ? PAGE_TEXT.danger : PAGE_TEXT.secondary;
+
 export const TripDetailModal: React.FC<TripDetailModalProps> = ({ open, onClose, trip, onChanged }) => {
   if (!trip) return null;
 
@@ -139,6 +142,14 @@ export const TripDetailModal: React.FC<TripDetailModalProps> = ({ open, onClose,
                     Route deviation recorded: the fare follows the actual distance travelled.
                   </Typography>
                 )}
+              </>
+            )}
+            {trip.status === 'Completed' && trip.paymentStatus && (
+              <>
+                <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.secondary, mt: '8px', mb: '2px' }}>Payment status</Typography>
+                <Typography sx={{ fontSize: FONT.sectionTitle, fontWeight: 700, color: paymentColor(trip.paymentStatus) }}>
+                  {trip.paymentStatus === 'Payment Disputed' ? 'Payment disputed' : trip.paymentStatus}
+                </Typography>
               </>
             )}
           </Box>

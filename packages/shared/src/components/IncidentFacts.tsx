@@ -99,7 +99,7 @@ export const IncidentFacts: React.FC<IncidentFactsProps> = ({ record, reporter, 
         <Typography sx={{ fontSize: '13px', color: '#1d1d1f', lineHeight: 1.6, overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>{record.description || 'No detailed description was provided.'}</Typography>
       </Box>
 
-      {(lat !== null && lng !== null) || route ? (
+      {(lat !== null && lng !== null) || route || record.booking_id ? (
         <Box sx={card}>
           <Typography sx={label}>Where</Typography>
           {lat !== null && lng !== null && (
@@ -118,9 +118,15 @@ export const IncidentFacts: React.FC<IncidentFactsProps> = ({ record, reporter, 
               </Box>
             </Box>
           )}
-          {route && (
+          {record.booking_id && (
             <Typography sx={{ fontSize: '12.5px', color: '#334155', mt: lat !== null ? '8px' : 0, overflowWrap: 'anywhere' }}>
-              <b>Trip:</b> {route}
+              <b>Trip ID:</b> #{record.booking_id.slice(0, 8).toUpperCase()}{' '}
+              <Box component="span" sx={{ fontSize: '11.5px', color: '#4d4d52' }}>({record.booking_id})</Box>
+            </Typography>
+          )}
+          {route && (
+            <Typography sx={{ fontSize: '12.5px', color: '#334155', mt: record.booking_id ? '4px' : lat !== null ? '8px' : 0, overflowWrap: 'anywhere' }}>
+              <b>Route:</b> {route}
             </Typography>
           )}
         </Box>
@@ -135,6 +141,7 @@ export const IncidentFacts: React.FC<IncidentFactsProps> = ({ record, reporter, 
         <Box>
           <Typography sx={label}>Driver{driver?.plate ? ` (${driver.plate})` : ''}</Typography>
           <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#1d1d1f' }}>{driver?.name || 'Not recorded'}</Typography>
+          {todaName && <Typography sx={{ fontSize: '11.5px', color: '#4d4d52' }}>{todaName}</Typography>}
           <PhoneContact phone={driver?.phone} who="the driver" />
         </Box>
       </Box>

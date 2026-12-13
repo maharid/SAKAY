@@ -258,7 +258,7 @@ export const IncidentResolutionStepper: React.FC<IncidentResolutionStepperProps>
 
   // ---- the other ways to handle the report (only those this report allows) ----
   const alternatives = [
-    canRefer && { key: 'refer' as const, title: 'Hand the report back to the TODA', says: "The report goes back to the TODA Administrator of the driver's TODA, who is told and has a fresh time to act. It is recorded under your name." },
+    canRefer && { key: 'refer' as const, title: 'Forward to the TODA for action', says: "The report goes to the TODA Administrator of the driver's TODA, who is told and has a fresh time to act on it. It is recorded under your name." },
     canMarkSerious && { key: 'serious' as const, title: 'Mark the report as serious', says: 'An assault, harassment, a threat or a crime stays with the LGU alone. The TODA keeps read-only sight of the report.' },
     klass === 'LOST_ITEM' && { key: 'lost' as const, title: 'Record a lost-item contact', says: 'Connect the passenger and the driver by phone or SMS, then record what came of it. No strike for either party.' },
   ].filter(Boolean) as Array<{ key: 'refer' | 'serious' | 'lost'; title: string; says: string }>;
@@ -269,12 +269,12 @@ export const IncidentResolutionStepper: React.FC<IncidentResolutionStepperProps>
       setOther(null);
       setOtherReason('');
     };
-    if (other === 'refer') return run(() => onRefer(otherReason.trim()), 'The report was handed back to the TODA Administrator.', done);
+    if (other === 'refer') return run(() => onRefer(otherReason.trim()), 'The report was forwarded to the TODA Administrator for action.', done);
     if (other === 'serious') return run(() => onEscalate(otherReason.trim(), true), 'The report was marked as serious.', done);
     return run(() => onLostItem(lostStatus, otherReason.trim()), 'The lost-item report was updated.', done);
   };
   const otherConfirmWords = {
-    refer: { title: 'Hand this report back to the TODA?', message: 'The TODA Administrator is told and has a fresh time to act. You will no longer be the one to decide it.', label: 'Hand back to the TODA' },
+    refer: { title: 'Forward this report to the TODA?', message: 'The TODA Administrator is told and has a fresh time to act. You will no longer be the one to decide it.', label: 'Forward to the TODA' },
     serious: { title: 'Mark this report as serious?', message: 'It stays with the LGU alone and the TODA keeps read-only sight of it. This cannot be undone.', label: 'Mark as serious' },
     lost: { title: 'Save this lost-item update?', message: `The lost-item report is recorded as "${LOST_STEPS.find((x) => x.status === lostStatus)?.label ?? lostStatus}", under your name.`, label: 'Save the update' },
   } as const;
@@ -490,7 +490,7 @@ export const IncidentResolutionStepper: React.FC<IncidentResolutionStepperProps>
                           onClick={() => setOtherConfirm(true)}
                           sx={alt.key === 'serious' ? { alignSelf: 'flex-start', textTransform: 'none', fontWeight: 700 } : { ...primaryButtonSx, alignSelf: 'flex-start' }}
                         >
-                          {alt.key === 'lost' ? 'Save the update' : alt.key === 'serious' ? 'Mark as serious' : 'Hand back to the TODA'}
+                          {alt.key === 'lost' ? 'Save the update' : alt.key === 'serious' ? 'Mark as serious' : 'Forward to the TODA'}
                         </Button>
                       </Box>
                     )}

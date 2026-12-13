@@ -2181,13 +2181,13 @@ export async function fetchIncidents(): Promise<IncidentReportRecord[]> {
           withdrawn || record.outcome === 'NOT_UPHELD' || i.status === 'Dismissed' ? 'Dismissed' : record.outcome ? 'Resolved' : i.status === 'Under Investigation' ? 'Under Investigation' : 'Pending Review';
         return {
           id: i.incident_id,
-          bookingId: i.booking_id || 'N/A',
-          tripId: i.booking_id || 'N/A',
+          bookingId: i.booking_id || '',
+          tripId: i.booking_id || '',
           reportedBy: (i.reported_by as any) || 'Passenger',
           reporterName: i.reported_by === 'Driver' ? (i.driver?.full_name || 'Driver') : i.reported_by === 'System' ? 'SAKAY (recorded by the system)' : (i.passenger?.full_name || 'Passenger'),
           driverName: i.driver?.full_name || (i.driver_id ? 'Driver' : 'No driver on record'),
-          todaName: i.driver?.toda?.toda_name || 'N/A',
-          vehiclePlate: i.driver?.plate_number || 'N/A',
+          todaName: i.driver?.toda?.toda_name || '',
+          vehiclePlate: i.driver?.plate_number || '',
           passengerName: i.passenger?.full_name || 'Passenger',
           submittedDate: i.created_at ? new Date(i.created_at).toLocaleDateString('en-US', { timeZone: 'Asia/Manila' }) : 'Recent',
           submittedTime: i.created_at ? new Date(i.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Manila' }) : '',
@@ -2202,7 +2202,7 @@ export async function fetchIncidents(): Promise<IncidentReportRecord[]> {
           routing: record.routing,
           priority: record.priority,
           overdue: incidentClocks(record).overdue,
-          route: `${i.booking?.pickup_address || '-'}  >  ${i.booking?.dropoff_address || '-'}`,
+          route: i.booking ? `${i.booking.pickup_address || 'Pickup not recorded'} \u2192 ${i.booking.dropoff_address || 'Destination not recorded'}` : '',
           passengerPhone: i.passenger?.contact_number || undefined,
           driverPhone: i.driver?.contact_number || undefined,
           record,
@@ -2782,55 +2782,33 @@ export async function fetchRouteDeviations(bookingId: string): Promise<RouteDevi
 export interface PassengerFeedbackItem {
   id: string;
   ratingId: string;
+  driverId: string;
   passengerName: string;
   driverName: string;
   todaName: string;
   ratingValue: number;
+  /** what the passenger wrote; empty when only stars were given */
   comment: string;
-  category: 'Cleanliness' | 'Courtesy' | 'Safe Driving' | 'Fair Pricing' | 'General';
+  /** the tags the passenger picked with the stars */
+  tags: string[];
   createdAt: string;
   isComplaint: boolean;
   /** Rule 23.5: the LGU Administrator excluded this rating from the Average Rating */
   isExcluded: boolean;
 }
 
+/** The ratings passengers gave their drivers. The same table also holds what drivers rate passengers: that belongs on the passenger's record, not here. */
 export async function fetchPassengerFeedback(): Promise<PassengerFeedbackItem[]> {
   try {
-    const { data, error } = await supabase
-      .from('driver_rating')
-      .select('*')
-      .order('created_at', { ascending: false });
-
-    if (!error && data && data.length > 0) {
-      return data.map((r: any) => {
-        const ratingVal = Number(r.stars) || Number(r.rating_value) || 0;
-        return {
-          id: r.rating_id,
-          ratingId: r.rating_id,
-          passengerName: r.passenger_name || 'Passenger',
-          driverName: r.driver_name || 'Driver',
-          todaName: r.toda_name || 'Calapan TODA',
-          ratingValue: ratingVal,
-          comment: r.comment || r.feedback_comment || 'No written feedback submitted.',
-          category: ratingVal >= 4 ? 'Safe Driving' : 'General',
-          createdAt: r.created_at ? new Date(r.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Recent',
-          isComplaint: ratingVal <= 2,
-          isExcluded: Boolean(r.is_excluded),
-        };
-      });
-    }
-
-    // Fallback: Query base 'rating' table if driver_rating view is not yet created
-    const { data: rawRatings, error: rawError } = await supabase
+    const { data: rows, error } = await supabase
       .from('rating')
       .select('*')
+      .ilike('rater_role', 'passenger')
       .order('created_at', { ascending: false });
+    if (error || !rows) return [];
 
-    if (rawError || !rawRatings) return [];
-
-    const passengerIds = [...new Set(rawRatings.map((r: any) => r.rater_id).filter(Boolean))];
-    const driverIds = [...new Set(rawRatings.map((r: any) => r.ratee_id).filter(Boolean))];
-
+    const passengerIds = [...new Set(rows.map((r: any) => r.rater_id).filter(Boolean))];
+    const driverIds = [...new Set(rows.map((r: any) => r.ratee_id).filter(Boolean))];
     const [passengersRes, driversRes] = await Promise.all([
       passengerIds.length > 0
         ? supabase.from('passenger').select('passenger_id, full_name').in('passenger_id', passengerIds)
@@ -2839,23 +2817,23 @@ export async function fetchPassengerFeedback(): Promise<PassengerFeedbackItem[]>
         ? supabase.from('driver').select('driver_id, full_name, toda:toda_id(toda_name)').in('driver_id', driverIds)
         : { data: [] },
     ]);
-
     const passengerMap = new Map((passengersRes.data || []).map((p: any) => [p.passenger_id, p.full_name]));
     const driverMap = new Map((driversRes.data || []).map((d: any) => [d.driver_id, d]));
 
-    return rawRatings.map((r: any) => {
+    return rows.map((r: any) => {
       const d: any = driverMap.get(r.ratee_id);
       const stars = Number(r.stars) || 0;
       return {
         id: r.rating_id,
         ratingId: r.rating_id,
-        passengerName: passengerMap.get(r.rater_id) || 'Passenger',
-        driverName: d?.full_name || 'Driver',
-        todaName: d?.toda?.toda_name || 'Calapan TODA',
+        driverId: r.ratee_id,
+        passengerName: passengerMap.get(r.rater_id) || 'Passenger account removed',
+        driverName: d?.full_name || 'Driver account removed',
+        todaName: d?.toda?.toda_name || '',
         ratingValue: stars,
-        comment: r.comment || 'No written feedback submitted.',
-        category: stars >= 4 ? 'Safe Driving' : 'General',
-        createdAt: r.created_at ? new Date(r.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Recent',
+        comment: String(r.comment || '').trim(),
+        tags: Array.isArray(r.tags) ? r.tags : [],
+        createdAt: r.created_at ? new Date(r.created_at).toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' }) : '',
         isComplaint: stars <= 2,
         isExcluded: Boolean(r.is_excluded),
       };

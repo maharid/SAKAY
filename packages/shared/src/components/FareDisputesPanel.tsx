@@ -58,6 +58,17 @@ const OUTCOME_LABELS: Record<string, string> = {
   NON_PAYMENT_REJECTED: 'Rejected: the fare was paid',
 };
 
+/** what was decided, for the list of closed disputes */
+const RESOLVED_LABELS: Record<string, string> = {
+  FARE_CONFIRMED: 'Fare confirmed',
+  FARE_REDUCED: 'Fare reduced',
+  FARE_WAIVED: 'Fare waived',
+  FARE_ADJUSTED: 'Fare adjusted',
+  NON_PAYMENT_UPHELD: 'Upheld: the passenger did not pay',
+  NON_PAYMENT_REJECTED: 'Rejected: the fare was paid',
+};
+const paymentWords = (status: string): string => (status === 'Payment Disputed' ? 'Payment disputed' : status);
+
 const manila = (iso: string | null): string => {
   const ms = iso ? Date.parse(iso) : NaN;
   return Number.isFinite(ms) ? new Date(ms).toLocaleString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '-';
@@ -100,6 +111,7 @@ const DisputeRow: React.FC<{
     `${d.pickup_address || 'Pickup'} \u2192 ${d.dropoff_address || 'Destination'}`,
   ];
   const flags = [
+    d.payment_status ? `Booking payment: ${paymentWords(d.payment_status)}` : null,
     d.early_end_kind
       ? `Ended early${d.early_end_kind === 'DRIVER' ? ' by the driver' : d.early_end_kind === 'SAFETY' ? ' (Safety Concern, provisional fare)' : ''}: ${earlyEndReasonLabel(d.early_end_reason, 'en')}`
       : null,
@@ -207,7 +219,7 @@ export const FareDisputesPanel: React.FC<FareDisputesPanelProps> = ({ role, disp
   const [done, setDone] = useState<string | null>(null);
 
   const open = disputes.filter((d) => d.status !== 'Resolved');
-  const resolved = disputes.filter((d) => d.status === 'Resolved').slice(0, 10);
+  const resolved = disputes.filter((d) => d.status === 'Resolved').sort((a, b) => Date.parse(b.resolved_at ?? '') - Date.parse(a.resolved_at ?? '')).slice(0, 10);
   if (disputes.length === 0 && !showWhenEmpty) return null;
 
   const canDecide = (d: FareDisputeRow) => d.status !== 'Resolved' && (role === 'lgu_admin' || (d.status === 'Open' && d.assigned_role === 'toda_admin'));
@@ -304,8 +316,9 @@ export const FareDisputesPanel: React.FC<FareDisputesPanelProps> = ({ role, disp
           <Typography sx={{ fontSize: '12px', color: '#64748B', fontWeight: 700, textTransform: 'uppercase', mb: 0.5 }}>Recently resolved</Typography>
           {resolved.map((d) => (
             <Typography key={d.dispute_id} sx={{ fontSize: '12.5px', color: '#475569', lineHeight: 1.6 }}>
-              {manila(d.resolved_at)} {'·'} {d.passenger_name || 'Passenger'} / {d.driver_name || 'Driver'} {'·'} {OUTCOME_LABELS[d.outcome ?? ''] ?? d.outcome}
+              {manila(d.resolved_at)} {'·'} {d.passenger_name || 'Passenger account removed'} / {d.driver_name || 'Driver account removed'} {'·'} {RESOLVED_LABELS[d.outcome ?? ''] ?? d.outcome}
               {d.resolved_fare !== null ? ` (${peso(d.resolved_fare)})` : ''}
+              {d.payment_status ? <> {'·'} Booking payment: <b>{paymentWords(d.payment_status)}</b></> : null}
             </Typography>
           ))}
         </Box>

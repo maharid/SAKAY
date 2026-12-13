@@ -70,7 +70,7 @@ export const IncidentDetailModal: React.FC<IncidentDetailModalProps> = ({ open, 
       >
         {incident.relatedIncidentsCount >= 3 && (
           <PageNotice tone="warning" title={`This driver has ${incident.relatedIncidentsCount} related complaints`}>
-            Driver {incident.driverName} ({incident.todaName}) has {incident.relatedIncidentsCount} incident reports about them within the past 30 days. This calls for a supervisory review.
+            Driver {incident.driverName}{incident.todaName ? ` (${incident.todaName})` : ''} has {incident.relatedIncidentsCount} incident reports about them within the past 30 days. This calls for a supervisory review.
           </PageNotice>
         )}
         {handling === 'monitoring' && (
@@ -103,7 +103,7 @@ export const IncidentDetailModal: React.FC<IncidentDetailModalProps> = ({ open, 
                 evidence={incident.evidenceFiles}
                 onOpenEvidence={setSelectedPhoto}
               />
-              {onViewLinkedTrip && incident.tripId && incident.tripId !== 'N/A' && (
+              {onViewLinkedTrip && incident.tripId && (
                 <Box sx={{ mt: '10px' }}>
                   <Button onClick={() => onViewLinkedTrip(incident.tripId)} sx={rowActionSx('neutral')}>View the linked trip</Button>
                 </Box>

@@ -8,9 +8,10 @@ import { IncidentReportRecord } from '../mockData/adminData';
 import { FilterToolbar, FilterOption } from '../components/admin/FilterToolbar';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { IncidentDetailModal } from '../components/admin/IncidentDetailModal';
+import { TripDetailModal } from '../components/admin/TripDetailModal';
 import { CellStack, DataTableCard, DataTableMessageRow, FlagTag } from '../components/common/DataTable';
 import { StatStrip } from '../components/common/StatStrip';
-import { fetchIncidents, recordAdminAuditStrict } from '../services/adminApiService';
+import { fetchAllBookings, fetchIncidents, recordAdminAuditStrict, BookingRecordItem } from '../services/adminApiService';
 import { useAuth } from '../contexts/AuthContext';
 import { loadXlsx } from '../utils/loadXlsx';
 import { FONT, SPACE } from '../styles/density';
@@ -41,6 +42,12 @@ export const IncidentReportsPage: React.FC = () => {
   const [routingFilter, setRoutingFilter] = useState('All');
   const [todaFilter, setTodaFilter] = useState('All');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // the trip a report is about, opened over the report
+  const [linkedTrip, setLinkedTrip] = useState<BookingRecordItem | null>(null);
+  const openLinkedTrip = async (bookingId: string) => {
+    const trips = await fetchAllBookings();
+    setLinkedTrip(trips.find((t) => t.bookingId === bookingId) ?? null);
+  };
   // a notice opens this record: ?incident=<id> (read once, then removed from the address)
   const [searchParams, setSearchParams] = useSearchParams();
   const incidentToOpen = searchParams.get('incident');
@@ -136,7 +143,7 @@ export const IncidentReportsPage: React.FC = () => {
   ];
   const todaOptions: FilterOption[] = [
     { label: 'All TODAs', value: 'All' },
-    ...Array.from(new Set(incidents.map((i) => i.todaName).filter((n) => n && n !== 'N/A'))).sort().map((n) => ({ label: n, value: n })),
+    ...Array.from(new Set(incidents.map((i) => i.todaName).filter(Boolean))).sort().map((n) => ({ label: n, value: n })),
   ];
 
   const labelOf = (options: FilterOption[], value: string) => options.find((o) => o.value === value)?.label ?? value;
@@ -255,7 +262,7 @@ export const IncidentReportsPage: React.FC = () => {
                   )}
                 </TableCell>
                 <TableCell>
-                  <CellStack primary={inc.driverName} secondary={inc.todaName === 'N/A' ? undefined : inc.todaName} />
+                  <CellStack primary={inc.driverName} secondary={inc.todaName || undefined} />
                 </TableCell>
                 <TableCell>
                   <CellStack primary={inc.reporterName} secondary={inc.reportedBy} />
@@ -297,8 +304,10 @@ export const IncidentReportsPage: React.FC = () => {
           onClose={() => setSelectedId(null)}
           incident={selectedIncident}
           onChanged={loadIncidents}
+          onViewLinkedTrip={(bookingId) => void openLinkedTrip(bookingId)}
         />
       )}
+      {linkedTrip && <TripDetailModal open onClose={() => setLinkedTrip(null)} trip={linkedTrip} />}
     </Box>
   );
 };
