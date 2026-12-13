@@ -53,6 +53,9 @@ const canLimitToToda = (role: AnnouncementRecord['target_role']): boolean => rol
 const effectiveTodaId = (role: AnnouncementRecord['target_role'], todaId: string): string | null =>
   canLimitToToda(role) && todaId !== 'all-todas' ? todaId : null;
 
+/** A notice that was taken down is not a draft: it says so */
+const publishState = (a: AnnouncementRecord) => (a.is_published ? 'Published' : a.unpublished_at ? 'Unpublished' : 'Draft');
+
 /**
  * ============================================================================
  * ANNOUNCEMENT MANAGEMENT PAGE COMPONENT
@@ -152,7 +155,7 @@ export const AnnouncementManagementPage: React.FC = () => {
   const totalCount = announcements.length;
   const publishedCount = announcements.filter((a) => a.is_published).length;
   const todaScopedCount = announcements.filter((a) => a.toda_id !== null).length;
-  const draftCount = announcements.filter((a) => !a.is_published).length;
+  const draftCount = announcements.filter((a) => !a.is_published && !a.unpublished_at).length;
 
   const roleOptions: FilterOption[] = [
     { label: 'All Audiences', value: 'All' },
@@ -432,7 +435,7 @@ export const AnnouncementManagementPage: React.FC = () => {
                 </TableCell>
                 <TableCell sx={{ color: PAGE_TEXT.secondary }}>{ann.toda_name || 'Whole city'}</TableCell>
                 <TableCell>
-                  <StatusBadge status={ann.is_published ? 'Published' : 'Draft'} />
+                  <StatusBadge status={publishState(ann)} />
                 </TableCell>
                 <TableCell>
                   <CellStack primary={ann.created_by_lgu_admin.split('(')[0]} secondary={ann.created_at} />
@@ -626,7 +629,7 @@ export const AnnouncementManagementPage: React.FC = () => {
           onClose={() => setSelectedAnn(null)}
           title={selectedAnn.title}
           subtitle={`For: ${audienceLabel(selectedAnn.target_role)} · ${selectedAnn.toda_name || 'Whole city'}`}
-          badge={<StatusBadge status={selectedAnn.is_published ? 'Published' : 'Draft'} />}
+          badge={<StatusBadge status={publishState(selectedAnn)} />}
           maxWidth={560}
         >
           <DetailSection title="Message">
