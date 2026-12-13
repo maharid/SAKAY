@@ -93,8 +93,8 @@ export const LiveTripsPage: React.FC = () => {
     map.fitBounds(points, { padding: [48, 48], maxZoom: 16 });
   }, []);
 
+  // only the first read shows "loading": the ten-second refresh keeps what is on screen until the new figures arrive
   const loadTrips = async () => {
-    setIsLoading(true);
     try {
       const data = await fetchAllBookings();
       setBookings(data);
