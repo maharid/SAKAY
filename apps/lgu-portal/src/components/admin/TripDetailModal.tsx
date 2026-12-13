@@ -32,20 +32,23 @@ export const TripDetailModal: React.FC<TripDetailModalProps> = ({ open, onClose,
   const km = (v: number | null): string => (v === null ? '\u2014' : `${v.toFixed(2)} km`);
   const cancelled = trip.status.includes('Cancel');
   const noDriver = trip.status === 'No Driver Found';
-  const timeline: Array<[string, string | null]> = [
+  // a booking that ended early lists only what happened, not a dash for every step it never reached
+  const endedEarly = cancelled || noDriver;
+  const steps: Array<[string, string | null]> = [
     ['Booking requested', trip.requestedAt],
     ['Driver accepted', trip.acceptedAt],
     ['Driver arrived at pickup', trip.arrivedAt],
     ['Trip started', trip.startedAt],
     ['Trip completed', trip.completedAt],
   ];
+  const timeline = endedEarly ? steps.filter(([, at]) => at) : steps;
 
   return (
     <MacCenterModal
       open={open}
       onClose={onClose}
       title={`Trip details: #${trip.id.slice(0, 8).toUpperCase()}`}
-      subtitle={`Booking ID: ${trip.bookingId} · ${trip.todaName}`}
+      subtitle={[`Booking ID: ${trip.bookingId}`, trip.todaName === '\u2014' ? '' : trip.todaName].filter(Boolean).join(' · ')}
       badge={<StatusBadge status={trip.status as any} />}
       maxWidth={624}
     >
@@ -96,14 +99,20 @@ export const TripDetailModal: React.FC<TripDetailModalProps> = ({ open, onClose,
       </DetailSection>
 
       <DetailSection title="Driver and tricycle">
-        <DetailGrid>
-          <DetailField label="Name">{trip.driverName}</DetailField>
-          <DetailField label="Mobile number">{trip.driverPhone}</DetailField>
-          <DetailField label="TODA">{trip.todaName}</DetailField>
-          <DetailField label="Plate number">
-            <Box component="span" sx={{ color: PAGE_TEXT.brand, fontWeight: 700 }}>{trip.vehiclePlate}</Box>
-          </DetailField>
-        </DetailGrid>
+        {trip.driverId ? (
+          <DetailGrid>
+            <DetailField label="Name">{trip.driverName}</DetailField>
+            <DetailField label="Mobile number">{trip.driverPhone}</DetailField>
+            <DetailField label="TODA">{trip.todaName}</DetailField>
+            <DetailField label="Plate number">
+              <Box component="span" sx={{ color: PAGE_TEXT.brand, fontWeight: 700 }}>{trip.vehiclePlate}</Box>
+            </DetailField>
+          </DetailGrid>
+        ) : (
+          <Typography sx={{ fontSize: FONT.body, color: PAGE_TEXT.secondary }}>
+            {trip.status === 'Completed' ? "The driver's account has since been removed." : 'No driver was assigned to this booking.'}
+          </Typography>
+        )}
       </DetailSection>
 
       <DetailSection title="Route and fare">
@@ -155,8 +164,8 @@ export const TripDetailModal: React.FC<TripDetailModalProps> = ({ open, onClose,
             </DetailField>
           )}
           <DetailField label="Quoted road distance">{km(trip.estimatedDistanceKm)}</DetailField>
-          <DetailField label="Distance recorded by the driver's phone">{km(trip.actualDistanceKm)}</DetailField>
-          <DetailField label="Trip duration (start to completion)">{tripMinutes === null ? '\u2014' : `${tripMinutes} min`}</DetailField>
+          {!(endedEarly && trip.actualDistanceKm === null) && <DetailField label="Distance recorded by the driver's phone">{km(trip.actualDistanceKm)}</DetailField>}
+          {!(endedEarly && tripMinutes === null) && <DetailField label="Trip duration (start to completion)">{tripMinutes === null ? '\u2014' : `${tripMinutes} min`}</DetailField>}
           {trip.fareDeviation && (
             <DetailField label="Route deviation">
               <Box component="span" sx={{ color: PAGE_TEXT.warning }}>Recorded: the fare follows the distance travelled</Box>

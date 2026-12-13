@@ -2687,7 +2687,8 @@ export async function fetchAllBookings(filterStatus?: string): Promise<BookingRe
         tripType: b.is_shared_trip || b.trip_type === 'Shared' ? 'Shared Trip' : 'Solo Ride',
         status: b.booking_status,
         driverId: b.driver_id,
-        driverName: b.driver?.full_name || 'No driver assigned',
+        // a trip cannot be completed without a driver, so a completed one with none has lost its driver's account
+        driverName: b.driver?.full_name || (b.booking_status === 'Completed' ? 'Driver account removed' : 'No driver assigned'),
         driverPhone: b.driver?.contact_number || '\u2014',
         todaName: b.driver?.toda?.toda_name || b.booking_toda?.toda_name || '\u2014',
         vehiclePlate: b.driver?.plate_number || '\u2014',
