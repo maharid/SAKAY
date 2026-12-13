@@ -10,7 +10,7 @@ import { AppealDetailModal } from '../components/admin/AppealDetailModal';
 import { CellStack, DataTableCard, DataTableMessageRow, FlagTag } from '../components/common/DataTable';
 import { StatStrip } from '../components/common/StatStrip';
 import { SakayToast } from '../components/common/SakayToast';
-import { fetchAppeals } from '../services/adminApiService';
+import { fetchAppeals, queuesChanged } from '../services/adminApiService';
 import { FONT } from '../styles/density';
 import { PAGE_TEXT, rowActionSx } from '../styles/pageTheme';
 
@@ -199,7 +199,7 @@ export const AppealsPage: React.FC = () => {
         </TableBody>
       </DataTableCard>
 
-      {selected && <AppealDetailModal open onClose={() => setSelectedId(null)} appeal={selected} onChanged={async (said) => { setDone(said); await load(); }} />}
+      {selected && <AppealDetailModal open onClose={() => setSelectedId(null)} appeal={selected} onChanged={async (said) => { setDone(said); queuesChanged(); await load(); }} />}
       <SakayToast message={done} severity="success" autoHideDuration={5000} onClose={() => setDone(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }} />
     </Box>
   );

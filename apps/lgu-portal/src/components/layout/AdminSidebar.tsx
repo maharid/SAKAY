@@ -26,7 +26,7 @@ import MapIcon from '@mui/icons-material/Map';
 import appIconToto from '@sakay/shared/assets/icons/app-icon-toto.webp';
 import logoTextOrange from '@sakay/shared/assets/images/webp/logo-text-orange.webp';
 import { MacTooltip } from '../common/MacTooltip';
-import { fetchTodaApplications, fetchDrivers, countPendingLguAppeals, countPendingLguSubstitutions } from '../../services/adminApiService';
+import { fetchTodaApplications, fetchDrivers, countPendingLguAppeals, countPendingLguSubstitutions, LGU_QUEUES_CHANGED } from '../../services/adminApiService';
 import { CONTROL, FONT, SHELL } from '../../styles/density';
 import { PAGE_BORDER, PAGE_TEXT, pageFocusRing } from '../../styles/pageTheme';
 
@@ -80,8 +80,14 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ collapsed, onToggleC
 
   // Rule 25.5 / 25.6: the strike appeals waiting for the LGU Administrator (a decision is due in three business days)
   useEffect(() => {
-    countPendingLguAppeals().then(setPendingAppealCount).catch(() => undefined);
-    countPendingLguSubstitutions().then(setPendingVehicleCount).catch(() => undefined);
+    const count = () => {
+      countPendingLguAppeals().then(setPendingAppealCount).catch(() => undefined);
+      countPendingLguSubstitutions().then(setPendingVehicleCount).catch(() => undefined);
+    };
+    count();
+    // a page says so after a decision: without it the number stays until another page is opened
+    window.addEventListener(LGU_QUEUES_CHANGED, count);
+    return () => window.removeEventListener(LGU_QUEUES_CHANGED, count);
   }, [location.pathname]);
 
   const navGroups: NavGroup[] = [

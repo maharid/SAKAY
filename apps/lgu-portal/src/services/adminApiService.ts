@@ -2073,6 +2073,10 @@ export async function fetchAccountStanding(subjectType: AppealSubjectType, subje
   return { status, activeStrikes: (strikes.data as any)?.active_strikes ?? 0 };
 }
 
+/** Said by a page after it decides something that was waiting, so the side menu counts its queues again. */
+export const LGU_QUEUES_CHANGED = 'sakay:lgu-queues-changed';
+export const queuesChanged = () => window.dispatchEvent(new Event(LGU_QUEUES_CHANGED));
+
 /** How many appeals wait for the LGU Administrator (the badge in the side menu); 0 when it cannot be read. */
 export async function countPendingLguAppeals(): Promise<number> {
   const { count, error } = await supabase.from('exemption_request').select('request_id', { count: 'exact', head: true }).eq('status', 'Pending LGU Review');

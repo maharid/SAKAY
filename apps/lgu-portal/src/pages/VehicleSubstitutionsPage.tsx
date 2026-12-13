@@ -6,6 +6,7 @@ import type { VehicleSubstitution } from '@sakay/shared';
 import { supabase } from '../services/supabaseClient';
 import { FONT } from '../styles/density';
 import { PAGE_TEXT, rowActionSx } from '../styles/pageTheme';
+import { queuesChanged } from '../services/adminApiService';
 
 /**
  * ============================================================================
@@ -60,12 +61,12 @@ export const VehicleSubstitutionsPage: React.FC = () => {
             showWhenEmpty
             onDecide={async (id, approve, note) => {
               const message = await decideVehicleSubstitution(asSubstitutionClient(supabase), 'lgu_admin', id, approve, note);
-              if (!message) await load();
+              if (!message) { queuesChanged(); await load(); }
               return message;
             }}
             onEnd={async (id, reason) => {
               const message = await endVehicleSubstitution(asSubstitutionClient(supabase), id, reason);
-              if (!message) await load();
+              if (!message) { queuesChanged(); await load(); }
               return message;
             }}
           />
