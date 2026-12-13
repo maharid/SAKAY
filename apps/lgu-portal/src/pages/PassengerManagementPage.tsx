@@ -451,9 +451,11 @@ export const PassengerManagementPage: React.FC = () => {
                     sx={{ backgroundColor: strikeLevel.bg, color: strikeLevel.color, fontWeight: 700, fontSize: FONT.small, height: 24, border: `1px solid ${strikeLevel.border}` }}
                   />
                 </Box>
-                <Button onClick={() => setStrikeDialogOpen(true)} sx={rowActionSx('neutral')}>
-                  {strikeIssued ? 'Violation recorded' : 'Record a violation'}
-                </Button>
+                {selectedPassenger.accountStatus !== 'Permanently closed' && (
+                  <Button onClick={() => setStrikeDialogOpen(true)} sx={rowActionSx('neutral')}>
+                    {strikeIssued ? 'Violation recorded' : 'Record a violation'}
+                  </Button>
+                )}
               </Box>
               {/* the next threshold by name and number, from the same helper as the passenger's own strike page (never "n / 10": 10 is the deactivation review) */}
               <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.secondary, mt: '-4px' }}>{strikeLevel.next}</Typography>
@@ -461,6 +463,7 @@ export const PassengerManagementPage: React.FC = () => {
               <StrikeHistory
                 items={strikeItems}
                 windowDays={strikeData.windowDays}
+                closed={selectedPassenger.accountStatus === 'Permanently closed'}
                 onVoided={async (message, severity) => {
                   setToast({ message, severity });
                   await refreshSelectedPassenger(selectedPassenger.id);

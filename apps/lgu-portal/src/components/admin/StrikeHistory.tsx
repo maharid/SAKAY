@@ -12,6 +12,8 @@ interface StrikeHistoryProps {
   /** The rolling window the active total is counted in (Sections 20/21) */
   windowDays: number;
   onVoided: (message: string, severity: 'success' | 'error') => void | Promise<void>;
+  /** A permanently closed account is read only: its history can be read, not changed */
+  closed?: boolean;
 }
 
 const day = (time: number) => new Date(time).toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' });
@@ -22,7 +24,7 @@ const groupTitleSx = { fontSize: FONT.small, fontWeight: 700, color: PAGE_TEXT.p
  * One account's violation history, split the way the rules count it: what falls inside the rolling window (it makes up the active total)
  * and what is older (kept on record, counted no longer). The same list in the driver's and the passenger's window.
  */
-export const StrikeHistory: React.FC<StrikeHistoryProps> = ({ items, windowDays, onVoided }) => {
+export const StrikeHistory: React.FC<StrikeHistoryProps> = ({ items, windowDays, onVoided, closed }) => {
   const inWindow = items.filter((item) => item.inWindow !== false);
   const older = items.filter((item) => item.inWindow === false);
 
@@ -44,7 +46,7 @@ export const StrikeHistory: React.FC<StrikeHistoryProps> = ({ items, windowDays,
       </Box>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
         <FlagTag label={faded && item.status === 'Expired' ? 'No longer counted' : item.status === 'Active (Rolling 90d)' ? 'Counted' : item.status} tone={faded ? 'neutral' : 'warning'} />
-        {item.voidable && <VoidStrikeButton strikeId={item.id} onDone={onVoided} />}
+        {item.voidable && !closed && <VoidStrikeButton strikeId={item.id} onDone={onVoided} />}
       </Box>
     </Box>
   );

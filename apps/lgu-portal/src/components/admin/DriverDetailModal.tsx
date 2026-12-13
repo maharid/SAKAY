@@ -1504,18 +1504,21 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
                   onClick={openDeclineHistory}
                   sx={{ height: 32, fontSize: FONT.caption }}
                 />
-                <ActionButton
-                  label="+ Record Violation / Strike"
-                  showArrow={false}
-                  onClick={() => setStrikeDialogOpen(true)}
-                  sx={{ height: 32, fontSize: FONT.caption }}
-                />
+                {driver.accountStatus !== 'Permanently closed' && (
+                  <ActionButton
+                    label="+ Record Violation / Strike"
+                    showArrow={false}
+                    onClick={() => setStrikeDialogOpen(true)}
+                    sx={{ height: 32, fontSize: FONT.caption }}
+                  />
+                )}
               </Box>
             </Box>
 
             <StrikeHistory
               items={strikeData.history}
               windowDays={strikeData.windowDays}
+              closed={driver.accountStatus === 'Permanently closed'}
               onVoided={async (message) => {
                 setSnackbarMsg(message);
                 await strikeData.reload();
