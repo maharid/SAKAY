@@ -128,6 +128,12 @@ export const TripDetailModal: React.FC<TripDetailModalProps> = ({ open, onClose,
           <Box>
             <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.secondary, mb: '2px' }}>Estimated cash fare (confirmed by the passenger)</Typography>
             <Typography sx={{ fontSize: FONT.sectionTitle, fontWeight: 700, color: PAGE_TEXT.brand }}>₱{Number(trip.estimatedFare).toFixed(2)}</Typography>
+            {trip.fareRule && (
+              <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.primary, mt: '2px' }}>
+                Rate when confirmed: ₱{trip.fareRule.baseFare.toFixed(2)} for the first {trip.fareRule.baseDistanceKm.toFixed(1)} km, then ₱{trip.fareRule.ratePerKm.toFixed(2)} per km
+                {trip.fareRule.effectiveAt ? ` (in force from ${fmt(trip.fareRule.effectiveAt)})` : ''}
+              </Typography>
+            )}
             {trip.finalFare !== null && trip.finalFare !== undefined && (
               <>
                 <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.secondary, mt: '8px', mb: '2px' }}>Final fare (computed by the system, binding)</Typography>

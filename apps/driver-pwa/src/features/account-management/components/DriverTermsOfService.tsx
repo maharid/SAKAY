@@ -259,7 +259,7 @@ export const DriverTermsOfService: React.FC = () => {
                 3. Fare Structure
               </Typography>
               <Typography sx={{ fontSize: '13px', color: '#475569', lineHeight: 1.6 }}>
-                SAKAY strictly implements official fare rates set by the Calapan City LGU and your TODA. All payment must be made in cash directly after the ride. Charging excess fares or demanding unofficial fees is strictly prohibited and subject to penalties.
+                SAKAY strictly implements official fare rates set by the Calapan City LGU. All payment must be made in cash directly after the ride. Charging excess fares or demanding unofficial fees is strictly prohibited and subject to penalties.
               </Typography>
             </Box>
 

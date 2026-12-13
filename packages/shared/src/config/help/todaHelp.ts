@@ -1,4 +1,4 @@
-import { ADMIN_IDLE_TIMEOUT_MINUTES, DEFAULT_TARIFF, FARE_SEAT_CAPACITY, FARE_SHARED_BOOKINGS } from '../policyConfig';
+import { ADMIN_IDLE_TIMEOUT_MINUTES, DEFAULT_TARIFF, FARE_SHARED_BOOKINGS } from '../policyConfig';
 import type { HelpContent } from './types';
 
 /** TODA portal: Settings > User Guides, Settings > Support & Feedback > FAQs. Only the pages the TODA portal has today. */
@@ -137,7 +137,7 @@ export const TODA_HELP: HelpContent = {
     {
       id: 'fares',
       question: 'How are fares set?',
-      answer: `SAKAY follows the city fare matrix (City Ordinance No. 110, Series of 2022): ₱${DEFAULT_TARIFF.baseFare * FARE_SEAT_CAPACITY} for the first ${DEFAULT_TARIFF.baseDistanceKm.toFixed(1)} km of a Solo ride, then ₱${DEFAULT_TARIFF.succeedingRate * FARE_SEAT_CAPACITY} per km. In a Shared ride the base is split between the ${FARE_SHARED_BOOKINGS} bookings; each pays its own extra distance. Charging a fare outside the policy is subject to review and sanctions.`,
+      answer: `SAKAY follows the city fare matrix, which only the LGU Administrator can change. A base fare covers the first ${DEFAULT_TARIFF.baseDistanceKm.toFixed(1)} km, then a rate per km; the fare in force is shown under Fare policy in Operations. In a Shared ride the base is split between the ${FARE_SHARED_BOOKINGS} bookings; each pays its own extra distance. Charging a fare outside the policy is subject to review and sanctions.`,
     },
     {
       id: 'announcements',

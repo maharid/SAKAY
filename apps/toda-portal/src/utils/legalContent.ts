@@ -149,7 +149,7 @@ const TERMS_OF_SERVICE_EN: LegalDocument = {
     {
       title: '3. Fare Structure',
       intro:
-        'SAKAY strictly implements official fare rates set by the Calapan City LGU and your TODA. All payment must be made in cash directly after the ride. Charging excess fares or demanding unofficial fees is strictly prohibited and subject to penalties.',
+        'SAKAY strictly implements official fare rates set by the Calapan City LGU. All payment must be made in cash directly after the ride. Charging excess fares or demanding unofficial fees is strictly prohibited and subject to penalties.',
     },
     {
       title: '4. Accepting a Booking',

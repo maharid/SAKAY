@@ -31,6 +31,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, sx, ...props }
       case 'Resolved':
       case 'Valid':
       case 'Published':
+      case 'In force':
         return {
           backgroundColor: 'rgba(52, 168, 83, 0.12)',
           color: '#1E8E3E',

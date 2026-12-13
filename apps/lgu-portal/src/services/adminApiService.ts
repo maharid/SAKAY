@@ -2592,6 +2592,8 @@ export interface BookingRecordItem {
   /** How the final fare was reached, for the trip detail (rule 6.2.4: deviations are recorded) */
   fareBasis?: string | null;
   fareDeviation?: boolean;
+  /** The fare rule saved on the booking when the passenger confirmed it: later fare changes never alter it */
+  fareRule?: { baseFare: number; baseDistanceKm: number; ratePerKm: number; effectiveAt: string | null } | null;
   /** Unpaid | Paid | Payment Disputed | Waived */
   paymentStatus?: string | null;
   distanceKm?: number;
@@ -2721,6 +2723,14 @@ export async function fetchAllBookings(filterStatus?: string): Promise<BookingRe
         finalFare: b.actual_fare !== null && b.actual_fare !== undefined ? Number(b.actual_fare) : null,
         fareBasis: b.fare_breakdown?.final?.basis ?? null,
         fareDeviation: Boolean(b.fare_breakdown?.final?.deviation),
+        fareRule: b.fare_breakdown?.rule?.base_fare != null
+          ? {
+              baseFare: Number(b.fare_breakdown.rule.base_fare),
+              baseDistanceKm: Number(b.fare_breakdown.rule.base_distance_km),
+              ratePerKm: Number(b.fare_breakdown.rule.succeeding_rate),
+              effectiveAt: iso(b.fare_breakdown.rule.effective_timestamp),
+            }
+          : null,
         paymentStatus: b.payment_status ?? null,
         distanceKm: Number(b.actual_distance_km ?? b.estimated_distance_km) || undefined,
         estimatedDistanceKm: b.estimated_distance_km != null ? Number(b.estimated_distance_km) : null,

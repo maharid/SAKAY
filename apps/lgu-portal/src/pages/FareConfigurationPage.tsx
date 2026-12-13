@@ -307,7 +307,7 @@ export const FareConfigurationPage: React.FC = () => {
               <FactLine label="In force since">{activeMatrix.effective_date}</FactLine>
               <FactLine label="Applies to">The whole city</FactLine>
               <FactLine label="Set by">{activeMatrix.configured_by_lgu_admin}</FactLine>
-              <FactLine label="Rule ID">{activeMatrix.fare_matrix_id}</FactLine>
+              <FactLine label="Who can change it">Only the LGU Administrator</FactLine>
             </Box>
           </DashboardCard>
 
@@ -367,17 +367,17 @@ export const FareConfigurationPage: React.FC = () => {
           {fareHistory.map((version) => (
             <TableRow key={version.id} sx={version.is_active ? { backgroundColor: 'rgba(255, 102, 0, 0.04)' } : undefined}>
               <TableCell sx={{ maxWidth: 320 }}>
-                <CellStack primary={`${version.id} (${version.fare_matrix_id})`} secondary={version.ordinance_reference} />
+                <CellStack primary={`V${versionNumber(version)}`} secondary={version.ordinance_reference} />
               </TableCell>
               <TableCell sx={{ fontWeight: 700 }}>₱{version.base_fare.toFixed(2)}</TableCell>
               <TableCell>{version.base_distance_km.toFixed(1)} km</TableCell>
               <TableCell>₱{version.succeeding_rate.toFixed(2)} / km</TableCell>
               <TableCell sx={{ color: PAGE_TEXT.secondary }}>{version.effective_date}</TableCell>
               <TableCell>
-                <StatusBadge status={version.status === 'In force' ? 'Active' : version.status ?? 'Superseded'} />
+                <StatusBadge status={version.status ?? 'Superseded'} />
               </TableCell>
               <TableCell align="right">
-                <Button aria-label={`Inspect fare record ${version.id}`} onClick={() => setSelectedVersion(version)} sx={rowActionSx('neutral')}>
+                <Button aria-label={`Inspect fare version V${versionNumber(version)}`} onClick={() => setSelectedVersion(version)} sx={rowActionSx('neutral')}>
                   Inspect
                 </Button>
               </TableCell>
@@ -394,9 +394,9 @@ export const FareConfigurationPage: React.FC = () => {
         <MacCenterModal
           open={Boolean(selectedVersion)}
           onClose={() => setSelectedVersion(null)}
-          title={`Fare record ${selectedVersion.fare_matrix_id}`}
+          title={`Fare version V${versionNumber(selectedVersion)}`}
           subtitle={selectedVersion.ordinance_reference}
-          badge={<StatusBadge status={selectedVersion.status === 'In force' ? 'Active' : selectedVersion.status ?? 'Superseded'} />}
+          badge={<StatusBadge status={selectedVersion.status ?? 'Superseded'} />}
           maxWidth={512}
         >
           <DetailSection title="Rates">
@@ -405,6 +405,7 @@ export const FareConfigurationPage: React.FC = () => {
               <DetailField label="Base distance covered">{`${selectedVersion.base_distance_km.toFixed(1)} km`}</DetailField>
               <DetailField label="Rate per extra km">{`₱${selectedVersion.succeeding_rate.toFixed(2)} / km`}</DetailField>
               <DetailField label="Solo trip base (4 seats)">{`₱${(selectedVersion.solo_base_fare ?? 0).toFixed(2)}`}</DetailField>
+              <DetailField label="Effective from">{selectedVersion.effective_date}</DetailField>
               <DetailField label="Set by">{selectedVersion.configured_by_lgu_admin}</DetailField>
             </DetailGrid>
           </DetailSection>
