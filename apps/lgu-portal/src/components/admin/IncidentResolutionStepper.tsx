@@ -279,6 +279,73 @@ export const IncidentResolutionStepper: React.FC<IncidentResolutionStepperProps>
     lost: { title: 'Save this lost-item update?', message: `The lost-item report is recorded as "${LOST_STEPS.find((x) => x.status === lostStatus)?.label ?? lostStatus}", under your name.`, label: 'Save the update' },
   } as const;
 
+  // other ways to handle the report: only the ones this report allows, each explained and confirmed. When none applies there is nothing to show.
+  const strikeInWords = (code: string): string =>
+    [...incidentStrikeOptions(record.category, record.reported_by), fabricatedStrikeOption(record.reported_by)].find((o) => o?.code === code)?.en ?? code;
+
+  const otherWays = !closed && alternatives.length > 0 && (
+            <Box sx={section}>
+              <Typography sx={{ fontSize: FONT.small, fontWeight: 700, color: PAGE_TEXT.secondary, mb: '8px' }}>OTHER WAYS TO HANDLE THIS REPORT</Typography>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {alternatives.map((alt) => (
+                  <Box key={alt.key} sx={{ borderTop: alt === alternatives[0] ? 'none' : `1px solid ${PAGE_BORDER}`, pt: alt === alternatives[0] ? 0 : '10px' }}>
+                    <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+                      <Box sx={{ flex: '1 1 260px', minWidth: 0 }}>
+                        <Typography sx={{ fontSize: FONT.body, fontWeight: 700, color: PAGE_TEXT.primary }}>{alt.title}</Typography>
+                        <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.secondary, lineHeight: 1.5 }}>{alt.says}</Typography>
+                      </Box>
+                      <Button
+                        aria-expanded={other === alt.key}
+                        onClick={() => {
+                          setOther(other === alt.key ? null : alt.key);
+                          setOtherReason('');
+                        }}
+                        sx={alt.key === 'serious' ? dangerOutlineButtonSx : secondaryButtonSx}
+                      >
+                        {other === alt.key ? 'Cancel' : alt.key === 'lost' ? 'Record contact' : alt.key === 'serious' ? 'Mark as serious' : 'Forward'}
+                      </Button>
+                    </Box>
+                    {other === alt.key && (
+                      <Box sx={{ mt: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                        {alt.key === 'lost' && (
+                          <TextField select size="small" fullWidth label="Status" value={lostStatus} onChange={(e) => setLostStatus(e.target.value as Exclude<LostItemStatus, 'Open'>)}>
+                            {LOST_STEPS.map((x) => (
+                              <MenuItem key={x.status} value={x.status} disabled={x.status === 'Unclaimed' && Date.now() < unclaimedFrom}>
+                                {x.label}
+                              </MenuItem>
+                            ))}
+                          </TextField>
+                        )}
+                        <TextField
+                          size="small"
+                          multiline
+                          rows={2}
+                          fullWidth
+                          required
+                          label={alt.key === 'lost' ? `Who was contacted and what was agreed or found (at least ${INCIDENT_NOTE_MIN} characters)` : alt.key === 'serious' ? `Why it is serious (at least ${INCIDENT_NOTE_MIN} characters)` : `Why it goes to the TODA (at least ${INCIDENT_NOTE_MIN} characters)`}
+                          value={otherReason}
+                          onChange={(e) => setOtherReason(e.target.value)}
+                          error={otherReason.length > 0 && !reasonOk}
+                          helperText={otherReason.length > 0 && !reasonOk ? `${INCIDENT_NOTE_MIN - otherReason.trim().length} more characters needed.` : undefined}
+                        />
+                        <Button
+                          variant="contained"
+                          disableElevation
+                          color={alt.key === 'serious' ? 'error' : 'primary'}
+                          disabled={flight.busy || !reasonOk}
+                          onClick={() => setOtherConfirm(true)}
+                          sx={alt.key === 'serious' ? { alignSelf: 'flex-start', textTransform: 'none', fontWeight: 700 } : { ...primaryButtonSx, alignSelf: 'flex-start' }}
+                        >
+                          {alt.key === 'lost' ? 'Save the update' : alt.key === 'serious' ? 'Mark as serious' : 'Forward to the TODA'}
+                        </Button>
+                      </Box>
+                    )}
+                  </Box>
+                ))}
+              </Box>
+            </Box>
+          );
+
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
       {/* where the person is, and what is left: done, current or still to do (a step is never "done" just because it was opened) */}
@@ -328,6 +395,12 @@ export const IncidentResolutionStepper: React.FC<IncidentResolutionStepperProps>
       {/* ---------------- 1. review ---------------- */}
       {active === 0 && (
         <>
+          {record.escalation_reason && (
+            <Box sx={section}>
+              <Typography sx={{ fontSize: FONT.small, fontWeight: 700, color: PAGE_TEXT.secondary, mb: '4px' }}>WHY IT IS WITH THE LGU</Typography>
+              <Typography sx={{ fontSize: FONT.body, color: PAGE_TEXT.primary, lineHeight: 1.55 }}>{record.escalation_reason}</Typography>
+            </Box>
+          )}
           {renderFacts()}
           {!closed && (
             <Box sx={section}>
@@ -356,6 +429,7 @@ export const IncidentResolutionStepper: React.FC<IncidentResolutionStepperProps>
               )}
             </Box>
           )}
+          {otherWays}
         </>
       )}
 
@@ -436,69 +510,7 @@ export const IncidentResolutionStepper: React.FC<IncidentResolutionStepperProps>
             )}
           </Box>
 
-          {/* other ways to handle the report: only the ones this report allows, each explained and confirmed. When none applies there is nothing to show. */}
-          {!closed && alternatives.length > 0 && (
-            <Box sx={section}>
-              <Typography sx={{ fontSize: FONT.small, fontWeight: 700, color: PAGE_TEXT.secondary, mb: '8px' }}>OTHER WAYS TO HANDLE THIS REPORT</Typography>
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {alternatives.map((alt) => (
-                  <Box key={alt.key} sx={{ borderTop: alt === alternatives[0] ? 'none' : `1px solid ${PAGE_BORDER}`, pt: alt === alternatives[0] ? 0 : '10px' }}>
-                    <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
-                      <Box sx={{ flex: '1 1 260px', minWidth: 0 }}>
-                        <Typography sx={{ fontSize: FONT.body, fontWeight: 700, color: PAGE_TEXT.primary }}>{alt.title}</Typography>
-                        <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.secondary, lineHeight: 1.5 }}>{alt.says}</Typography>
-                      </Box>
-                      <Button
-                        aria-expanded={other === alt.key}
-                        onClick={() => {
-                          setOther(other === alt.key ? null : alt.key);
-                          setOtherReason('');
-                        }}
-                        sx={alt.key === 'serious' ? dangerOutlineButtonSx : secondaryButtonSx}
-                      >
-                        {other === alt.key ? 'Cancel' : alt.key === 'lost' ? 'Record contact' : alt.key === 'serious' ? 'Mark as serious' : 'Forward'}
-                      </Button>
-                    </Box>
-                    {other === alt.key && (
-                      <Box sx={{ mt: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                        {alt.key === 'lost' && (
-                          <TextField select size="small" fullWidth label="Status" value={lostStatus} onChange={(e) => setLostStatus(e.target.value as Exclude<LostItemStatus, 'Open'>)}>
-                            {LOST_STEPS.map((x) => (
-                              <MenuItem key={x.status} value={x.status} disabled={x.status === 'Unclaimed' && Date.now() < unclaimedFrom}>
-                                {x.label}
-                              </MenuItem>
-                            ))}
-                          </TextField>
-                        )}
-                        <TextField
-                          size="small"
-                          multiline
-                          rows={2}
-                          fullWidth
-                          required
-                          label={alt.key === 'lost' ? `Who was contacted and what was agreed or found (at least ${INCIDENT_NOTE_MIN} characters)` : alt.key === 'serious' ? `Why it is serious (at least ${INCIDENT_NOTE_MIN} characters)` : `Why it goes to the TODA (at least ${INCIDENT_NOTE_MIN} characters)`}
-                          value={otherReason}
-                          onChange={(e) => setOtherReason(e.target.value)}
-                          error={otherReason.length > 0 && !reasonOk}
-                          helperText={otherReason.length > 0 && !reasonOk ? `${INCIDENT_NOTE_MIN - otherReason.trim().length} more characters needed.` : undefined}
-                        />
-                        <Button
-                          variant="contained"
-                          disableElevation
-                          color={alt.key === 'serious' ? 'error' : 'primary'}
-                          disabled={flight.busy || !reasonOk}
-                          onClick={() => setOtherConfirm(true)}
-                          sx={alt.key === 'serious' ? { alignSelf: 'flex-start', textTransform: 'none', fontWeight: 700 } : { ...primaryButtonSx, alignSelf: 'flex-start' }}
-                        >
-                          {alt.key === 'lost' ? 'Save the update' : alt.key === 'serious' ? 'Mark as serious' : 'Forward to the TODA'}
-                        </Button>
-                      </Box>
-                    )}
-                  </Box>
-                ))}
-              </Box>
-            </Box>
-          )}
+          {otherWays}
         </>
       )}
 
@@ -607,7 +619,7 @@ export const IncidentResolutionStepper: React.FC<IncidentResolutionStepperProps>
               <Chip label={INCIDENT_OUTCOME_LABEL[record.outcome as keyof typeof INCIDENT_OUTCOME_LABEL]} sx={{ alignSelf: 'flex-start', fontWeight: 700, backgroundColor: '#DCFCE7', color: '#166534' }} />
               <Typography sx={{ fontSize: FONT.body, color: PAGE_TEXT.secondary }}>
                 Decided by the {record.decided_by_role === 'lgu_admin' ? 'LGU' : 'TODA'} Administrator on {manila(record.resolved_at)}
-                {record.strike_code ? ` · strike ${record.strike_code}` : ' · no strike'}.
+                {record.strike_code ? ` · strike: ${strikeInWords(record.strike_code)}` : ' · no strike'}.
               </Typography>
               {record.resolution_notes && <Typography sx={{ fontSize: FONT.body, color: PAGE_TEXT.primary, lineHeight: 1.6, overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>{record.resolution_notes}</Typography>}
             </>
