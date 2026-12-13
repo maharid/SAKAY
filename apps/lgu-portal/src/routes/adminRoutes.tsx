@@ -181,7 +181,7 @@ export const AdminRoutes: React.FC = () => {
         path="/appeals"
         element={
           <ProtectedRoute>
-            <AdminLayout pageTitle="Strike Appeals" pageSubtitle="Decide strike appeals from passengers and escalated driver appeals.">
+            <AdminLayout pageTitle="Strike Appeals" pageSubtitle="Exemption requests against a strike: passengers' directly, drivers' once their TODA escalates them.">
               <AppealsPage />
             </AdminLayout>
           </ProtectedRoute>

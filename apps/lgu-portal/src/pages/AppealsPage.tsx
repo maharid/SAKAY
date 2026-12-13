@@ -9,6 +9,7 @@ import { StatusBadge } from '../components/common/StatusBadge';
 import { AppealDetailModal } from '../components/admin/AppealDetailModal';
 import { CellStack, DataTableCard, DataTableMessageRow, FlagTag } from '../components/common/DataTable';
 import { StatStrip } from '../components/common/StatStrip';
+import { SakayToast } from '../components/common/SakayToast';
 import { fetchAppeals } from '../services/adminApiService';
 import { FONT } from '../styles/density';
 import { PAGE_TEXT, rowActionSx } from '../styles/pageTheme';
@@ -36,6 +37,8 @@ export const AppealsPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState('Waiting for the LGU');
   const [typeFilter, setTypeFilter] = useState('All');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // said after a decision: the decided request leaves the "waiting" list, so without it nothing shows that it was saved
+  const [done, setDone] = useState<string | null>(null);
   // read from the list, so the dialog shows what the database says after every action
   const selected = appeals.find((a) => a.requestId === selectedId) ?? null;
   // a notice opens this record: ?appeal=<id> (read once, then removed from the address)
@@ -196,7 +199,8 @@ export const AppealsPage: React.FC = () => {
         </TableBody>
       </DataTableCard>
 
-      {selected && <AppealDetailModal open onClose={() => setSelectedId(null)} appeal={selected} onChanged={load} />}
+      {selected && <AppealDetailModal open onClose={() => setSelectedId(null)} appeal={selected} onChanged={async (said) => { setDone(said); await load(); }} />}
+      <SakayToast message={done} severity="success" autoHideDuration={5000} onClose={() => setDone(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }} />
     </Box>
   );
 };

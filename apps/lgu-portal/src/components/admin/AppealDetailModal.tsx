@@ -21,8 +21,8 @@ interface AppealDetailModalProps {
   open: boolean;
   onClose: () => void;
   appeal: AppealRecord;
-  /** the request was decided or the strike voided: the page reloads its list */
-  onChanged: () => void | Promise<void>;
+  /** the request was decided or the strike voided: the page reloads its list and says what was recorded */
+  onChanged: (done: string) => void | Promise<void>;
 }
 
 /**
@@ -77,7 +77,8 @@ export const AppealDetailModal: React.FC<AppealDetailModalProps> = ({ open, onCl
       setError(message);
       return;
     }
-    await onChanged();
+    const said = outcome === 'FULL' ? 'Full waiver' : outcome === 'PARTIAL' ? 'Partial waiver' : 'Denied';
+    await onChanged(`Decision recorded for ${appeal.subjectName}: ${said}.`);
     onClose();
   };
 
@@ -92,7 +93,7 @@ export const AppealDetailModal: React.FC<AppealDetailModalProps> = ({ open, onCl
       setError(message);
       return;
     }
-    await onChanged();
+    await onChanged(`The strike of ${appeal.subjectName} was voided.`);
     onClose();
   };
 
