@@ -93,10 +93,13 @@ export const ServiceAreaMap: React.FC<ServiceAreaMapProps> = ({ active, terminal
     // frame the map when what it shows changes. A pilot circle being set up gets the frame to itself: at city zoom a circle of a
     // kilometre or so is hidden behind the terminal pins
     const key = `${active?.name ?? ''}|${active?.isWholeCity ? 'city' : active?.radiusKm ?? ''}|${preview ? `${preview.lat},${preview.lng},${preview.radiusKm}` : ''}`;
-    if (fit.length > 0 && fittedFor.current !== key) {
+    // a half-typed radius has no circle yet: keep the frame instead of jumping back to the city
+    const halfTyped = !preview && Boolean(highlightTerminalId) && fittedFor.current !== '';
+    if (fit.length > 0 && fittedFor.current !== key && !halfTyped) {
       map.invalidateSize();
       const all = previewBounds ?? fit.reduce((a, b) => a.extend(b));
-      map.fitBounds(all, { padding: [30, 30], maxZoom: 15 });
+      // not animated: Leaflet drops a new frame asked for while a zoom is still running, which typing a radius does
+      map.fitBounds(all, { padding: [30, 30], maxZoom: 15, animate: false });
       fittedFor.current = key;
     }
   }, [active, terminals, preview, highlightTerminalId]);
