@@ -545,7 +545,7 @@ export const PassengerManagementPage: React.FC = () => {
           message={
             selectedPassenger.accountStatus === 'Deactivated'
               ? `"${selectedPassenger.name}" is deactivated. Confirm that you reviewed the full violation history above. Strike counts are not reset; they age out of the 90-day window.`
-              : `Reactivate account access for "${selectedPassenger.name}"? They will regain ability to book rides through the SAKAY Passenger PWA.`
+              : `Reactivate the account of "${selectedPassenger.name}"? They will be able to book rides again in the SAKAY passenger app.`
           }
           confirmLabel={selectedPassenger.accountStatus === 'Deactivated' ? 'I reviewed the history: reactivate' : 'Reactivate account'}
           confirmVariant="orange"
