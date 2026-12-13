@@ -47,9 +47,11 @@ const TEXT_FIELD_SX = {
   '&& .MuiInputLabel-root.Mui-error': { color: PAGE_TEXT.danger },
 } as const;
 
-// The TODA an announcement is limited to (none = the whole city): only an audience other than "everyone" can be limited to one TODA
+// Only drivers and TODA Administrators belong to a TODA: a notice for everyone or for passengers is always for the whole city (limited to one TODA it would
+// reach no passenger at all)
+const canLimitToToda = (role: AnnouncementRecord['target_role']): boolean => role === 'Driver' || role === 'TODA Administrator';
 const effectiveTodaId = (role: AnnouncementRecord['target_role'], todaId: string): string | null =>
-  role !== 'All' && todaId !== 'all-todas' ? todaId : null;
+  canLimitToToda(role) && todaId !== 'all-todas' ? todaId : null;
 
 /**
  * ============================================================================
@@ -206,7 +208,7 @@ export const AnnouncementManagementPage: React.FC = () => {
       formMessage.trim() !== base.message ||
       formRole !== base.role ||
       formEventType !== base.eventType ||
-      effectiveTodaId(formRole, formTodaId) !== (base.role !== 'All' ? base.todaId : null)
+      effectiveTodaId(formRole, formTodaId) !== (canLimitToToda(base.role) ? base.todaId : null)
     );
   };
 
@@ -563,7 +565,7 @@ export const AnnouncementManagementPage: React.FC = () => {
               </Select>
             </FormControl>
 
-            {formRole !== 'All' ? (
+            {canLimitToToda(formRole) ? (
               <FormControl fullWidth>
                 <InputLabel id="toda-scope-label">TODA</InputLabel>
                 <Select
@@ -623,7 +625,7 @@ export const AnnouncementManagementPage: React.FC = () => {
           open={Boolean(selectedAnn)}
           onClose={() => setSelectedAnn(null)}
           title={selectedAnn.title}
-          subtitle={`Announcement ID: ${selectedAnn.announcement_id} · For: ${audienceLabel(selectedAnn.target_role)}`}
+          subtitle={`For: ${audienceLabel(selectedAnn.target_role)} · ${selectedAnn.toda_name || 'Whole city'}`}
           badge={<StatusBadge status={selectedAnn.is_published ? 'Published' : 'Draft'} />}
           maxWidth={560}
         >
@@ -638,7 +640,7 @@ export const AnnouncementManagementPage: React.FC = () => {
           <DetailSection title="Details">
             <DetailGrid>
               <DetailField label="Event type">{asAnnouncementEventType(selectedAnn.event_type)}</DetailField>
-              <DetailField label="Audience">{selectedAnn.target_role}</DetailField>
+              <DetailField label="Audience">{audienceLabel(selectedAnn.target_role)}</DetailField>
               <DetailField label="TODA">{selectedAnn.toda_name || 'Whole city'}</DetailField>
               <DetailField label="Written by">{selectedAnn.created_by_lgu_admin}</DetailField>
               <DetailField label="Created">{selectedAnn.created_at}</DetailField>
@@ -653,10 +655,10 @@ export const AnnouncementManagementPage: React.FC = () => {
               {selectedAnn.is_published ? <PublishIcon aria-hidden sx={{ color: PAGE_TEXT.success, fontSize: 20 }} /> : <UnpublishedIcon aria-hidden sx={{ color: PAGE_TEXT.warning, fontSize: 20 }} />}
               <Box>
                 <Typography sx={{ fontSize: FONT.body, fontWeight: 600, color: PAGE_TEXT.primary }}>
-                  {selectedAnn.is_published ? 'Showing in the mobile apps' : 'Not showing (hidden from users)'}
+                  {selectedAnn.is_published ? 'Showing to its audience' : 'Not showing (hidden from users)'}
                 </Typography>
                 <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.secondary }}>
-                  {selectedAnn.is_published ? 'Commuters and drivers can read this announcement.' : 'Publish it to make it visible.'}
+                  {selectedAnn.is_published ? `${audienceLabel(selectedAnn.target_role)} can read this announcement now.` : 'Publish it to make it visible.'}
                 </Typography>
               </Box>
             </Box>
