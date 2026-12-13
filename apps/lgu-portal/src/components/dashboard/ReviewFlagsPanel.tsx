@@ -184,8 +184,10 @@ export const ReviewFlagsPanel: React.FC<ReviewFlagsPanelProps> = ({ limit, seeMo
   if (listed.length === 0 && !showWhenEmpty) return <>{null}</>;
 
   // "Driver Juan Dela Cruz" instead of "driver: d9086699-..."; a subject whose record was removed says so
-  const subjectLine = (flag: { subject_type?: string | null; subject_id?: string | null }) => {
+  const subjectLine = (flag: { subject_type?: string | null; subject_id?: string | null; details?: { center_latitude?: number; center_longitude?: number } | null }) => {
     const kind = String(flag.subject_type ?? '').toLowerCase();
+    // a reported map area has no account behind it: say where it is
+    if (kind === 'service_area') return flag.details?.center_latitude ? `Area around ${flag.details.center_latitude}, ${flag.details.center_longitude}` : 'Service area';
     const label = kind === 'toda' ? 'TODA' : kind === 'driver_application' ? 'Applicant' : kind ? kind.charAt(0).toUpperCase() + kind.slice(1).replace(/_/g, ' ') : 'Record';
     const name = flag.subject_id ? names[String(flag.subject_id)] : undefined;
     return name ? `${label} ${name}` : namesRead ? `${label} account no longer on record` : label;
