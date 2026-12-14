@@ -110,6 +110,8 @@ const { setup, ID, PAX, attempt, check, summary } = require('../b11fixtures');
   g = await reg(null, null);
   check('so are missing coordinates (the apps used to send a default city-centre pin when none was given)', !g.ok && /ERR_TERMINAL_LOCATION/.test(g.error), g.ok ? 'accepted' : g.error);
   check('nothing was created by the refused attempts', (await q(`SELECT 1 FROM toda WHERE toda_acronym = 'NEWT'`)).length === 0);
+  // since 20261214000001 the number must have been verified by a texted code first (the server records it: batch20 covers the refusals)
+  await q(`INSERT INTO public.toda_mobile_verification (auth_user_id, contact_number) VALUES ('${newUid}', '+639171234567')`);
   g = await reg(SOUTH_700M.lat, SOUTH_700M.lng);
   check('a pin on land inside the city registers', g.ok && g.value.rows[0].id, g.ok ? '' : g.error);
   check('the policy-engine flag is not left switched on', (await one(`SELECT current_setting('sakay.internal_context', true) v`)).v !== 'true');

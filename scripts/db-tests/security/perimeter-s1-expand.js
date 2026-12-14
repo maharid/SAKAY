@@ -125,6 +125,8 @@ const { AFF } = require('../b4fixtures');
   const hijack = await attempt(() => reg(ID.T_AUTH));
   check('an existing TODA administrator cannot register another TODA (and is not re-pointed)', !hijack.ok && /ERR_ALREADY_TODA_ADMIN/.test(hijack.error)
     && (await one(`SELECT toda_id FROM public.toda_admin WHERE auth_user_id = '${ID.T_AUTH}'`)).toda_id === ID.TODA1, err(hijack));
+  // since 20261214000001 the number must have been verified by a texted code first (the server records it: batch20 covers the refusals)
+  await q(`INSERT INTO public.toda_mobile_verification (auth_user_id, contact_number) VALUES ($1, '+639171234567')`, [newUid]);
   const okReg = await attempt(() => reg(newUid, newUid));
   check('a signed-in new user can register a TODA (own id passed explicitly)', okReg.ok && okReg.value.rows[0].id, err(okReg));
   const regRow = okReg.ok ? await one(`SELECT t.account_status ta, a.account_status aa, a.auth_user_id FROM public.toda t JOIN public.toda_admin a ON a.toda_id = t.toda_id WHERE t.toda_id = '${okReg.value.rows[0].id}'`) : null;

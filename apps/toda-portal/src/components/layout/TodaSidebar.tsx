@@ -83,7 +83,7 @@ export const TodaSidebar: React.FC<TodaSidebarProps> = ({ collapsed, onToggleCol
     {
       groupTitle: 'Main',
       items: [
-        { id: 'operations', label: 'Operations Monitoring', path: '/operations', icon: <DashboardIcon /> },
+        { id: 'operations', label: 'Operations Monitoring', path: '/operations', icon: <DashboardIcon />, disabled: locked },
       ],
     },
     {

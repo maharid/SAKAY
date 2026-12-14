@@ -9,7 +9,7 @@ import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
 import ArrowBackIosNewIcon from '@mui/icons-material/ArrowBackIosNew';
 import CalendarTodayIcon from '@mui/icons-material/CalendarToday';
-import { ownedObjectPath, prepareUpload } from '@sakay/shared';
+import { MobileOtpDialog, ownedObjectPath, prepareUpload } from '@sakay/shared';
 import { supabase } from '../../services/supabaseClient';
 import { DateCalendarPopover } from '../popovers/DateCalendarPopover';
 import { DateField } from '../common/DateField';
@@ -55,6 +55,8 @@ export const TodaRegistrationFlow: React.FC<TodaRegistrationFlowProps> = ({ onBa
   }, [errorMsg]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  // The code screen (checklist B1.4): registration waits on it, and goes on only once the server has accepted the code
+  const [otpStep, setOtpStep] = useState<{ phone: string; resolve: () => void; reject: (reason: Error) => void } | null>(null);
 
   // Form Data
   const [formData, setFormData] = useState({
@@ -194,8 +196,9 @@ export const TodaRegistrationFlow: React.FC<TodaRegistrationFlowProps> = ({ onBa
 
   // The registration, in the only order that works with locked-down storage and row security:
   //   1. the registrant's own login (nothing in the sign-up grants a role)
-  //   2. the documents, into that login's own folder of the private buckets (<auth uid>/<file>)
-  //   3. one database function creates the TODA (Pending Verification) and makes THIS login its administrator
+  //   2. the president's mobile number, verified by a texted code (checklist B1.4): nothing is uploaded or created before it
+  //   3. the documents, into that login's own folder of the private buckets (<auth uid>/<file>)
+  //   4. one database function creates the TODA (Pending Verification) and makes THIS login its administrator; it refuses an unverified number
   // There are no fallback table inserts and no development codes: if a step fails, the registration stops with a message.
   const handleSubmit = async () => {
     setErrorMsg(null);
@@ -253,7 +256,10 @@ export const TodaRegistrationFlow: React.FC<TodaRegistrationFlowProps> = ({ onBa
         authUser = signIn.data.user;
       }
 
-      // 2. Documents, into the registrant's own folder. Each file must really be what its screen asks for (decision D-P7); an image is re-drawn without its metadata.
+      // 2. The mobile number, before anything about the TODA is uploaded or created
+      await new Promise<void>((resolve, reject) => setOtpStep({ phone: '+63' + formData.contactNumber.slice(-10), resolve, reject }));
+
+      // 3. Documents, into the registrant's own folder. Each file must really be what its screen asks for (decision D-P7); an image is re-drawn without its metadata.
       const clearanceFile = await prepareUpload(docs.barangayClearance, ['image']);
       const rosterFile = await prepareUpload(docs.driverList, ['spreadsheet', 'csv']);
       const stamp = Date.now();
@@ -275,7 +281,7 @@ export const TodaRegistrationFlow: React.FC<TodaRegistrationFlowProps> = ({ onBa
         throw new Error('The driver roster could not be uploaded: ' + rosterError.message);
       }
 
-      // 3. The registration itself
+      // 4. The registration itself
       const { data: registeredTodaId, error: rpcError } = await supabase.rpc('register_toda_with_admin', {
         p_toda_name: formData.todaName.trim(),
         p_toda_acronym: formData.todaAcronym ? formData.todaAcronym.trim() : formData.todaName.slice(0, 4).toUpperCase(),
@@ -303,6 +309,9 @@ export const TodaRegistrationFlow: React.FC<TodaRegistrationFlowProps> = ({ onBa
         }
         if (detail.includes('ERR_ALREADY_TODA_ADMIN')) {
           throw new Error('This login already administers a TODA. Use a different email to register another TODA.');
+        }
+        if (detail.includes('ERR_MOBILE_NOT_VERIFIED')) {
+          throw new Error('The mobile number is not verified. Submit again and enter the texted code.');
         }
         throw new Error(detail ? 'The registration could not be saved: ' + detail : 'The registration could not be saved. Please try again.');
       }
@@ -711,6 +720,21 @@ export const TodaRegistrationFlow: React.FC<TodaRegistrationFlowProps> = ({ onBa
           {isSubmitting ? <CircularProgress size={20} sx={{ color: '#fff' }}/> : activeStep === STEPS.length - 1 ? 'Submit' : 'Continue'}
         </Button>
       </Box>
+
+      {/* Mobile number verification, between "Submit" and the application being saved */}
+      <MobileOtpDialog
+        open={Boolean(otpStep)}
+        client={supabase}
+        phone={otpStep?.phone ?? ''}
+        onVerified={() => {
+          otpStep?.resolve();
+          setOtpStep(null);
+        }}
+        onCancel={() => {
+          otpStep?.reject(new Error('The mobile number was not verified, so the application was not submitted.'));
+          setOtpStep(null);
+        }}
+      />
 
       {/* Global Snackbar for Form-Level Warnings */}
       <SakayToast message={errorMsg} severity="error" autoHideDuration={5000} onClose={() => setErrorMsg(null)} anchorOrigin={{ vertical: 'top', horizontal: 'center' }} />

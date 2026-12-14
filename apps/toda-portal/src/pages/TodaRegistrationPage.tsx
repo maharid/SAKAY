@@ -50,7 +50,8 @@ import { DateCalendarPopover } from '../components/popovers/DateCalendarPopover'
 import { TerminalMapPickerModal } from '../components/modals/TerminalMapPickerModal';
 import { DocumentReviewModal } from '../components/modals/DocumentReviewModal';
 import { parseDriverRoster } from '../utils/rosterParser';
-import { DialogCloseButton } from '@sakay/shared';
+import { DialogCloseButton, MobileOtpDialog } from '@sakay/shared';
+import { supabase } from '../services/supabaseClient';
 
 
 const REGISTRATION_DRAFT_KEY = 'sakay_toda_registration_draft';
@@ -107,6 +108,8 @@ export const TodaRegistrationPage: React.FC = () => {
   const navigate = useNavigate();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successModalOpen, setSuccessModalOpen] = useState(false);
+  // The code screen (checklist B1.4): registration waits on it, and goes on only once the server has accepted the code
+  const [otpStep, setOtpStep] = useState<{ phone: string; resolve: () => void; reject: (reason: Error) => void } | null>(null);
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoAnchorEl, setInfoAnchorEl] = useState<HTMLElement | null>(null);
@@ -597,6 +600,10 @@ export const TodaRegistrationPage: React.FC = () => {
     }
 
     // 2. Check for value mismatches or password criteria (fields are filled, but invalid)
+    // the code is texted to this number, so it has to be a Philippine mobile number
+    if (presidentContact.trim() && !/^9\d{9}$/.test(presidentContact.replace(/\D/g, '').replace(/^(63|0)/, ''))) {
+      valueMismatchErrors.push({ id: 'field-presidentContact', message: 'Enter the President Mobile Contact as 11 digits starting with 09.' });
+    }
     if (cleanRegistrationNumber && !isRegistrationNumberValid) {
       valueMismatchErrors.push({ id: 'field-registrationNumber', message: 'Registration Number must be 3 to 50 characters: letters, numbers, hyphens or slashes.' });
     }
@@ -677,6 +684,7 @@ export const TodaRegistrationPage: React.FC = () => {
         registeredTricycleCount: driverCount,
         terminalLatitude,
         terminalLongitude,
+        verifyMobile: () => new Promise<void>((resolve, reject) => setOtpStep({ phone: presidentContact.trim(), resolve, reject })),
       });
 
       try {
@@ -1917,6 +1925,21 @@ export const TodaRegistrationPage: React.FC = () => {
         severity="error"
         onClose={() => setToastState((prev) => ({ ...prev, open: false }))}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+      />
+
+      {/* Mobile number verification, between "Submit Application" and the application being saved */}
+      <MobileOtpDialog
+        open={Boolean(otpStep)}
+        client={supabase}
+        phone={otpStep?.phone ?? ''}
+        onVerified={() => {
+          otpStep?.resolve();
+          setOtpStep(null);
+        }}
+        onCancel={() => {
+          otpStep?.reject(new Error('The mobile number was not verified, so the application was not submitted.'));
+          setOtpStep(null);
+        }}
       />
 
       {/* Success Modal Pop-up */}

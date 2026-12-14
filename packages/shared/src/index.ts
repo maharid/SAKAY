@@ -217,6 +217,8 @@ export { RouteTimeline } from './components/RouteTimeline';
 export type { RouteTimelineProps } from './components/RouteTimeline';
 export { OtpVerifiedCelebration } from './components/OtpVerifiedCelebration';
 export type { OtpVerifiedCelebrationProps } from './components/OtpVerifiedCelebration';
+export { MobileOtpDialog } from './components/MobileOtpDialog';
+export type { MobileOtpDialogProps } from './components/MobileOtpDialog';
 export { SAKAY_INPUT_COMPONENTS } from './styles/inputTheme';
 export { SAKAY_BUTTON_COMPONENTS } from './styles/buttonTheme';
 export { DESTRUCTIVE_BUTTON_SX, SECONDARY_BUTTON_SX } from './styles/buttonStyles';

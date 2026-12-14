@@ -38,7 +38,7 @@ export const TodaRoutes: React.FC = () => {
         path="/operations"
         element={
           <ProtectedRoute>
-            <TodaLayout pageTitle="Operations Monitoring" pageSubtitle="Your drivers, your trips, and what needs your attention">
+            <TodaLayout requiresAccreditation pageTitle="Operations Monitoring" pageSubtitle="Your drivers, your trips, and what needs your attention">
               <TodaOperationsPage />
             </TodaLayout>
           </ProtectedRoute>
@@ -50,7 +50,7 @@ export const TodaRoutes: React.FC = () => {
         path="/driver-verification"
         element={
           <ProtectedRoute>
-            <TodaLayout pageTitle="Driver Verification" pageSubtitle="Screen TODA member driver applications before LGU accreditation endorsement">
+            <TodaLayout requiresAccreditation pageTitle="Driver Verification" pageSubtitle="Screen TODA member driver applications before LGU accreditation endorsement">
               <TodaDriverVerificationPage />
             </TodaLayout>
           </ProtectedRoute>
@@ -62,7 +62,7 @@ export const TodaRoutes: React.FC = () => {
         path="/drivers"
         element={
           <ProtectedRoute>
-            <TodaLayout pageTitle="Driver Membership" pageSubtitle="Manage TODA member driver roster, strikes, and governance suspensions">
+            <TodaLayout requiresAccreditation pageTitle="Driver Membership" pageSubtitle="Manage TODA member driver roster, strikes, and governance suspensions">
               <TodaDriverMembershipPage />
             </TodaLayout>
           </ProtectedRoute>
@@ -74,7 +74,7 @@ export const TodaRoutes: React.FC = () => {
         path="/announcements"
         element={
           <ProtectedRoute>
-            <TodaLayout pageTitle="Announcements" pageSubtitle="Send notices to your drivers. They read them in the Driver App">
+            <TodaLayout requiresAccreditation pageTitle="Announcements" pageSubtitle="Send notices to your drivers. They read them in the Driver App">
               <TodaAnnouncementsPage />
             </TodaLayout>
           </ProtectedRoute>
@@ -86,7 +86,7 @@ export const TodaRoutes: React.FC = () => {
         path="/reports"
         element={
           <ProtectedRoute>
-            <TodaLayout pageTitle="TODA Reports & Incidents" pageSubtitle="Trips, fares, driver activity and passenger complaints for your TODA">
+            <TodaLayout requiresAccreditation pageTitle="TODA Reports & Incidents" pageSubtitle="Trips, fares, driver activity and passenger complaints for your TODA">
               <TodaReportingPage />
             </TodaLayout>
           </ProtectedRoute>
@@ -98,7 +98,7 @@ export const TodaRoutes: React.FC = () => {
         path="/audit-logs"
         element={
           <ProtectedRoute>
-            <TodaLayout pageTitle="Audit Logs" pageSubtitle="A record of what you and your officers did in this portal">
+            <TodaLayout requiresAccreditation pageTitle="Audit Logs" pageSubtitle="A record of what you and your officers did in this portal">
               <TodaAuditLogsPage />
             </TodaLayout>
           </ProtectedRoute>

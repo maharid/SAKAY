@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { Box, useMediaQuery } from '@mui/material';
+import { Box, CircularProgress, useMediaQuery } from '@mui/material';
 import { ThemeProvider } from '@mui/material/styles';
 import { Outlet } from 'react-router-dom';
 import { TodaHeader } from './TodaHeader';
 import { TodaSidebar } from './TodaSidebar';
 import { fetchTodaProfile, onTodaProfileChanged } from '../../services/todaApiService';
 import { AccreditationStatusBanner } from '../common/AccreditationStatusBanner';
+import { FeatureLockedNotice } from '../common/FeatureLockedNotice';
+import { isTodaLocked } from '../../utils/accreditation';
 import { TodaProfile } from '../../types/toda';
 import { SHELL } from '../../styles/density';
 import { createDensityTheme } from '../../styles/densityTheme';
@@ -14,6 +16,8 @@ interface TodaLayoutProps {
   children?: React.ReactNode;
   pageTitle?: string;
   pageSubtitle?: string;
+  /** a driver, roster, monitoring or reporting page: its content stays closed until the LGU approves the accreditation (checklist B1) */
+  requiresAccreditation?: boolean;
 }
 
 // Below this width the sidebar would take most of the screen, so it starts as the narrow icon strip and opens ON TOP of the page instead of pushing it.
@@ -24,16 +28,20 @@ const TodaLayoutShell: React.FC<TodaLayoutProps> = ({
   children,
   pageTitle,
   pageSubtitle,
+  requiresAccreditation,
 }) => {
   const isCompactShell = useMediaQuery(COMPACT_SHELL_QUERY, { noSsr: true });
   const [sidebarCollapsed, setSidebarCollapsed] = useState(isCompactShell);
   const [profile, setProfile] = useState<TodaProfile | null>(null);
+  const [profileRead, setProfileRead] = useState(false);
 
   useEffect(() => {
     const load = () => {
-      fetchTodaProfile().then((p) => {
-        if (p) setProfile(p);
-      });
+      fetchTodaProfile()
+        .then((p) => {
+          if (p) setProfile(p);
+        })
+        .finally(() => setProfileRead(true));
     };
     load();
     // a resubmission or a new document changes the status: show it without a reload
@@ -126,7 +134,16 @@ const TodaLayoutShell: React.FC<TodaLayoutProps> = ({
           }}
         >
           <AccreditationStatusBanner profile={profile} />
-          {children || <Outlet />}
+          {/* A locked page is not mounted at all (not even by typing its address); until the status is known it shows a spinner, not the page */}
+          {requiresAccreditation && !profileRead ? (
+            <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
+              <CircularProgress size={32} aria-label="Loading" sx={{ color: '#FF6600' }} />
+            </Box>
+          ) : requiresAccreditation && isTodaLocked(profile?.accreditationStatus) ? (
+            <FeatureLockedNotice />
+          ) : (
+            children || <Outlet />
+          )}
         </Box>
       </Box>
     </Box>

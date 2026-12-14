@@ -37,7 +37,7 @@ export function fakeSupabase(opts: FakeOptions = {}): FakeClient {
   const calls: FakeClient['calls'] = { getUser: 0, adminUpdates: [], rpc: [], updates: [], inserts: [] };
 
   function builder(table: string) {
-    const st: { op: 'select' | 'update' | 'insert'; payload?: any; filters: ((r: Row) => boolean)[]; raw: [string, any][]; limit?: number } = { op: 'select', filters: [], raw: [] };
+    const st: { op: 'select' | 'update' | 'insert' | 'upsert'; payload?: any; conflict?: string; filters: ((r: Row) => boolean)[]; raw: [string, any][]; limit?: number } = { op: 'select', filters: [], raw: [] };
     const run = (single: boolean) => {
       const failMsg = opts.fail?.[`${table}:${st.op}`];
       if (failMsg) return { data: null, error: { message: failMsg } };
@@ -54,6 +54,17 @@ export function fakeSupabase(opts: FakeOptions = {}): FakeClient {
         list.forEach((r: Row) => rows.push({ ...r }));
         return { data: list, error: null };
       }
+      if (st.op === 'upsert') {
+        const key = st.conflict ?? 'id';
+        const list = Array.isArray(st.payload) ? st.payload : [st.payload];
+        calls.inserts.push({ table, rows: list });
+        list.forEach((r: Row) => {
+          const existing = rows.find((x) => x[key] === r[key]);
+          if (existing) Object.assign(existing, r);
+          else rows.push({ ...r });
+        });
+        return { data: list, error: null };
+      }
       let out = matching;
       if (st.limit !== undefined) out = out.slice(0, st.limit);
       return single ? { data: out[0] ?? null, error: null } : { data: out, error: null };
@@ -62,6 +73,7 @@ export function fakeSupabase(opts: FakeOptions = {}): FakeClient {
       select: () => b,
       update: (payload: Row) => { st.op = 'update'; st.payload = payload; return b; },
       insert: (payload: any) => { st.op = 'insert'; st.payload = payload; return b; },
+      upsert: (payload: any, options?: { onConflict?: string }) => { st.op = 'upsert'; st.payload = payload; st.conflict = options?.onConflict; return b; },
       eq: (col: string, val: any) => { st.raw.push([col, val]); st.filters.push((r) => r[col] === val); return b; },
       in: (col: string, vals: any[]) => { st.filters.push((r) => vals.includes(r[col])); return b; },
       order: () => b,

@@ -7,7 +7,7 @@ import { devConfigHint } from '../config/env.js';
 import { isProduction } from '../middleware/security.js';
 
 /**
- * One-time passwords for registration (passenger and driver).
+ * One-time passwords for registration (passenger, driver and TODA).
  *
  * Both endpoints need a signed-in account (the apps sign the user up first, then ask for the code): `requireAuth` + `attachActor` run
  * before this router. The account is taken from the verified token and the database, NEVER from the request body:
@@ -15,6 +15,8 @@ import { isProduction } from '../middleware/security.js';
  *     to, or accounts activated for, somebody else's number;
  *   - failed codes are counted here (check_otp_lockout / increment_failed_otp / reset_failed_otp are callable by the service role only);
  *   - a passenger is activated here, after the code is verified, by this server with the service role. Nothing in the browser can do it.
+ * A TODA applicant (role 'toda') has no record yet: the number is the one being registered. A verified code is written to
+ * toda_mobile_verification by this server, and register_toda_with_admin() refuses a registration without that record.
  * There is no master code and no development bypass.
  */
 
@@ -34,7 +36,7 @@ export function calcAge(dobString: unknown, today: Date = new Date()): number | 
   return age;
 }
 
-/** Cooldown and daily cap for numbers that have no counters in the database (drivers). Lives in this process. */
+/** Cooldown and daily cap for numbers that have no counters in the database (drivers and TODA applicants). Lives in this process. */
 export class PhoneSendGate {
   private seen = new Map<string, { last: number; day: string; count: number }>();
   check(phone: string, nowMs: number): { ok: true } | { ok: false; kind: 'cooldown'; wait: number } | { ok: false; kind: 'daily' } {
@@ -61,7 +63,9 @@ export interface AuthRouterDeps {
 
 type Subject =
   | { kind: 'passenger'; id: string; phone: string | null; status: string }
-  | { kind: 'driver'; id: string; phone: string | null; status: string };
+  | { kind: 'driver'; id: string; phone: string | null; status: string }
+  /** somebody registering a TODA: signed in, with no TODA record yet (id is the sign-in itself) */
+  | { kind: 'toda'; id: string };
 
 /** The record whose phone number is being verified: the caller's own passenger or driver record. */
 function subjectOf(req: Request): Subject | null {
@@ -77,7 +81,7 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
   const router = Router();
   const db = deps.supabase;
   const clock = deps.now ?? (() => new Date());
-  const driverGate = new PhoneSendGate();
+  const phoneGate = new PhoneSendGate();
 
   const fail = (res: Response, status: number, error: string, extra: Record<string, unknown> = {}) =>
     res.status(status).json({ success: false, error, ...extra });
@@ -93,8 +97,15 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
       fail(res, 400, 'A valid Philippine mobile number is required.');
       return null;
     }
+    if ((req.body as { role?: unknown }).role === 'toda' && req.actor) {
+      if (req.actor.todaAdmin) {
+        fail(res, 403, 'This account already administers a TODA.');
+        return null;
+      }
+      return { subject: { kind: 'toda', id: req.actor.userId }, e164: normalizePhone(phone) };
+    }
     const subject = subjectOf(req);
-    if (!subject) {
+    if (!subject || subject.kind === 'toda') {
       fail(res, 403, 'No registration was found for this sign-in. Please register first.');
       return null;
     }
@@ -170,8 +181,8 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
         return;
       }
 
-      // driver: same cooldown and daily cap, kept in memory (drivers have no counters in the database)
-      const gate = driverGate.check(e164, now.getTime());
+      // driver and TODA applicant: same cooldown and daily cap, kept in memory (neither has counters in the database)
+      const gate = phoneGate.check(e164, now.getTime());
       if (!gate.ok) {
         if (gate.kind === 'cooldown') fail(res, 429, `Please wait ${gate.wait} second(s) before requesting another OTP.`, { cooldown_remaining_seconds: gate.wait });
         else fail(res, 429, `Daily OTP limit (${OTP_DAILY_CAP}) reached. Please try again tomorrow.`, { daily_cap_reached: true });
@@ -179,7 +190,7 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
       }
       const sent = await deps.sms.sendOtpSms(e164);
       if (!sent.success) { fail(res, 502, sent.error || 'Failed to send OTP SMS.'); return; }
-      driverGate.record(e164, now.getTime());
+      phoneGate.record(e164, now.getTime());
       res.json({ success: true, message: sent.message || 'OTP SMS sent successfully.' });
     } catch (err) {
       console.error('[Auth Route /send-otp] Error:', err instanceof Error ? err.message : err);
@@ -230,6 +241,21 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
       }
 
       if (subject.kind === 'driver') {
+        res.json({ success: true, message: 'OTP verified successfully.' });
+        return;
+      }
+
+      // TODA applicant: record which number this sign-in has verified; the registration function accepts only that number.
+      if (subject.kind === 'toda') {
+        if (!db) { unavailable(res, `Supabase is not configured on the server.${devConfigHint()}`); return; }
+        const { error: saveErr } = await db.from('toda_mobile_verification')
+          .upsert({ auth_user_id: subject.id, contact_number: e164, verified_at: clock().toISOString() }, { onConflict: 'auth_user_id' });
+        if (saveErr) {
+          console.error('[Auth] TODA mobile verification could not be recorded:', saveErr.message);
+          fail(res, 500, 'The number was not saved as verified. Please request a new code and try again.');
+          return;
+        }
+        console.log(`[Auth] TODA applicant ${maskPhone(e164)} verified`);
         res.json({ success: true, message: 'OTP verified successfully.' });
         return;
       }

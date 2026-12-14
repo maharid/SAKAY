@@ -436,9 +436,11 @@ export async function declareClearanceValidity(validUntil: string): Promise<void
 /**
  * A new TODA registers itself, in the only order that works with locked-down storage and row security:
  *   1. the registrant's own login (nothing in the sign-up grants a role)
- *   2. the three documents, into that login's own folder of the private buckets (<auth uid>/<file>)
- *   3. one database function creates the TODA (Pending Verification) and makes THIS login its administrator
- *   4. officers and bylaws are added to the new record by the administrator
+ *   2. the president's mobile number is verified by a texted code (checklist B1.4): until then nothing about the TODA is uploaded or
+ *      created, and the login cannot open the portal
+ *   3. the three documents, into that login's own folder of the private buckets (<auth uid>/<file>)
+ *   4. one database function creates the TODA (Pending Verification) and makes THIS login its administrator; it refuses an unverified number
+ *   5. officers and bylaws are added to the new record by the administrator
  * There are no fallback table inserts: if a step fails, the registration stops with a message. The browser is signed out at the end.
  */
 export async function registerToda(payload: {
@@ -466,6 +468,8 @@ export async function registerToda(payload: {
   registeredTricycleCount?: number;
   terminalLatitude?: number | null;
   terminalLongitude?: number | null;
+  /** shows the code screen for presidentContact: resolves once the server has accepted the code, rejects when the applicant closes it */
+  verifyMobile: () => Promise<void>;
 }) {
   const cleanAcronym = payload.todaAcronym.trim().toUpperCase();
 
@@ -511,6 +515,9 @@ export async function registerToda(payload: {
   }
 
   try {
+    // 2. The mobile number, before anything about the TODA is uploaded or created
+    await payload.verifyMobile();
+
     // 3. Documents, into the registrant's own folder
     const clearancePath = await uploadOwnedFile(authUser.id, payload.files.barangayClearance, 'barangay-clearances');
     const rosterPath = await uploadOwnedFile(authUser.id, payload.files.driverRoster, 'toda-accredited-driver-lists');
@@ -547,6 +554,9 @@ export async function registerToda(payload: {
       }
       if (detail.includes('ERR_ALREADY_TODA_ADMIN')) {
         throw new Error('This login already administers a TODA. Choose a different acronym to register another TODA.');
+      }
+      if (detail.includes('ERR_MOBILE_NOT_VERIFIED')) {
+        throw new Error('The mobile number is not verified. Submit the application again and enter the texted code.');
       }
       throw new Error(detail ? `The registration could not be saved: ${detail}` : 'The registration could not be saved. Please try again.');
     }
