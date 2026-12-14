@@ -30,6 +30,7 @@ import { startPoller } from '@sakay/shared';
 import MapView from '../../../common/components/MapView';
 import SakayToast from '../../../common/components/SakayToast';
 import { DriverForegroundReminder, DriverLocationNotice } from '../../../common/components/DriverPresenceNotices';
+import DeactivationDialog from '../../account-management/components/DeactivationDialog';
 import { useDriverOpenBooking } from '../../../hooks/useDriverOpenBooking';
 import { supabase } from '../../../services/supabaseClient';
 import { checkDriverDocumentaryRestriction, fetchAccreditedTodas, submitDriverRenewal, selectActiveDriverAffiliation } from '../../../services/driverApiService';
@@ -131,6 +132,7 @@ export const DriverAvailabilityHome: React.FC = () => {
   const [accountRestriction, setAccountRestriction] = useState<AccountRestriction | null>(null);
   // the LGU suspended the TODA this driver works under (decision D-P5): no Online, no trips, until it is reinstated
   const [todaSuspension, setTodaSuspension] = useState<TodaSuspension | null>(null);
+  const [showDeactivation, setShowDeactivation] = useState(false);
 
   // Documentary Restriction & Renewal State (Rule 24.1 - 24.3)
   const [restrictionInfo, setRestrictionInfo] = useState<{
@@ -701,8 +703,15 @@ export const DriverAvailabilityHome: React.FC = () => {
                   : (language === 'tl' ? 'Suspendido ang Account' : 'Account Suspended')}
               </Typography>
               <Typography sx={{ color: '#7F1D1D', fontSize: '12px', mt: 0.5, lineHeight: 1.4 }}>
-                {describeRestriction(accountRestriction, language === 'tl' ? 'tl' : 'en')}
+                {accountRestriction.kind === 'DEACTIVATED'
+                  ? (language === 'tl' ? 'Hindi kayo makakapag-Online. Tingnan kung sino ang susuri at magpadala ng apela.' : 'You cannot go Online. See who reviews it and send an appeal.')
+                  : describeRestriction(accountRestriction, language === 'tl' ? 'tl' : 'en')}
               </Typography>
+              {accountRestriction.kind === 'DEACTIVATED' && (
+                <Button size="small" variant="contained" onClick={() => setShowDeactivation(true)} sx={{ mt: 1, textTransform: 'none', fontWeight: 700, fontSize: '12px', backgroundColor: '#FF6600', '&:hover': { backgroundColor: '#E65C00' } }}>
+                  {language === 'tl' ? 'Tingnan at Mag-apela' : 'View and Appeal'}
+                </Button>
+              )}
               {accountRestriction.kind === 'SUSPENDED' && (
                 <Typography sx={{ color: '#991B1B', fontSize: '12px', fontStyle: 'italic', mt: 0.5 }}>
                   {language === 'tl'
@@ -715,7 +724,9 @@ export const DriverAvailabilityHome: React.FC = () => {
         </Paper>
       )}
 
-      {/* The TODA is suspended by the LGU (decision D-P5): why, until when, and what the driver can still do */}
+      <DeactivationDialog open={showDeactivation} language={language === 'tl' ? 'tl' : 'en'} onClose={() => setShowDeactivation(false)} />
+
+      {/* A suspension from the TODA side (the LGU's of the TODA, decision D-P5, or the TODA's own of this driver): why, until when, and what the driver can still do */}
       {todaSuspended && !accountRestriction?.restricted && todaSuspension && (
         <Paper
           elevation={3}
@@ -737,13 +748,17 @@ export const DriverAvailabilityHome: React.FC = () => {
             <WarningAmberIcon sx={{ color: '#DC2626', fontSize: 26, mt: 0.2, flexShrink: 0 }} />
             <Box sx={{ flex: 1 }}>
               <Typography sx={{ color: '#991B1B', fontWeight: 700, fontSize: '13px', lineHeight: 1.2 }}>
-                {language === 'tl' ? 'Suspendido ang Inyong TODA' : 'Your TODA Is Suspended'}
+                {todaSuspension.scope === 'driver'
+                  ? (language === 'tl' ? 'Sinuspinde Kayo ng Inyong TODA' : 'Suspended by Your TODA')
+                  : (language === 'tl' ? 'Suspendido ang Inyong TODA' : 'Your TODA Is Suspended')}
               </Typography>
               <Typography sx={{ color: '#7F1D1D', fontSize: '12px', mt: 0.5, lineHeight: 1.4 }}>
                 {describeTodaSuspension(todaSuspension, language === 'tl' ? 'tl' : 'en')}
               </Typography>
               <Typography sx={{ color: '#991B1B', fontSize: '12px', fontStyle: 'italic', mt: 0.5 }}>
-                {todaSuspension.until
+                {todaSuspension.scope === 'driver'
+                  ? (language === 'tl' ? 'Ang inyong TODA ang mag-aalis nito.' : 'Your TODA lifts it.')
+                  : todaSuspension.until
                   ? (language === 'tl' ? 'Kusang mawawala ang suspensyon sa petsang nabanggit.' : 'The suspension lifts by itself on that date.')
                   : (language === 'tl' ? 'Aalisin ito ng LGU kapag naayos na ang isyu.' : 'The LGU lifts it once the issue is settled.')}
               </Typography>

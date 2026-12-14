@@ -177,6 +177,8 @@ export function reactivateOwnAccount(client: RpcCapableClient, role: SelfService
 /** The TODA a driver works under is suspended by the LGU (decision D-P5) */
 export interface TodaSuspension {
   suspended: boolean;
+  /** 'driver' = the TODA suspended this driver; 'toda' (or absent) = the LGU suspended the whole TODA */
+  scope?: 'toda' | 'driver';
   todaName?: string;
   reason?: string | null;
   /** ISO: when it ends by itself; null = until the LGU reinstates the TODA */
@@ -188,21 +190,26 @@ export interface TodaSuspension {
 export async function fetchOwnTodaSuspension(client: RpcCapableClient): Promise<TodaSuspension | null> {
   try {
     const { data, error } = await client.rpc('get_my_toda_suspension', {});
-    const row = data as { suspended?: boolean; toda_name?: string; reason?: string | null; until?: string | null; since?: string | null } | null;
+    const row = data as { suspended?: boolean; scope?: 'toda' | 'driver'; toda_name?: string; reason?: string | null; until?: string | null; since?: string | null } | null;
     if (error || !row) return null;
     if (!row.suspended) return { suspended: false };
-    return { suspended: true, todaName: row.toda_name, reason: row.reason ?? null, until: row.until ?? null, since: row.since ?? null };
+    return { suspended: true, ...(row.scope ? { scope: row.scope } : {}), todaName: row.toda_name, reason: row.reason ?? null, until: row.until ?? null, since: row.since ?? null };
   } catch {
     return null;
   }
 }
 
-/** Plain-language notice for a suspended TODA, in the driver's language */
+/** Plain-language notice for a suspension from the TODA side (the LGU's of the whole TODA, or the TODA's of this driver), in the driver's language */
 export function describeTodaSuspension(s: TodaSuspension, language: NoticeLanguage): string {
   const until = formatManilaDateTime(s.until);
   const name = s.todaName || (language === 'tl' ? 'inyong TODA' : 'your TODA');
   // the sentence below ends with its own full stop: a reason the LGU wrote with one must not show two
   const reason = (s.reason || '').trim().replace(/[.!?\s]+$/, '') || (language === 'tl' ? 'walang naitalang dahilan' : 'no reason recorded');
+  if (s.scope === 'driver') {
+    return language === 'tl'
+      ? `Sinuspinde kayo ng ${name}. Hindi muna kayo makakapag-Online o makakatanggap ng biyahe; matatapos ninyo ang biyaheng natanggap na. Dahilan: ${reason}.`
+      : `${name} suspended you. You cannot go Online or take new trips; a trip you already accepted can be finished. Reason: ${reason}.`;
+  }
   if (language === 'tl') {
     return `Suspendido ng LGU ang ${name}${until ? ` hanggang ${until}` : ''}. Hindi muna kayo makakapag-Online o makakatanggap ng biyahe; matatapos ninyo ang biyaheng natanggap na. Dahilan: ${reason}.`;
   }

@@ -70,6 +70,11 @@ export function readableCatalogText(description: string | null | undefined): str
   return plain ? plain.charAt(0).toUpperCase() + plain.slice(1) : '';
 }
 
+/** A stored reason with every violation CODE it names replaced by the plain title (the database writes "... within 90 days (DRV_OVERCHARGING)"). */
+export function nameViolationCodesIn(text: string, lang: ViolationLang): string {
+  return text.replace(/\b(?:DRV|PAX)_[A-Z_]+\b/g, (code) => VIOLATION_LABELS[code]?.[lang] ?? code);
+}
+
 /** The title of a violation for a driver or passenger: the plain label of its code, else the catalog text made readable, else "Strike". */
 export function violationTitle(code: string | null | undefined, description: string | null | undefined, lang: ViolationLang): string {
   const label = code ? VIOLATION_LABELS[code] : undefined;

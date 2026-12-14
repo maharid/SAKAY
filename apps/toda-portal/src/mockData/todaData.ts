@@ -243,7 +243,7 @@ export const MOCK_TODA_DRIVERS: TodaDriverMember[] = [
     serviceZone: 'JP Rizal – Market Loop',
     todaVerificationStatus: 'Verified',
     lguVerificationStatus: 'Suspended',
-    accountStatus: 'LGU Deactivated',
+    accountStatus: 'Deactivated',
     suspensionReason: 'LGU Policy Enforcement: Accumulated 5 safety and overcharging strikes.',
     suspendedAt: 'Apr 28, 2026',
     strikesCount: 5,

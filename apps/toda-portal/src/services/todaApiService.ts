@@ -12,6 +12,8 @@
 import { mapVerificationHistoryRows, violationTitle } from '@sakay/shared';
 import type { VerificationHistoryEvent } from '@sakay/shared';
 import { supabase } from './supabaseClient';
+import { fetchTodaSuspensions } from './driverManagementService';
+import { memberAccountStatus } from '../utils/memberStatus';
 import type { TodaChangeRequest } from '../types/toda';
 import { applicantStage, countAwaitingToda, memberLguStatus, memberStage } from '../utils/applicantStage';
 import {
@@ -707,7 +709,7 @@ async function downloadRosterFile(rawUrl: string): Promise<ArrayBuffer | null> {
 }
 
 /** The Members row of a driver account of this TODA (used for a driver who is not on the Master Roster, and when the roster is still empty). */
-function memberFromDriverRow(d: any, todaRecord: any, idx = 0): TodaDriverMember {
+function memberFromDriverRow(d: any, todaRecord: any, todaSuspension: TodaDriverMember['todaSuspension'] = null): TodaDriverMember {
   return {
         id: d.driver_id,
         membershipNo: d.toda_membership_number || '-',
@@ -720,7 +722,8 @@ function memberFromDriverRow(d: any, todaRecord: any, idx = 0): TodaDriverMember
         todaVerificationStatus: 'Verified',
         lguVerificationStatus: memberLguStatus(d),
         verificationStage: memberStage(d),
-        accountStatus: d.account_status === 'Suspended' ? 'TODA Suspended' : (d.account_status as any) || 'Active',
+        accountStatus: memberAccountStatus(d, !!todaSuspension) as TodaDriverMember['accountStatus'],
+        todaSuspension,
         suspensionReason: d.suspension_reason || undefined,
         suspendedAt: d.suspended_at ? new Date(d.suspended_at).toLocaleDateString('en-US') : undefined,
         strikesCount: d.strikes_count || 0,
@@ -749,6 +752,7 @@ export async function fetchTodaDrivers(todaId?: string): Promise<TodaDriverMembe
     // 2. Fetch all drivers currently registered in the database for this TODA: one per AFFILIATION with it (a driver of two TODAs is a
     //    member of both; driver.toda_id points at only one of them), with this TODA's own membership number and service barangay.
     const driverList = currentTodaId ? await fetchAffiliatedDrivers(currentTodaId) : [];
+    const suspensions = currentTodaId ? await fetchTodaSuspensions(currentTodaId) : new Map();
 
     // 3. The Master Roster is the list of members (decision D-P9): the roster FILE submitted at registration is evidence, not the list, so a member added later appears here
     //    and one who left does not. A member is matched to a driver account by franchise number; a driver of this TODA who is not on the roster is listed too.
@@ -761,15 +765,8 @@ export async function fetchTodaDrivers(todaId?: string): Promise<TodaDriverMembe
         const key = normalizeFranchiseKey(row.franchise_number);
         const matchedDriver = driverList.find((d: any) => key !== '' && normalizeFranchiseKey(d.franchise_number) === key);
         if (matchedDriver) matchedIds.add(matchedDriver.driver_id);
-        const rawStatus = matchedDriver?.account_status;
-        let accountStatus: string = 'Not Registered';
-        if (matchedDriver) {
-          if (rawStatus === 'Suspended') accountStatus = 'TODA Suspended';
-          else if (rawStatus === 'Active' || rawStatus === 'Verified') accountStatus = 'Active';
-          else if (rawStatus === 'Deactivated') accountStatus = 'LGU Deactivated';
-          else if (rawStatus === 'Pending' || rawStatus === 'Pending Verification') accountStatus = 'Pending Verification';
-          else accountStatus = rawStatus || 'Active';
-        }
+        const todaSuspension = matchedDriver ? suspensions.get(matchedDriver.driver_id) ?? null : null;
+        const accountStatus = memberAccountStatus(matchedDriver, !!todaSuspension);
         return {
           id: matchedDriver?.driver_id || `roster-${row.entry_id || idx + 1}`,
           // the TODA's own number for the member (never one made up from the order of a file)
@@ -784,6 +781,7 @@ export async function fetchTodaDrivers(todaId?: string): Promise<TodaDriverMembe
           lguVerificationStatus: memberLguStatus(matchedDriver),
           verificationStage: memberStage(matchedDriver),
           accountStatus: accountStatus as TodaDriverMember['accountStatus'],
+          todaSuspension,
           suspensionReason: matchedDriver?.suspension_reason || undefined,
           suspendedAt: matchedDriver?.suspended_at ? new Date(matchedDriver.suspended_at).toLocaleDateString('en-US') : undefined,
           strikesCount: matchedDriver?.strikes_count || 0,
@@ -796,13 +794,13 @@ export async function fetchTodaDrivers(todaId?: string): Promise<TodaDriverMembe
       });
       const notOnRoster: TodaDriverMember[] = driverList
         .filter((d: any) => !matchedIds.has(d.driver_id))
-        .map((d: any) => memberFromDriverRow(d, todaRecord));
+        .map((d: any) => memberFromDriverRow(d, todaRecord, suspensions.get(d.driver_id) ?? null));
       return [...fromRoster, ...notOnRoster];
     }
 
     // 4. Fallback to registered driver table accounts
     if (driverList.length > 0) {
-      return driverList.map((d: any, idx: number) => memberFromDriverRow(d, todaRecord, idx));
+      return driverList.map((d: any) => memberFromDriverRow(d, todaRecord, suspensions.get(d.driver_id) ?? null));
     }
 
     return [];
@@ -1187,13 +1185,11 @@ export async function requestDriverResubmission(applicantId: string, documents: 
   return { success: true };
 }
 
-// A TODA administrator does not suspend or reactivate drivers directly: suspensions
-// come from the strike ladder and administrative decisions, and reinstatement is a
-// manual LGU decision (Sections 21, 22). The TODA's part is to RECOMMEND, which raises a
-// review flag for the LGU Administrator through the shared flag mechanism (the database
-// verifies the driver belongs to this TODA and audits the flag).
+// Suspensions and reinstatements under the strike ladder, or imposed by the LGU, stay with the LGU (Sections 21, 22): for those the TODA can only RECOMMEND,
+// which raises a review flag for the LGU Administrator (the database verifies the driver belongs to this TODA and audits the flag). The TODA's own suspension
+// of a member is separate: driverManagementService.
 async function recommendToLgu(
-  flagType: 'TODA_SUSPENSION_RECOMMENDATION' | 'TODA_REACTIVATION_RECOMMENDATION',
+  flagType: 'TODA_SUSPENSION_RECOMMENDATION',
   driverId: string,
   reason?: string
 ) {
@@ -1209,12 +1205,8 @@ async function recommendToLgu(
   return { success: true, flagId: data as string };
 }
 
-export async function suspendTodaDriver(driverId: string, reason: string) {
+export async function recommendSuspensionToLgu(driverId: string, reason: string) {
   return recommendToLgu('TODA_SUSPENSION_RECOMMENDATION', driverId, reason);
-}
-
-export async function reactivateTodaDriver(driverId: string, reason?: string) {
-  return recommendToLgu('TODA_REACTIVATION_RECOMMENDATION', driverId, reason);
 }
 
 // ============================================================================

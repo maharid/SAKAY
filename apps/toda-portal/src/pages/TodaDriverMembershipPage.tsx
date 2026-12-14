@@ -22,6 +22,7 @@ import DescriptionIcon from '@mui/icons-material/Description';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
+import BlockIcon from '@mui/icons-material/Block';
 
 import { EvidenceLinks, ROSTER_APPROVAL_LABEL, ROSTER_MEMBER_STATE_HINT, ROSTER_MEMBER_STATE_LABEL, driverForFranchise, rosterCounts, rosterMemberState } from '@sakay/shared';
 import type { RosterApprovalStatus, RosterMemberState } from '@sakay/shared';
@@ -36,6 +37,10 @@ import { MacCenterModal } from '../components/admin/MacCenterModal';
 import { MacConfirmDialog } from '../components/admin/MacConfirmDialog';
 import { DataTableCard, DataTableMessageRow, CellStack, PersonCell } from '../components/common/DataTable';
 import { FeatureLockedNotice } from '../components/common/FeatureLockedNotice';
+import { DriverHistoryDialog } from '../components/drivers/DriverHistoryDialog';
+import { DeactivatedDriversPanel } from '../components/drivers/DeactivatedDriversPanel';
+import { suspendDriverAtToda, reactivateDriverAtToda, fetchDeactivationCases } from '../services/driverManagementService';
+import type { DeactivationCase } from '../services/driverManagementService';
 import { primaryButtonSx, rowActionSx } from '../components/common/pageButtons';
 import { OperationsStatStrip } from '../components/operations/OperationsStatStrip';
 import type { OperationsStat } from '../components/operations/OperationsStatStrip';
@@ -44,8 +49,7 @@ import { FONT, SHELL, SPACE } from '../styles/density';
 import { DIALOG_ACTIONS_SX, DIALOG_CONTENT_SX, DIALOG_INTRO_SX, DIALOG_PAPER_SX, DIALOG_TITLE_SX } from '@sakay/shared/components/dialogStyles';
 import {
   fetchTodaDriverMembers,
-  suspendTodaDriver,
-  reactivateTodaDriver,
+  recommendSuspensionToLgu,
   recordTodaAuditAction,
   fetchTodaRosterEntries,
   fetchTodaRosterSummary,
@@ -125,7 +129,21 @@ export const TodaDriverMembershipPage: React.FC = () => {
   const [selectedDriver, setSelectedDriver] = useState<TodaDriverMember | null>(null);
   const [suspendDialogOpen, setSuspendDialogOpen] = useState(false);
   const [reactivateDialogOpen, setReactivateDialogOpen] = useState(false);
-  const [suspendReasonInput, setSuspendReasonInput] = useState('');
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+  // the violation history of one member, and the recommendation to the LGU opened from it
+  const [historyDriver, setHistoryDriver] = useState<TodaDriverMember | null>(null);
+  const [recommendDriver, setRecommendDriver] = useState<TodaDriverMember | null>(null);
+  // Policy 22.2 / 22.3: deactivated drivers and their appeals
+  const [cases, setCases] = useState<DeactivationCase[] | null>([]);
+  const [casesLoading, setCasesLoading] = useState(true);
+  const loadCases = async () => {
+    setCases(await fetchDeactivationCases());
+    setCasesLoading(false);
+  };
+  useEffect(() => {
+    void loadCases();
+  }, [effectiveTodaId]);
 
   // Selected Exemption for Review Modal
   const [selectedExemption, setSelectedExemption] = useState<DriverExemptionRequest | null>(null);
@@ -310,83 +328,84 @@ export const TodaDriverMembershipPage: React.FC = () => {
   const totalCount = drivers.length;
   const activeCount = drivers.filter((d) => d.accountStatus === 'Active').length;
   const reviewCount = drivers.filter((d) => d.accountStatus === 'Suspension Review' || d.accountStatus === 'Reactivation Review').length;
-  const suspendedCount = drivers.filter((d) => d.accountStatus === 'TODA Suspended' || d.accountStatus === 'LGU Deactivated').length;
+  const suspendedCount = drivers.filter((d) => ['TODA Suspended', 'LGU Suspended', 'Deactivated', 'Closed'].includes(d.accountStatus)).length;
 
   const statusOptions: FilterOption[] = [
     { label: 'All Member Statuses', value: 'All' },
     { label: 'Active', value: 'Active' },
-    { label: 'Suspension Review (LGU Endorsement)', value: 'Suspension Review' },
-    { label: 'Reactivation Review', value: 'Reactivation Review' },
     { label: 'TODA Suspended', value: 'TODA Suspended' },
-    { label: 'LGU Deactivated', value: 'LGU Deactivated' },
+    { label: 'LGU Suspended', value: 'LGU Suspended' },
+    { label: 'Deactivated', value: 'Deactivated' },
+    { label: 'Permanently Closed', value: 'Closed' },
+    { label: 'Suspension Review (LGU Endorsement)', value: 'Suspension Review' },
   ];
 
-  // Action: Request Driver Suspension Review (Governance Flow)
-  const handleSuspendRequest = async () => {
-    if (!selectedDriver) return;
+  // Checklist B3 items 4 and 5: the TODA's own suspension and its reactivation. The database checks membership, keeps the LGU's restrictions apart and audits.
+  const handleSuspend = async (reason?: string) => {
+    if (!selectedDriver || actionBusy) return;
+    const text = (reason || '').trim();
+    if (text.length < 10) {
+      setActionError('Write why the driver is suspended (at least 10 characters).');
+      return;
+    }
+    setActionBusy(true);
+    const message = await suspendDriverAtToda(selectedDriver.id, text);
+    setActionBusy(false);
+    if (message) {
+      setActionError(message);
+      return;
+    }
+    setToast({ message: `${selectedDriver.name} is suspended by your TODA and was told why.`, severity: 'success' });
+    setSuspendDialogOpen(false);
+    setSelectedDriver(null);
+    loadDrivers();
+  };
 
+  const handleReactivate = async (reason?: string) => {
+    if (!selectedDriver || actionBusy) return;
+    const text = (reason || '').trim();
+    if (text.length < 5) {
+      setActionError('Write why the driver is reactivated (at least 5 characters).');
+      return;
+    }
+    setActionBusy(true);
+    const { error, otherRestriction } = await reactivateDriverAtToda(selectedDriver.id, text);
+    setActionBusy(false);
+    if (error) {
+      setActionError(error);
+      return;
+    }
+    setToast({
+      message: otherRestriction
+        ? `Your TODA's suspension of ${selectedDriver.name} is lifted. A separate LGU or strike restriction still applies.`
+        : `${selectedDriver.name} is reactivated and can go Online again.`,
+      severity: 'success',
+    });
+    setReactivateDialogOpen(false);
+    setSelectedDriver(null);
+    loadDrivers();
+  };
+
+  // A suspension only the LGU can impose: the TODA recommends it (Sections 21, 22)
+  const handleRecommend = async (reason?: string) => {
+    if (!recommendDriver) return;
+    const text = (reason || '').trim();
     try {
-      await suspendTodaDriver(selectedDriver.id, suspendReasonInput);
+      await recommendSuspensionToLgu(recommendDriver.id, text);
     } catch (err) {
       // Do not show a review that was never raised.
       setToast({ message: `Could not submit the recommendation: ${(err as Error).message}`, severity: 'error' });
       return;
     }
-
-    setDrivers((prev) =>
-      prev.map((d) =>
-        d.id === selectedDriver.id
-          ? {
-              ...d,
-              accountStatus: 'Suspension Review',
-              suspensionReason: suspendReasonInput || 'Endorsed for TODA policy review.',
-              suspendedAt: new Date().toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }),
-            }
-          : d
-      )
-    );
-
     recordTodaAuditAction({
       actionType: 'DRIVER_SUSPENSION_RECOMMENDED',
-      targetId: selectedDriver.id,
-      targetName: selectedDriver.name,
-      details: `Submitted driver suspension endorsement for ${selectedDriver.name} (${selectedDriver.vehiclePlate}) for LGU review. Reason: ${suspendReasonInput || 'Operational violation.'}`,
+      targetId: recommendDriver.id,
+      targetName: recommendDriver.name,
+      details: `Submitted driver suspension endorsement for ${recommendDriver.name} (${recommendDriver.vehiclePlate}) for LGU review. Reason: ${text}`,
       category: 'Membership',
     });
-
-    setSuspendDialogOpen(false);
-    setSelectedDriver(null);
-  };
-
-  // Action: Request Driver Reactivation (Governance Flow)
-  const handleReactivateRequest = async () => {
-    if (!selectedDriver) return;
-
-    try {
-      await reactivateTodaDriver(selectedDriver.id);
-    } catch (err) {
-      setToast({ message: `Could not submit the recommendation: ${(err as Error).message}`, severity: 'error' });
-      return;
-    }
-
-    setDrivers((prev) =>
-      prev.map((d) =>
-        d.id === selectedDriver.id
-          ? { ...d, accountStatus: 'Reactivation Review' }
-          : d
-      )
-    );
-
-    recordTodaAuditAction({
-      actionType: 'DRIVER_REACTIVATION_RECOMMENDED',
-      targetId: selectedDriver.id,
-      targetName: selectedDriver.name,
-      details: `Submitted driver reactivation recommendation for ${selectedDriver.name} (${selectedDriver.vehiclePlate}) to LGU Franchising Office for decision.`,
-      category: 'Membership',
-    });
-
-    setReactivateDialogOpen(false);
-    setSelectedDriver(null);
+    setToast({ message: 'The recommendation was sent to the City LGU.', severity: 'success' });
+    setRecommendDriver(null);
   };
 
   // Rule 25.6: a TODA Administrator decides the appeals routed to the TODA (Full waiver, Partial waiver or Denied, with the reason, Rule 25.8).
@@ -473,6 +492,7 @@ export const TodaDriverMembershipPage: React.FC = () => {
           <Tab icon={<PeopleIcon sx={{ fontSize: 16 }} />} iconPosition="start" label={`Driver Members (${totalCount})`} />
           <Tab icon={<GavelIcon sx={{ fontSize: 16 }} />} iconPosition="start" label={`Strike Exemption Appeals (${exemptions.length})`} />
           <Tab icon={<DescriptionIcon sx={{ fontSize: 16 }} />} iconPosition="start" label={`Master Roster (${rosterEntries.filter((e) => e.status !== 'Left').length})`} />
+          <Tab icon={<BlockIcon sx={{ fontSize: 16 }} />} iconPosition="start" label={`Deactivated Accounts (${cases?.filter((c) => !c.closedAt).length ?? 0})`} />
         </Tabs>
       </Box>
 
@@ -480,7 +500,7 @@ export const TodaDriverMembershipPage: React.FC = () => {
         <>
           {/* what this list is, in one line (the Master Roster tab is a different list) */}
           <Typography sx={{ fontSize: FONT.body, color: OPS_TEXT.secondary, lineHeight: 1.5, mb: SPACE.gap, maxWidth: '100ch' }}>
-            The drivers of your TODA, with their SAKAY account status and strikes. Request a suspension or a reactivation here.
+            The drivers of your TODA, with their SAKAY account status and strikes. Suspend or reactivate your own members here; a restriction from the LGU stays with the LGU.
           </Typography>
 
           {/* 2. Summary numbers */}
@@ -577,6 +597,11 @@ export const TodaDriverMembershipPage: React.FC = () => {
 
                       <TableCell>
                         <StatusBadge status={drv.accountStatus} highContrast sx={{ height: '24px', fontSize: FONT.small }} />
+                        {(drv.todaSuspension || drv.accountStatus === 'LGU Suspended') && (
+                          <Typography sx={{ fontSize: FONT.caption, color: OPS_TEXT.secondary, mt: '3px', maxWidth: 220, whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
+                            {!drv.todaSuspension ? 'Only the LGU can lift it' : drv.accountStatus === 'TODA Suspended' ? drv.todaSuspension.reason : 'Also suspended by your TODA'}
+                          </Typography>
+                        )}
                       </TableCell>
 
                       <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
@@ -584,32 +609,45 @@ export const TodaDriverMembershipPage: React.FC = () => {
                           <Typography sx={{ fontSize: FONT.small, color: OPS_TEXT.secondary }}>
                             Temporarily Locked
                           </Typography>
-                        ) : drv.accountStatus === 'Active' ? (
-                          <Button
-                            variant="outlined"
-                            sx={rowActionSx('danger')}
-                            onClick={() => {
-                              setSelectedDriver(drv);
-                              setSuspendDialogOpen(true);
-                            }}
-                          >
-                            Request Suspension
-                          </Button>
-                        ) : drv.accountStatus === 'TODA Suspended' || drv.accountStatus === 'Suspension Review' ? (
-                          <Button
-                            variant="outlined"
-                            sx={rowActionSx('neutral')}
-                            onClick={() => {
-                              setSelectedDriver(drv);
-                              setReactivateDialogOpen(true);
-                            }}
-                          >
-                            Request Reactivation
-                          </Button>
+                        ) : drv.id.startsWith('roster-') ? (
+                          <Typography sx={{ fontSize: FONT.small, color: OPS_TEXT.secondary }}>No account yet</Typography>
                         ) : (
-                          <Typography sx={{ fontSize: FONT.small, color: OPS_TEXT.secondary }}>
-                            Under LGU Jurisdiction
-                          </Typography>
+                          <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                            <Button variant="outlined" sx={rowActionSx('neutral')} onClick={() => setHistoryDriver(drv)}>
+                              History
+                            </Button>
+                            {drv.todaSuspension ? (
+                              <Button
+                                variant="outlined"
+                                sx={rowActionSx('brand')}
+                                onClick={() => {
+                                  setActionError(null);
+                                  setSelectedDriver(drv);
+                                  setReactivateDialogOpen(true);
+                                }}
+                              >
+                                Reactivate
+                              </Button>
+                            ) : drv.accountStatus === 'Active' || drv.accountStatus === 'Suspension Review' ? (
+                              <Button
+                                variant="outlined"
+                                sx={rowActionSx('danger')}
+                                onClick={() => {
+                                  setActionError(null);
+                                  setSelectedDriver(drv);
+                                  setSuspendDialogOpen(true);
+                                }}
+                              >
+                                Suspend
+                              </Button>
+                            ) : drv.accountStatus === 'Deactivated' ? (
+                              <Button variant="outlined" sx={rowActionSx('brand')} onClick={() => setActiveTab(3)}>
+                                Review
+                              </Button>
+                            ) : drv.accountStatus === 'LGU Suspended' ? (
+                              <Typography sx={{ fontSize: FONT.small, color: OPS_TEXT.secondary }}>Under LGU Jurisdiction</Typography>
+                            ) : null}
+                          </Box>
                         )}
                       </TableCell>
                     </TableRow>
@@ -679,7 +717,7 @@ export const TodaDriverMembershipPage: React.FC = () => {
             )}
           </TableBody>
         </DataTableCard>
-      ) : (
+      ) : activeTab === 2 ? (
         /* 6. Official Master Roster Tab (Rule 2.4; decision D-P9: the living list, with where each member came from and who has left) */
         <Box>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '13px', mb: SPACE.gap }}>
@@ -810,6 +848,17 @@ export const TodaDriverMembershipPage: React.FC = () => {
             </TableBody>
           </DataTableCard>
         </Box>
+      ) : (
+        /* 7. Deactivated driver accounts (Policy 22.2, 22.3) */
+        <DeactivatedDriversPanel
+          cases={cases}
+          loading={casesLoading}
+          onChanged={(message) => {
+            setToast({ message, severity: 'success' });
+            void loadCases();
+            loadDrivers();
+          }}
+        />
       )}
 
       {/* 6. Strike Exemption Appeal Centered Modal with Clickable Evidence */}
@@ -972,28 +1021,54 @@ export const TodaDriverMembershipPage: React.FC = () => {
         }}
       />
 
-      {/* Suspension Recommendation Confirmation Dialog */}
+      {/* The TODA's own suspension and reactivation (checklist B3 items 4 and 5) */}
       <MacConfirmDialog
         open={suspendDialogOpen}
-        onClose={() => setSuspendDialogOpen(false)}
-        title="Request Driver Suspension Review?"
-        message={`Submit a driver suspension recommendation for ${selectedDriver?.name} (${selectedDriver?.vehiclePlate}) to the LGU Franchising Office for formal review.`}
-        confirmLabel="Submit Suspension Request"
+        onClose={() => !actionBusy && setSuspendDialogOpen(false)}
+        title="Suspend this driver?"
+        message={`${selectedDriver?.name} (${selectedDriver?.vehiclePlate}) will not be able to go Online or take trips under your TODA until you reactivate them. A trip already under way is finished first. The driver is told the reason.`}
+        confirmLabel="Suspend Driver"
         confirmVariant="danger"
         requireReason
-        reasonPlaceholder="Specify operational violation details..."
-        onConfirm={handleSuspendRequest}
+        reasonPlaceholder="Why is the driver suspended? (at least 10 characters)"
+        isLoading={actionBusy}
+        errorMessage={actionError}
+        onConfirm={handleSuspend}
       />
 
-      {/* Reactivation Recommendation Confirmation Dialog */}
       <MacConfirmDialog
         open={reactivateDialogOpen}
-        onClose={() => setReactivateDialogOpen(false)}
-        title="Request Driver Reactivation?"
-        message={`Recommend reactivation of ${selectedDriver?.name}'s account status. The request will be forwarded to the LGU Franchising Board.`}
-        confirmLabel="Submit Reactivation Endorsement"
+        onClose={() => !actionBusy && setReactivateDialogOpen(false)}
+        title="Reactivate this driver?"
+        message={`Lift your TODA's suspension of ${selectedDriver?.name}. This does not lift anything the LGU or the strike policy imposed.`}
+        confirmLabel="Reactivate Driver"
         confirmVariant="orange"
-        onConfirm={handleReactivateRequest}
+        requireReason
+        reasonPlaceholder="Why is the driver reactivated?"
+        isLoading={actionBusy}
+        errorMessage={actionError}
+        onConfirm={handleReactivate}
+      />
+
+      {/* Violation history (checklist B3 item 7) and the recommendation to the LGU opened from it */}
+      <DriverHistoryDialog
+        driver={historyDriver ? { id: historyDriver.id, name: historyDriver.name, plate: historyDriver.vehiclePlate } : null}
+        onClose={() => setHistoryDriver(null)}
+        onRecommend={() => {
+          setRecommendDriver(historyDriver);
+          setHistoryDriver(null);
+        }}
+      />
+      <MacConfirmDialog
+        open={!!recommendDriver}
+        onClose={() => setRecommendDriver(null)}
+        title="Recommend action to the LGU?"
+        message={`Send a suspension recommendation for ${recommendDriver?.name} (${recommendDriver?.vehiclePlate}) to the City LGU for review.`}
+        confirmLabel="Send Recommendation"
+        confirmVariant="orange"
+        requireReason
+        reasonPlaceholder="What did the driver do?"
+        onConfirm={handleRecommend}
       />
 
       {/* Add Master Roster Member Dialog (Rule 2.4) */}

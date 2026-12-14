@@ -24,6 +24,7 @@ import { useLanguage } from '../../../utils/LanguageContext';
 import { supabase } from '../../../services/supabaseClient';
 import { describeRestriction, fetchOwnAccountRestriction, reactivateOwnAccount, activateWithKeyboard, extendTapArea } from '@sakay/shared';
 import { fetchOwnDriverRecord, getPhoneLookupCandidates, rotateDriverSession } from '../../../services/driverApiService';
+import DeactivationDialog from './DeactivationDialog';
 
 export const formatMobileNumber = (value: string): string => {
   const digits = value.replace(/\D/g, '');
@@ -67,6 +68,8 @@ export const DriverLogin: React.FC = () => {
   const [success, setSuccess] = useState(false);
   // the driver deactivated their own account (decision D-P5): signing in proved who they are, so they may reactivate it here
   const [reactivateOffer, setReactivateOffer] = useState(false);
+  // Policy 22.3: a deactivated driver stays signed in only long enough to read why and to appeal
+  const [deactivated, setDeactivated] = useState(false);
   const [reactivating, setReactivating] = useState(false);
 
 
@@ -164,6 +167,11 @@ export const DriverLogin: React.FC = () => {
       if (restriction?.restricted && restriction.kind === 'SELF_DEACTIVATED') {
         setLoading(false);
         setReactivateOffer(true);
+        return;
+      }
+      if (restriction?.restricted && restriction.kind === 'DEACTIVATED') {
+        setLoading(false);
+        setDeactivated(true);
         return;
       }
       if (restriction?.restricted) {
@@ -531,6 +539,15 @@ export const DriverLogin: React.FC = () => {
           </Button>
         </DialogActions>
       </Dialog>
+
+      <DeactivationDialog
+        open={deactivated}
+        language={language === 'tl' ? 'tl' : 'en'}
+        onClose={() => {
+          setDeactivated(false);
+          void supabase.auth.signOut();
+        }}
+      />
 
       <SuccessModal
         open={success}

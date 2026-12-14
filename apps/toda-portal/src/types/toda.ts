@@ -6,6 +6,8 @@ export type StatusType =
   | 'Rejected'
   | 'Suspended'
   | 'TODA Suspended'
+  | 'LGU Suspended'
+  | 'Closed'
   | 'LGU Deactivated'
   | 'Deactivated'
   | 'Under Review'
@@ -247,7 +249,9 @@ export interface TodaDriverMember {
   lguVerificationStatus: 'Verified' | 'Pending' | 'Suspended' | 'Returned' | 'Rejected';
   /** Where the application stands, TODA stage included: what the Members list shows */
   verificationStage?: DriverApplicant['todaStageStatus'];
-  accountStatus: 'Active' | 'TODA Suspended' | 'LGU Deactivated' | 'Suspension Review' | 'Reactivation Review' | 'Not Registered' | 'Unregistered' | 'Pending Verification' | 'Pending Review';
+  accountStatus: 'Active' | 'TODA Suspended' | 'LGU Suspended' | 'Deactivated' | 'Closed' | 'Suspension Review' | 'Reactivation Review' | 'Not Registered' | 'Unregistered' | 'Pending Verification' | 'Pending Review';
+  /** The TODA's own suspension in force on this driver (it can stand beside an LGU restriction) */
+  todaSuspension?: { reason: string; since: string } | null;
   suspensionReason?: string;
   suspendedAt?: string;
   strikesCount: number;
