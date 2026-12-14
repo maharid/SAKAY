@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { Box, Typography, IconButton, Badge, Button, Popover, MenuList, MenuItem, ListItemIcon, ListItemText, Divider } from '@mui/material';
 import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone';
 import VerifiedIcon from '@mui/icons-material/Verified';
+import ScheduleIcon from '@mui/icons-material/Schedule';
+import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlined';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import ManageAccountsIcon from '@mui/icons-material/ManageAccounts';
 import LogoutIcon from '@mui/icons-material/Logout';
@@ -16,6 +18,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../hooks/useLanguage';
 import { LogoutConfirmModal } from '../admin/LogoutConfirmModal';
 import { FONT } from '../../styles/density';
+import { accreditationChip, accreditationTone, type AccreditationStatus } from '../../utils/accreditation';
 
 interface TodaHeaderProps {
   pageTitle?: string;
@@ -34,6 +37,9 @@ const headerButtonSx = {
   '&:focus-visible': { outline: '2px solid #B34700', outlineOffset: '2px' },
 } as const;
 
+// The mark beside the TODA's name says where the accreditation stands: the check is only for one the LGU has approved
+const STATUS_ICONS = { success: VerifiedIcon, warning: ScheduleIcon, danger: ErrorOutlineIcon } as const;
+
 export const TodaHeader: React.FC<TodaHeaderProps> = ({
   pageTitle = 'Operations Monitoring',
   pageSubtitle = 'Your drivers, your trips, and what needs your attention',
@@ -41,7 +47,8 @@ export const TodaHeader: React.FC<TodaHeaderProps> = ({
   const navigate = useNavigate();
   const { todaAdminProfile, user, signOut } = useAuth();
   const { language } = useLanguage();
-  const [todaName, setTodaName] = useState<string>('Calapan Central TODA');
+  const [todaName, setTodaName] = useState<string>('');
+  const [accreditation, setAccreditation] = useState<AccreditationStatus>();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [notifAnchor, setNotifAnchor] = useState<HTMLElement | null>(null);
 
@@ -76,6 +83,7 @@ export const TodaHeader: React.FC<TodaHeaderProps> = ({
         const p = await fetchTodaProfile();
         if (p && isMounted) {
           setTodaName(p.name);
+          setAccreditation(p.accreditationStatus);
           const todaId = p.id || todaAdminProfile?.toda_id;
           if (todaId) {
             const [{ data: notifs }, { data: reads }] = await Promise.all([
@@ -121,6 +129,9 @@ export const TodaHeader: React.FC<TodaHeaderProps> = ({
   const adminName = todaAdminProfile?.full_name || 'TODA Administrator';
   const adminEmail = todaAdminProfile?.email || user?.email || '';
   const associationName = todaAdminProfile?.toda?.toda_name || todaName;
+
+  const StatusIcon = accreditation ? STATUS_ICONS[accreditationTone(accreditation)] : null;
+  const status = accreditation ? accreditationChip(accreditation) : null;
 
   const handleSignOutConfirm = async () => {
     setLogoutModalOpen(false);
@@ -253,7 +264,9 @@ export const TodaHeader: React.FC<TodaHeaderProps> = ({
         {/* TODA Organization Navigation Chip */}
         <Button
           onClick={() => navigate('/account')}
-          startIcon={<VerifiedIcon fontSize="small" sx={{ fontSize: 14, color: '#1E8E3E' }} />}
+          // no mark until the status has been read
+          startIcon={StatusIcon && status ? <StatusIcon fontSize="small" titleAccess={status.label} sx={{ fontSize: 14, color: status.color }} /> : undefined}
+          title={status?.label}
           sx={{
             ...headerButtonSx,
             padding: '0 13px',
