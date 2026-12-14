@@ -478,6 +478,12 @@ describe('the report tables of the LGU Reports page', () => {
     assert.equal(d.rows[1][3], '-100%');
   });
 
+  it('says what the TODA comparison leaves out, so its totals can be reconciled', () => {
+    assert.equal(reportTableFor('TODA', data, 'week').notes.some((n) => String(n).startsWith('Only active')), false);
+    const out = reportTableFor('TODA', { ...data, outsideTodas: { noTodaTrips: 6, inactiveTodaTrips: 0, drivers: 1 } }, 'week');
+    assert.ok(out.notes.includes('Only active accredited TODAs are compared. Not in this table: 6 completed trips with no TODA on record; 1 verified driver whose TODA is not active now.'));
+  });
+
   it('shows the activity level of verified drivers only', () => {
     const t = reportTableFor('Drivers', data, 'week');
     assert.equal(t.rows[0][5], 'High demand');

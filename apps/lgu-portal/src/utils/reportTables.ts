@@ -63,10 +63,23 @@ function driversTable(d: OperationalReportsData): ReportTable {
   };
 }
 
+/** Says what the TODA comparison does not include, so that its totals can be reconciled with the other reports */
+function outsideTodasNote(d: OperationalReportsData): string[] {
+  const out = d.outsideTodas;
+  if (!out) return [];
+  const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+  const parts = [
+    out.noTodaTrips > 0 ? `${count(out.noTodaTrips, 'completed trip', 'completed trips')} with no TODA on record` : '',
+    out.inactiveTodaTrips > 0 ? `${count(out.inactiveTodaTrips, 'completed trip', 'completed trips')} of TODAs that are not active now` : '',
+    out.drivers > 0 ? `${count(out.drivers, 'verified driver', 'verified drivers')} whose TODA is not active now` : '',
+  ].filter(Boolean);
+  return parts.length > 0 ? [`Only active accredited TODAs are compared. Not in this table: ${parts.join('; ')}.`] : [];
+}
+
 function todaTable(d: OperationalReportsData): ReportTable {
   return {
     title: 'TODA Performance Report',
-    notes: notesOf(d),
+    notes: [...notesOf(d), ...outsideTodasNote(d)],
     headers: ['TODA', 'Registered units', 'Verified drivers', 'Completed trips', 'Completed trips per verified driver', 'Completion rate of finished trips'],
     rows: d.todaPerformance.map((t) => [t.todaName, t.activeUnits, t.verifiedDrivers, t.totalTrips, t.averagePerDriver === null ? 'n/a' : t.averagePerDriver, t.completionRate === null ? 'n/a' : share(t.completionRate)]),
   };
@@ -208,7 +221,7 @@ function summaryFor(kind: ReportKind, d: OperationalReportsData, table: ReportTa
     case 'Drivers':
       return [...base, { label: 'Verified drivers in this selection', value: d.driverUtilization.filter((r) => r.status === 'Verified').length }, { label: 'Average completed trips per verified driver', value: d.driverAverage ?? 'n/a' }, ...tail];
     case 'TODA':
-      return [...base, { label: 'Active accredited TODAs in this selection', value: d.todaPerformance.length }, { label: 'Completed trips', value: d.todaPerformance.reduce((n, t) => n + t.totalTrips, 0) }];
+      return [...base, { label: 'Active accredited TODAs in this selection', value: d.todaPerformance.length }, { label: 'Completed trips of these TODAs', value: d.todaPerformance.reduce((n, t) => n + t.totalTrips, 0) }];
     case 'PeakHours': {
       const busiest = d.peakHourDistribution.reduce<{ hour: string; count: number } | null>((best, h) => (h.count > 0 && (!best || h.count > best.count) ? h : best), null);
       return [...base, { label: 'Booking requests', value: s.requests }, { label: 'Busiest hour', value: busiest ? `${busiest.hour} (${busiest.count} bookings)` : 'n/a' }];

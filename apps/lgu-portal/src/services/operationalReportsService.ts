@@ -176,6 +176,8 @@ export interface OperationalReportsData {
   driverUtilization: Array<{ driverName: string; toda: string; completedTrips: number; rating: number | null; status: string; activity: DriverActivityLevel | null }>;
   /** the average completed trips per verified driver in the filtered period */
   driverAverage: number | null;
+  /** what the TODA comparison leaves out, since it compares only active TODAs: completed trips and verified drivers that belong to none of them */
+  outsideTodas?: { noTodaTrips: number; inactiveTodaTrips: number; drivers: number };
   /** the estimated gross fare value of the completed trips, by TODA */
   fareByToda: TodaFareRow[];
   bookingTrend: TrendPoint[];
@@ -249,6 +251,14 @@ export function buildOperationalReports(source: OperationalSource, filter: Analy
     };
   });
 
+  const inScope = new Set(todasInScope.map((t) => t.toda_id));
+  // a TODA filter already leaves everything else out of the bookings and the drivers, so these are all zero then
+  const outsideTodas = {
+    noTodaTrips: completed.filter((b) => !bookingTodaId(b)).length,
+    inactiveTodaTrips: completed.filter((b) => { const id = bookingTodaId(b); return !!id && !inScope.has(id); }).length,
+    drivers: verifiedInScope.filter((d) => !d.toda_id || !inScope.has(d.toda_id)).length,
+  };
+
   // Participating drivers: every verified driver, and any other who completed a trip in the period; the busiest first
   const participating = driversInScope.filter((d) => d.account_status === 'Verified' || (completedPerDriver.get(d.driver_id) ?? 0) > 0);
   const driverUtilization = participating.map((d) => {
@@ -299,6 +309,7 @@ export function buildOperationalReports(source: OperationalSource, filter: Analy
     todaPerformance,
     driverUtilization,
     driverAverage,
+    outsideTodas,
     fareByToda: grossFareByToda(bookings, todasInScope.map((t) => ({ id: t.toda_id, name: t.toda_name })), todaName),
     bookingTrend: volume.day.map((r) => ({ date: r.key, label: r.label, total: r.total, completed: r.completed, cancelled: r.cancelled })),
     hotspots: pickupHotspots(bookings),
