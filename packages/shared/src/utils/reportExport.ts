@@ -82,11 +82,18 @@ export function summaryOf(table: ReportTable): ReportSummaryItem[] {
   return items;
 }
 
+/** A note as a header line: the first is what the report covers, the pilot coverage has its own name, and a note that names its filter does not say it twice */
+function headerLine(note: string, index: number): [string, string] {
+  const pilot = note.match(/^Pilot coverage: ([\s\S]*)$/);
+  if (pilot) return ['Pilot coverage', pilot[1]];
+  return [index === 0 ? 'Covers' : 'Note', note.replace(/^(Filter|Period): /, '')];
+}
+
 /** The lines above the table, shared by the Excel file and the PDF so they cannot differ */
 export function reportHeaderLines(table: ReportTable, meta: ReportMeta): Array<[string, string]> {
   const when = stamp(meta.generatedAt ?? new Date());
   return [
-    ...table.notes.map((n): [string, string] => ['Covers', n]),
+    ...table.notes.map(headerLine),
     ...(meta.organisation ? [['Organization', meta.organisation] as [string, string]] : []),
     ['Generated', when],
     ['Exported by', `${meta.exportedBy} (${meta.role})`],

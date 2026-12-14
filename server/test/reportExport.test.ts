@@ -19,9 +19,13 @@ const TABLE: ReportTable = {
 describe('the header and the footer', () => {
   it('say what the report covers, when it was generated (Asia/Manila) and who exported it', () => {
     const header = reportHeaderLines(TABLE, META);
-    assert.deepEqual(header[0], ['Covers', 'Filter: Oct 26, 2026 to Nov 1, 2026; all TODAs; all barangays']);
+    assert.deepEqual(header[0], ['Covers', 'Oct 26, 2026 to Nov 1, 2026; all TODAs; all barangays']);
     assert.ok(header.some(([k, v]) => k === 'Generated' && /Oct 30, 2026/.test(v) && /Asia\/Manila/.test(v) && /2:30/.test(v)));
     assert.deepEqual(header.at(-1), ['Exported by', 'Roberto Alcantara (LGU Administrator, City Transport Office)']);
+  });
+  it('name each further line once: the pilot coverage as itself, anything else as a note', () => {
+    const header = reportHeaderLines({ ...TABLE, notes: ['Filter: All dates', 'Pilot coverage: SAKAY bookings only.', 'Hours are Manila time.'] }, META);
+    assert.deepEqual(header.slice(0, 3), [['Covers', 'All dates'], ['Pilot coverage', 'SAKAY bookings only.'], ['Note', 'Hours are Manila time.']]);
   });
   it('close the report with the number of rows, the exporter and the basis of the figures', () => {
     const footer = reportFooterLines(TABLE, META);
