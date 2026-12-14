@@ -14,7 +14,7 @@ export const HEAT_STOPS: Array<[number, string]> = [[0.15, '#2B6CB0'], [0.4, '#3
 export const HEAT_CSS = `linear-gradient(90deg, ${HEAT_STOPS.map(([at, color]) => `${color} ${at * 100}%`).join(', ')})`;
 
 // how far one booking area spreads its heat
-const SPREAD_METRES = 320;
+const SPREAD_METRES = 400;
 
 const palette = (): Uint8ClampedArray => {
   const canvas = document.createElement('canvas');
@@ -50,8 +50,8 @@ export function heatLayer(points: HeatPoint[]): L.Layer {
     points.forEach((p) => {
       const at = owner!.latLngToContainerPoint([p.lat, p.lng]);
       const north = owner!.latLngToContainerPoint([p.lat + SPREAD_METRES / 111_320, p.lng]);
-      const radius = Math.min(110, Math.max(34, Math.abs(at.y - north.y)));
-      const strength = 0.35 + 0.6 * (p.count / top);
+      const radius = Math.min(120, Math.max(44, Math.abs(at.y - north.y)));
+      const strength = 0.55 + 0.45 * (p.count / top);
       const spot = context.createRadialGradient(at.x, at.y, 0, at.x, at.y, radius);
       spot.addColorStop(0, `rgba(0, 0, 0, ${strength})`);
       spot.addColorStop(1, 'rgba(0, 0, 0, 0)');
@@ -66,7 +66,7 @@ export function heatLayer(points: HeatPoint[]): L.Layer {
       data[i] = colors[heat * 4];
       data[i + 1] = colors[heat * 4 + 1];
       data[i + 2] = colors[heat * 4 + 2];
-      data[i + 3] = Math.min(190, heat * 1.4);
+      data[i + 3] = Math.min(200, heat * 1.8);
     }
     context.putImageData(image, 0, 0);
   };

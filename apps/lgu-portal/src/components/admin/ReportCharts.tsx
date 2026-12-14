@@ -170,7 +170,7 @@ export const HotspotsSection: React.FC<{ data: OperationalReportsData; emptyText
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 3fr) minmax(0, 2fr)' }, gap: '20px', alignItems: 'start' }}>
           <HotspotMap spots={spots} kind={kind} />
           <Box>
-            <ChartHeading note="The areas with the most bookings. The map shows where they are.">Ten busiest {kind === 'pickup' ? 'pickup' : 'drop-off'} areas</ChartHeading>
+            <ChartHeading note="The areas with the most bookings. The map shows where they are.">The busiest {kind === 'pickup' ? 'pickup' : 'drop-off'} areas</ChartHeading>
             <RankedBars
               color={kind === 'pickup' ? '#C75000' : '#1D5FA8'}
               labelWidth={170}
