@@ -902,6 +902,7 @@ export async function fetchDriverApplicants(todaId?: string): Promise<DriverAppl
           entryPlate: r.entry_plate || undefined,
           entryCountedFrom: r.entry_counted_from || undefined,
           submittedAt: r.application_submitted_at || undefined,
+          endorsementBlocked: Boolean(r.endorsement_blocked),
         });
       }
     } catch (matchErr) {

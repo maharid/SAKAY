@@ -80,7 +80,9 @@ export const RosterCheckNotice: React.FC<RosterCheckNoticeProps> = ({ applicant,
   const endorsed = Boolean(applicant.todaEndorsed) || applicant.todaStageStatus === 'Endorsed to LGU';
   // what a mismatch means for the TODA, in one sentence
   const consequence = canDecide
-    ? 'You can still endorse; the LGU gets a Roster Mismatch flag.'
+    ? check.endorsementBlocked
+      ? 'This application cannot be endorsed to the LGU.'
+      : 'You can still endorse; the LGU gets a Roster Mismatch flag.'
     : endorsed
     ? 'Already endorsed: the LGU decides it with a written reason.'
     : undefined;

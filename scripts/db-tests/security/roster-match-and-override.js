@@ -87,12 +87,22 @@ async function world(until) {
     detail[A.plate].entry_member_name === 'Another Member' && detail[A.plate].entry_franchise === null && detail[A.plate].roster_matched === false, detail[A.plate]);
   check('no entry: nothing is named', detail[A.nameonly].entry_member_name === null && detail[A.nameonly].entry_franchise === null, detail[A.nameonly]);
   check("another TODA's entry is never shown (othertoda: no entry)", detail[A.othertoda].entry_member_name === null, detail[A.othertoda]);
+  // Since 20261214000003 (checklist B2-3) an applicant who is not on the roster is REFUSED; only the late entry still goes through, with the flag
   for (const c of CASES) {
     const end = await rpc(ID.T_AUTH, 'endorse_driver_affiliation', [A[c.key]]);
     const f = await flag(A[c.key]);
+    if (!c.expect && c.key !== 'late') {
+      check(`the endorsement: ${c.key} -> refused (not on the roster), no flag`, end.success === false && end.error_code === 'ERR_NOT_ON_ROSTER' && !f, { end, f });
+      check(`  ...and the screen was told beforehand`, detail[A[c.key]].endorsement_blocked === true && screen[A[c.key]] === false);
+      continue;
+    }
     check(`the endorsement: ${c.key} -> roster_matched ${c.expect}, flag ${c.expect ? 'none' : 'Open'}`, end.success === true && end.roster_matched === c.expect && (c.expect ? !f : f && f.status === 'Open'), { end: end.roster_matched, f });
     check(`  ...and it is the SAME answer the screen gave`, end.roster_matched === screen[A[c.key]]);
   }
+  // the name-only applicant is added to the roster afterwards: now endorsable, with the flag the LGU checks below work on
+  await t.internal(`INSERT INTO public.toda_roster_entry(toda_id, member_name, franchise_number, plate_number) VALUES ('${ID.TODA1}', 'Maria Roster', 'F-200', NULL)`);
+  const added = await rpc(ID.T_AUTH, 'endorse_driver_affiliation', [A.nameonly]);
+  check('added to the roster afterwards: endorsed, with an Open Roster Mismatch flag', added.success === true && added.roster_matched === false && (await flag(A.nameonly)).status === 'Open', added);
 
   console.log('\nM2 who may ask the screen function');
   const other = await rows(ID.T2_AUTH, `SELECT * FROM public.get_affiliation_roster_matches($1::uuid[])`, [Object.values(A)]);

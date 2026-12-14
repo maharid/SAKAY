@@ -155,6 +155,8 @@ export interface RosterCheck {
   entryCountedFrom?: string;
   /** When the driver applied to this TODA. ISO timestamp. */
   submittedAt?: string;
+  /** The database will refuse to endorse this application: the franchise number is not on the TODA's roster. */
+  endorsementBlocked?: boolean;
 }
 
 export interface DriverApplicant {

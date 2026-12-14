@@ -111,6 +111,10 @@ const reviewAlertSx = { borderRadius: '10px', fontSize: FONT.body } as const;
 
 type ReviewTab = 'overview' | 'documents' | 'screening' | 'history';
 
+// The words of the database's own refusal (endorse_driver_affiliation): an applicant who is not on the roster cannot be endorsed
+const OFF_ROSTER_REFUSAL =
+  "This driver is not on your TODA's Master Roster, so the application cannot be endorsed to the LGU. Add the member to the roster (the LGU must approve the entry), or return or reject the application.";
+
 // Why the roster check did not match, in a few words (the full explanation is in the Screening tab)
 const ROSTER_SHORT: Record<string, string> = {
   entry_pending_lgu: "The entry is waiting for the LGU's approval.",
@@ -376,6 +380,14 @@ export const TodaDriverVerificationPage: React.FC = () => {
    * box is missing (it used to do nothing at all, which looked like a broken button).
    */
   const handleEndorseClick = () => {
+    // not on the roster: nothing to tick or confirm, the database refuses it
+    if (selectedApplicant?.rosterCheck?.endorsementBlocked) {
+      setToastMessage(OFF_ROSTER_REFUSAL);
+      setToastSeverity('error');
+      setToastOpen(true);
+      setReviewTab('screening');
+      return;
+    }
     if (!rosterChecked || !photoChecked) {
       const missing = [!rosterChecked && 'roster', !photoChecked && 'photo'].filter(Boolean);
       setToastMessage(
@@ -858,6 +870,7 @@ export const TodaDriverVerificationPage: React.FC = () => {
                   control={
                     <Checkbox
                       checked={rosterChecked}
+                      disabled={Boolean(selectedApplicant.rosterCheck?.endorsementBlocked)}
                       onChange={(e) => setRosterChecked(e.target.checked)}
                       sx={{ pt: '2px', color: OPS_TEXT.brand, '&.Mui-checked': { color: OPS_TEXT.brand }, '&.Mui-focusVisible': { outline: `2px solid ${OPS_TEXT.brand}` } }}
                     />
@@ -867,7 +880,9 @@ export const TodaDriverVerificationPage: React.FC = () => {
                       Check membership against the TODA driver roster
                       {!rosterChecked && selectedApplicant.rosterMatchKnown !== false && !selectedApplicant.onSubmittedRoster && (
                         <Typography component="span" sx={{ display: 'block', fontSize: FONT.small, fontWeight: 500, color: '#92400E' }}>
-                          No match was found on the roster. Tick this once you have confirmed the membership another way. You can still endorse; a Roster Mismatch flag will be added.
+                          {selectedApplicant.rosterCheck?.endorsementBlocked
+                            ? 'This driver is not on the roster, so the application cannot be endorsed to the LGU.'
+                            : 'No match was found on the roster. Tick this once you have confirmed the membership another way. You can still endorse; a Roster Mismatch flag will be added.'}
                         </Typography>
                       )}
                     </Typography>
