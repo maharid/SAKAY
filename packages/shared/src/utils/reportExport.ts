@@ -113,6 +113,21 @@ export function exportReportCsv(table: ReportTable, date: Date = new Date(), sco
   downloadCsv(reportFileName(table.title, date, scope), table.headers, table.rows);
 }
 
+/** A long header line goes on over the next rows so that it does not run off the sheet (the workbook carries no cell styles, so text cannot wrap inside its cell) */
+const SHEET_LINE = 110;
+function sheetLines([key, value]: [string, string]): Array<[string, string]> {
+  const lines: string[] = [];
+  let line = '';
+  for (const word of value.split(' ')) {
+    if (line && line.length + word.length + 1 > SHEET_LINE) {
+      lines.push(line);
+      line = word;
+    } else line = line ? `${line} ${word}` : word;
+  }
+  lines.push(line);
+  return lines.map((text, i) => [i === 0 ? key : '', text]);
+}
+
 /** The sheet as rows: header, summary, table, footer (exported for the tests) */
 export function reportSheetRows(table: ReportTable, meta: ReportMeta): unknown[][] {
   const blank = (c: ReportCell) => (c === null || c === undefined ? '' : c);
@@ -120,7 +135,7 @@ export function reportSheetRows(table: ReportTable, meta: ReportMeta): unknown[]
   return [
     [REPORT_ORGANISATION],
     [table.title],
-    ...reportHeaderLines(table, meta).map(([k, v]) => [k, v]),
+    ...reportHeaderLines(table, meta).flatMap(sheetLines),
     [],
     ...summary,
     table.headers,
@@ -144,8 +159,10 @@ const columnLetters = (index: number): string => {
 export function exportReportXlsx(xlsx: XlsxLike, table: ReportTable, meta: ReportMeta, date: Date = new Date()): void {
   const sheetRows = reportSheetRows(table, meta);
   const sheet = xlsx.utils.aoa_to_sheet(sheetRows) as unknown as Record<string, unknown>;
-  // column widths: wide enough for the header cells and the longest value of each column (at most 60)
-  sheet['!cols'] = table.headers.map((h, i) => ({ wch: Math.min(60, Math.max(12, h.length + 2, ...table.rows.slice(0, 200).map((r) => cellText(r[i]).length + 2))) }));
+  // column widths: wide enough for the header cells, the longest value of each column and, in the first two columns, the summary's labels and values (at most 60)
+  const summary = summaryOf(table);
+  const summaryText = (i: number): string[] => (i === 0 ? summary.map((s) => s.label) : i === 1 ? summary.map((s) => cellText(s.value)) : []);
+  sheet['!cols'] = table.headers.map((h, i) => ({ wch: Math.min(60, Math.max(12, h.length + 2, ...table.rows.slice(0, 200).map((r) => cellText(r[i]).length + 2), ...summaryText(i).map((t) => t.length + 2))) }));
   // a filter on the heading row, so the person can sort and search the table in Excel
   const headingRow = sheetRows.findIndex((r) => r === table.headers);
   if (headingRow >= 0 && table.headers.length > 0 && table.rows.length > 0) {

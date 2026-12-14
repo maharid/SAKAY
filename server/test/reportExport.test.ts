@@ -37,6 +37,15 @@ describe('the header and the footer', () => {
 });
 
 describe('the Excel sheet', () => {
+  it('carries a long header line on over the next rows, without losing a word', () => {
+    const long = `Pilot coverage: ${Array.from({ length: 40 }, (_, i) => `barangay${i}`).join(' ')}.`;
+    const sheet = reportSheetRows({ ...TABLE, notes: ['Filter: All dates', long] }, META) as string[][];
+    const from = sheet.findIndex((r) => r[0] === 'Pilot coverage');
+    const to = sheet.findIndex((r) => r[0] === 'Generated');
+    const lines = sheet.slice(from, to);
+    assert.ok(lines.length > 1 && lines.every((r, i) => (i === 0 || r[0] === '') && r[1].length <= 110));
+    assert.equal(lines.map((r) => r[1]).join(' '), long.replace('Pilot coverage: ', ''));
+  });
   const rows = reportSheetRows(TABLE, META);
   const at = (text: string) => rows.findIndex((r) => r[0] === text);
   it('is: the system, the title, what it covers, when and by whom, THEN the summary, THEN the table, THEN the footer', () => {
