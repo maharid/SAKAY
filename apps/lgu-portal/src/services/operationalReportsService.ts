@@ -24,8 +24,10 @@ import {
   passengerUtilization,
   peakHourDistribution,
   peakHoursByGroup,
+  manilaDateKey,
   periodsForFilter,
   pickupHotspots,
+  pilotCoverageText,
   previousWindow,
   registrationTrend,
   serviceUtilization,
@@ -82,6 +84,7 @@ export interface TodaRow {
   toda_name: string;
   toda_status?: string | null;
   account_status?: string | null;
+  barangay?: string | null;
   active_driver_count?: number | null;
   registered_tricycle_count?: number | null;
   /** when the TODA applied (its registration) */
@@ -156,6 +159,10 @@ export interface OperationalReportsData {
   filter: AnalyticsFilter;
   /** the filter in words, for the page and the top of every export */
   filterText: string;
+  /** what the figures cover (the participating TODAs and barangays, SAKAY bookings only): on the page and in every export (A9.25) */
+  coverageText: string;
+  /** false when the chosen period is over: the "last 30 days" figures then end on its last day, not today */
+  upToToday: boolean;
   /** the bookings of the filter itself (decision D-P6: the bars of ONE day, week or month are built from these) */
   bookings: BookingLike[];
   /** the bookings of the same filter in the period of the same length just before it (null when the filter has no from / to dates) */
@@ -216,7 +223,11 @@ export function buildOperationalReports(source: OperationalSource, filter: Analy
   const completedPerDriver = new Map<string, number>();
   completed.forEach((b) => b.driver_id && completedPerDriver.set(b.driver_id, (completedPerDriver.get(b.driver_id) ?? 0) + 1));
 
-  const { end: windowEnd } = periodsForFilter('day', filter, now);
+  // "Carried passengers in the 30 days up to ..." looks back from today, or from the end of a period that is over, and counts trips made before the period too
+  const today = manilaDateKey(now);
+  const upToToday = !filter.to || filter.to >= today;
+  const activityEnd = upToToday ? now : new Date(`${filter.to}T23:59:59+08:00`);
+  const activityBookings = filterBookings(source.bookings, { ...filter, from: '', to: '' }).filter((b) => !!b.created_at && new Date(b.created_at) <= activityEnd);
   const driverAverage = averageCompleted(verifiedDriverIds.map((id) => completedPerDriver.get(id) ?? 0));
 
   const todaPerformance = todasInScope.map((t) => {
@@ -234,7 +245,9 @@ export function buildOperationalReports(source: OperationalSource, filter: Analy
     };
   });
 
-  const driverUtilization = driversInScope.map((d) => {
+  // Participating drivers: every verified driver, and any other who completed a trip in the period; the busiest first
+  const participating = driversInScope.filter((d) => d.account_status === 'Verified' || (completedPerDriver.get(d.driver_id) ?? 0) > 0);
+  const driverUtilization = participating.map((d) => {
     const trips = completedPerDriver.get(d.driver_id) ?? 0;
     return {
       driverName: d.full_name,
@@ -245,7 +258,7 @@ export function buildOperationalReports(source: OperationalSource, filter: Analy
       status: d.account_status,
       activity: d.account_status === 'Verified' ? classifyDriverActivity(trips, driverAverage) : null,
     };
-  });
+  }).sort((a, b) => b.completedTrips - a.completedTrips || a.driverName.localeCompare(b.driverName));
 
   // Registrations follow the date range; the drivers also follow the TODA. A passenger belongs to no TODA and no barangay, so those two filters do not apply to them.
   const dates = <T extends { iso: string | null | undefined }>(rows: T[]) => rows.filter((r) => inDateRange(r.iso, filter.from, filter.to)).map((r) => r.iso);
@@ -271,9 +284,11 @@ export function buildOperationalReports(source: OperationalSource, filter: Analy
     },
     filter,
     filterText: describeFilter(filter, todaName),
+    coverageText: pilotCoverageText(todasInScope.map((t) => ({ name: t.toda_name, barangay: t.barangay }))),
+    upToToday,
     bookings,
     previousWindowTotal: filter.from && filter.to
-      ? filterBookings(source.bookings, { ...filter, from: previousWindow(filter.from, filter.to).from, to: previousWindow(filter.from, filter.to).to }).length
+      ? filterBookings(source.bookings, { ...filter, ...previousWindow(filter.from, filter.to, today) }).length
       : null,
     peakHourDistribution: peakHourDistribution(bookings),
     barangayDemand: barangayDemand(bookings),
@@ -284,7 +299,7 @@ export function buildOperationalReports(source: OperationalSource, filter: Analy
     hotspots: pickupHotspots(bookings),
     dropoffHotspots: dropoffHotspots(bookings),
     serviceUtilization: service,
-    driverUtilizationSummary: driverUtilizationSummary(verifiedDriverIds, bookings, undefined, windowEnd),
+    driverUtilizationSummary: driverUtilizationSummary(verifiedDriverIds, activityBookings, undefined, activityEnd),
     volume,
     comparison: perPeriod((p) => compareLatestPeriods(volume[p], p, window[p].end)),
     weekdayDemand: demandByWeekday(bookings),
@@ -293,7 +308,7 @@ export function buildOperationalReports(source: OperationalSource, filter: Analy
       return id ? todaName(id) : 'No TODA (no driver was found)';
     }),
     peakHoursByBarangay: peakHoursByGroup(bookings, (b) => barangayOfAddress(b.pickup_address) ?? BARANGAY_NOT_IDENTIFIED),
-    dayTypes: hotspotsByDayType(bookings, filter.from, filter.to),
+    dayTypes: hotspotsByDayType(bookings, filter.from, filter.to > today && filter.from <= today ? today : filter.to),
     passengerRegistrations: registrations(passengerDates),
     driverRegistrations: registrations(driverDates),
     driverAccreditations: registrations(accreditedDates),

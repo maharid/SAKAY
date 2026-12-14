@@ -6,9 +6,10 @@ import NavigationIcon from '@mui/icons-material/Navigation';
 import PeopleIcon from '@mui/icons-material/People';
 import ReportProblemIcon from '@mui/icons-material/ReportProblem';
 import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
-import { fetchAllSupportTickets } from '@sakay/shared';
+import { fetchAllSupportTickets, pilotCoverageText } from '@sakay/shared';
 
 import { WelcomeHeader } from '../components/layout/WelcomeHeader';
+import { PilotCoverageNote } from '../components/common/PilotCoverageNote';
 import { AttentionList } from '../components/dashboard/AttentionList';
 import type { AttentionItem } from '../components/dashboard/AttentionList';
 import { FigureCards } from '../components/dashboard/FigureCards';
@@ -32,6 +33,9 @@ export const DashboardPage: React.FC = () => {
 
   // support tickets waiting for a reply (migration 20261109000002; 0 on a database without it)
   const [openTickets, setOpenTickets] = useState(0);
+
+  // checklist A9.25: the dashboard says which TODAs and barangays its figures cover
+  const [coverageText, setCoverageText] = useState('');
 
   // Rules 13.5 / 18.4 / 18.6: fare disputes waiting for an administrator (the panel is on Live Trips)
   const [disputeCount, setDisputeCount] = useState<{ waiting: number; overdue: number }>({ waiting: 0, overdue: 0 });
@@ -66,6 +70,15 @@ export const DashboardPage: React.FC = () => {
         if (isMounted) setDisputeCount({ waiting: waiting.length, overdue: waiting.filter((r) => r.overdue).length });
       })
       .catch((err) => console.warn('[DashboardPage] Failed to fetch fare disputes:', err));
+
+    supabase
+      .from('toda')
+      .select('toda_name, barangay, toda_status, account_status')
+      .then(({ data, error }) => {
+        if (error) return console.warn('[DashboardPage] Failed to fetch the participating TODAs:', error.message);
+        const active = (data ?? []).filter((t) => (t.toda_status || t.account_status) === 'Active');
+        if (isMounted) setCoverageText(pilotCoverageText(active.map((t) => ({ name: t.toda_name, barangay: t.barangay }))));
+      });
 
     fetchAllSupportTickets(supabase, 'Open')
       .then((rows) => {
@@ -212,6 +225,7 @@ export const DashboardPage: React.FC = () => {
   return (
     <Box sx={{ maxWidth: 1600, margin: '0 auto', pb: 4.8 }}>
       <WelcomeHeader welcomeText={adminProfile?.full_name ? `Welcome back, ${adminProfile.full_name}` : undefined} />
+      {coverageText && <PilotCoverageNote text={coverageText} sx={{ mb: SPACE.gapLarge }} />}
 
       {/* What waits for the LGU, most urgent first (one card instead of a stack of banners) */}
       <AttentionList items={attention} />

@@ -121,13 +121,14 @@ export interface ScopeComparison {
   /** null when the earlier period had no bookings (a percentage of zero is meaningless) */
   changePct: number | null;
   direction: 'growth' | 'decline' | 'same';
-  /** "the day before" / "the 7 days before" / "the 31 days before" */
+  /** "the day before" / "the 7 days before" / "the 31 days before"; for a period still running, "the first 14 days of the 31 days before" */
   previousLabel: string;
 }
 
 /** This period's bookings against the period of the same length just before it */
-export function compareWithPrevious(currentTotal: number, previousTotal: number, from: string, to: string): ScopeComparison {
-  const days = Math.round((keyToUtc(to).getTime() - keyToUtc(from).getTime()) / 86_400_000) + 1;
+export function compareWithPrevious(currentTotal: number, previousTotal: number, from: string, to: string, today?: string): ScopeComparison {
+  const days = daysInclusive(from, to);
+  const elapsed = elapsedDays(from, to, today);
   const change = currentTotal - previousTotal;
   return {
     current: currentTotal,
@@ -135,15 +136,25 @@ export function compareWithPrevious(currentTotal: number, previousTotal: number,
     change,
     changePct: previousTotal > 0 ? Math.round((change / previousTotal) * 100) : null,
     direction: change > 0 ? 'growth' : change < 0 ? 'decline' : 'same',
-    previousLabel: days === 1 ? 'the day before' : `the ${days} days before`,
+    previousLabel: days === 1 ? 'the day before' : elapsed < days ? `the first ${elapsed === 1 ? 'day' : `${elapsed} days`} of the ${days} days before` : `the ${days} days before`,
   };
 }
 
-/** The window of the same length that ends the day before `from` (for the comparison above) */
-export function previousWindow(from: string, to: string): { from: string; to: string } {
-  const days = Math.round((keyToUtc(to).getTime() - keyToUtc(from).getTime()) / 86_400_000) + 1;
-  const prevTo = addDaysToKey(from, -1);
-  return { from: addDaysToKey(prevTo, -(days - 1)), to: prevTo };
+const daysInclusive = (from: string, to: string): number => Math.round((keyToUtc(to).getTime() - keyToUtc(from).getTime()) / 86_400_000) + 1;
+
+/** How many days of the period have begun (all of them for a finished period, or when today is not given) */
+export function elapsedDays(from: string, to: string, today?: string): number {
+  return today && today >= from && today < to ? daysInclusive(from, today) : daysInclusive(from, to);
+}
+
+/**
+ * The window of the same length that ends the day before `from` (for the comparison above). For a period still running (`today` inside it), only as many of its first
+ * days as the period has had so far, so an unfinished week is not called a decline for being unfinished.
+ */
+export function previousWindow(from: string, to: string, today?: string): { from: string; to: string } {
+  const days = daysInclusive(from, to);
+  const start = addDaysToKey(from, -days);
+  return { from: start, to: addDaysToKey(start, elapsedDays(from, to, today) - 1) };
 }
 
 /** The choice on a report that can also show everything: one day, week or month, or all the records */

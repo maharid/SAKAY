@@ -28,6 +28,7 @@ export interface PlaceSuggestion {
 // The road route (OSRM, with its labelled straight-line fallback) lives in ONE place, @sakay/shared; the passenger screens keep importing it from here.
 export { getOSRMRoute } from "@sakay/shared";
 export type { RouteResult } from "@sakay/shared";
+import { addressWithBarangay } from "@sakay/shared";
 
 // Fallback Default Center: Calapan City Hall, Oriental Mindoro
 export const DEFAULT_CALAPAN_CENTER: LocationCoords = {
@@ -453,11 +454,8 @@ export const reverseGeocodeCoordinates = async (
     const data = await res.json();
 
     if (data && data.display_name) {
-      const parts = data.display_name.split(",");
-      if (parts.length >= 2) {
-        return `${parts[0].trim()}, ${parts[1].trim()}`;
-      }
-      return data.display_name;
+      // place, street and barangay: the barangay figures of the LGU and the TODAs read it from this text
+      return addressWithBarangay(data.display_name, data.address);
     }
     return "Kasalukuyang Lokasyon (Calapan City)";
   } catch (err) {

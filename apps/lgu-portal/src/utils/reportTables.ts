@@ -9,7 +9,7 @@ import type { OperationalReportsData } from '../services/operationalReportsServi
 
 export type ReportKind = 'Bookings' | 'Trend' | 'Drivers' | 'TODA' | 'PeakHours' | 'Hotspots' | 'Barangay' | 'Service' | 'Cancellations' | 'Incidents';
 
-const notesOf = (d: OperationalReportsData): string[] => [`Filter: ${d.filterText}`];
+const notesOf = (d: OperationalReportsData): string[] => [`Filter: ${d.filterText}`, d.coverageText];
 
 const PERIOD_TITLE: Record<VolumePeriod, string> = { day: 'Daily', week: 'Weekly', month: 'Monthly' };
 const peso = (n: number): string => n.toFixed(2);
@@ -57,7 +57,7 @@ function trendTable(d: OperationalReportsData, period: VolumePeriod, scopeInfo?:
 function driversTable(d: OperationalReportsData): ReportTable {
   return {
     title: 'Participating-Driver Utilization Report',
-    notes: [...notesOf(d), d.driverAverage === null ? 'No verified drivers in this selection.' : `Average completed trips per verified driver: ${d.driverAverage}. Low activity: under half of it. High demand: at least one and a half times it.`],
+    notes: [...notesOf(d), 'Participating drivers: every verified driver, and any other who completed a trip in this period.', d.driverAverage === null ? 'No verified drivers in this selection.' : `Average completed trips per verified driver: ${d.driverAverage}. Low activity: under half of it. High demand: at least one and a half times it.`],
     headers: ['Driver', 'TODA', 'Completed trips', 'Passenger rating', 'Account status', 'Activity level'],
     rows: d.driverUtilization.map((r) => [r.driverName, r.toda, r.completedTrips, r.rating === null ? 'Not yet rated' : r.rating.toFixed(2), r.status, r.activity ?? 'Not verified']),
   };
@@ -133,7 +133,7 @@ function serviceTable(d: OperationalReportsData): ReportTable {
       ['In progress / open', u.inProgress, 'n/a'],
       ['Solo trips', u.soloTrips, 'n/a'],
       ['Shared trips', u.sharedTrips, 'n/a'],
-      [`Verified drivers who carried passengers (last ${v.windowDays} days)`, `${v.activeDrivers} of ${v.verifiedDrivers}`, v.verifiedDrivers > 0 ? share(v.rate) : 'n/a'],
+      [`Verified drivers who carried passengers (${d.upToToday ? `last ${v.windowDays} days` : `${v.windowDays} days up to the end date`})`, `${v.activeDrivers} of ${v.verifiedDrivers}`, v.verifiedDrivers > 0 ? share(v.rate) : 'n/a'],
     ],
   };
 }
@@ -195,7 +195,7 @@ function summaryFor(kind: ReportKind, d: OperationalReportsData, table: ReportTa
     case 'Drivers':
       return [...base, { label: 'Verified drivers in this selection', value: d.driverUtilization.filter((r) => r.status === 'Verified').length }, { label: 'Average completed trips per verified driver', value: d.driverAverage ?? 'n/a' }, ...tail];
     case 'TODA':
-      return [...base, { label: 'Accredited TODAs in this selection', value: d.todaPerformance.length }, { label: 'Completed trips', value: d.todaPerformance.reduce((n, t) => n + t.totalTrips, 0) }];
+      return [...base, { label: 'Active accredited TODAs in this selection', value: d.todaPerformance.length }, { label: 'Completed trips', value: d.todaPerformance.reduce((n, t) => n + t.totalTrips, 0) }];
     case 'PeakHours': {
       const busiest = d.peakHourDistribution.reduce<{ hour: string; count: number } | null>((best, h) => (h.count > 0 && (!best || h.count > best.count) ? h : best), null);
       return [...base, { label: 'Booking requests', value: s.requests }, { label: 'Busiest hour', value: busiest ? `${busiest.hour} (${busiest.count} bookings)` : 'n/a' }];

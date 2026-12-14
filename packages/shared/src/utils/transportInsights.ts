@@ -33,6 +33,7 @@ import {
   type VolumeRow,
 } from './transportAnalytics';
 import { INCIDENT_OUTCOME_LABEL } from './incidentReview';
+import { DRIVER_CANCEL_LABELS, localizeCancellationReason } from './cancellationReasons';
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // The filter (A9.22 - A9.24): a date range, one TODA, one barangay. All of them are optional; an empty string means "no limit".
@@ -104,7 +105,8 @@ const MAX_PERIODS: Record<VolumePeriod, number> = { day: 62, week: 26, month: 24
 
 /** The rows to list: the default count ending now, or, when a date range is chosen, the periods that cover it (at most MAX_PERIODS, the latest ones) */
 export function periodsForFilter(period: VolumePeriod, f: AnalyticsFilter, now: Date = new Date()): { count: number; end: Date } {
-  const end = f.to ? new Date(`${f.to}T12:00:00+08:00`) : now;
+  // a period that is still running is listed up to today: the days ahead have no bookings yet
+  const end = f.to && f.to < manilaDateKey(now) ? new Date(`${f.to}T12:00:00+08:00`) : now;
   if (!f.from) return { count: VOLUME_PERIOD_COUNTS[period], end };
   const startKey = periodKeyOf(f.from, period);
   const endKey = periodKeyOf(manilaDateKey(end), period);
@@ -467,7 +469,20 @@ const sentenceCase = (s: string): string => (s ? s.charAt(0).toUpperCase() + s.s
 export function readableReason(reason: string | null | undefined): string {
   const text = (reason ?? '').trim();
   if (!text) return 'No reason given';
-  return /^[A-Z0-9_]+$/.test(text) ? sentenceCase(text.replace(/_/g, ' ')) : text.length > 80 ? `${text.slice(0, 77)}...` : text;
+  if (/^[A-Z0-9_]+$/.test(text)) return sentenceCase(text.replace(/_/g, ' '));
+  // a driver's reason is saved as "<code>" or "<code>: a note": the summary counts the reason, not each note; a passenger's is read in English
+  const code = text.split(':')[0].trim();
+  const english = localizeCancellationReason(Object.prototype.hasOwnProperty.call(DRIVER_CANCEL_LABELS, code) ? code : text, 'en') || 'No reason given';
+  return english.length > 80 ? `${english.slice(0, 77)}...` : english;
+}
+
+/** What the LGU's figures cover, said on every dashboard, analytics and report view (checklist A9.25) */
+export function pilotCoverageText(todas: Array<{ name: string; barangay?: string | null }>): string {
+  const list = todas
+    .map((t) => (t.barangay ? `${t.name} (${t.barangay})` : t.name))
+    .sort((a, b) => a.localeCompare(b));
+  const who = list.length === 0 ? 'no participating TODA yet' : `${list.length === 1 ? 'participating TODA and barangay' : 'participating TODAs and their barangays'}: ${list.join(', ')}`;
+  return `Pilot coverage: SAKAY bookings only, not all tricycle trips in Calapan City; ${who}.`;
 }
 
 export interface CancellationSummary {

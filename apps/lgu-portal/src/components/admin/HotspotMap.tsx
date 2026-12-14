@@ -3,6 +3,7 @@ import { Box, Typography } from '@mui/material';
 import L from 'leaflet';
 import type { Hotspot } from '@sakay/shared';
 
+import { HEAT_CSS, heatLayer } from '../common/heatLayer';
 import { FONT } from '../../styles/density';
 import { PAGE_BORDER, PAGE_TEXT } from '../../styles/pageTheme';
 
@@ -47,12 +48,11 @@ export const HotspotMap: React.FC<HotspotMapProps> = ({ spots, kind, height = 34
     const layer = layerRef.current;
     if (!map || !layer) return;
     layer.clearLayers();
-    const top = Math.max(1, ...spots.map((s) => s.count));
     const bounds: L.LatLngTuple[] = [];
+    // the heat shows the concentration; a small dot at each area carries its name and numbers
+    if (spots.length > 0) heatLayer(spots).addTo(layer);
     spots.forEach((s) => {
-      // the area of a circle follows the number of bookings (radius 9 - 26 px)
-      const radius = 9 + 17 * Math.sqrt(s.count / top);
-      const marker = L.circleMarker([s.lat, s.lng], { radius, color: COLORS[kind], weight: 2, fillColor: COLORS[kind], fillOpacity: 0.35 });
+      const marker = L.circleMarker([s.lat, s.lng], { radius: 7, color: '#FFFFFF', weight: 2, fillColor: COLORS[kind], fillOpacity: 1 });
       marker.bindTooltip(`<strong>${escapeHtml(s.label)}</strong><br>${s.count} ${kind === 'pickup' ? 'pickup' : 'drop-off'}${s.count === 1 ? '' : 's'} (${s.share}%)`, { direction: 'top', opacity: 0.97 });
       marker.addTo(layer);
       bounds.push([s.lat, s.lng]);
@@ -72,7 +72,12 @@ export const HotspotMap: React.FC<HotspotMapProps> = ({ spots, kind, height = 34
       </Box>
       <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.secondary, mt: '6px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
         <Box component="span" aria-hidden sx={{ width: 12, height: 12, borderRadius: '50%', backgroundColor: COLORS[kind], opacity: 0.55, display: 'inline-block' }} />
-        Each circle is an area of about 550 m. A larger circle means more {kind === 'pickup' ? 'pickups' : 'drop-offs'}. Point at one for the numbers.
+        Each dot is an area of about 550 m; point at one for the numbers.
+        <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+          Fewer {kind === 'pickup' ? 'pickups' : 'drop-offs'}
+          <Box component="span" aria-hidden sx={{ width: 90, height: 10, borderRadius: '5px', background: HEAT_CSS, display: 'inline-block' }} />
+          More
+        </Box>
       </Typography>
     </Box>
   );

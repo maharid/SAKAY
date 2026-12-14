@@ -11,10 +11,11 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import ReportProblemIcon from '@mui/icons-material/ReportProblem';
 import ScheduleIcon from '@mui/icons-material/Schedule';
 import TimelineIcon from '@mui/icons-material/Timeline';
-import { ExportToolbar, compareWithPrevious, formatPesoTotal, scopeSeries } from '@sakay/shared';
+import { ExportToolbar, compareWithPrevious, formatPesoTotal, manilaDateKey, scopeSeries } from '@sakay/shared';
 import type { VolumePeriod } from '@sakay/shared';
 
 import { AnalyticsFilterBar } from '../components/admin/AnalyticsFilterBar';
+import { PilotCoverageNote } from '../components/common/PilotCoverageNote';
 import { ReportPeriodBar } from '../components/admin/ReportPeriodBar';
 import { HotspotsSection, PeakHoursSection, ReportChart } from '../components/admin/ReportCharts';
 import { ReportTableView } from '../components/admin/ReportTableView';
@@ -98,8 +99,11 @@ export const ReportsPage: React.FC = () => {
   // Decision D-P6: the reports follow ONE day, week or month
   const reportPeriod = useReportPeriod(filter, setFilter, 'week');
   const singleScope = reportPeriod.scope !== 'custom' && reportPeriod.range ? reportPeriod.scope : null;
+  // a week or month still running lists its days up to today: the days ahead have no bookings yet
+  const today = manilaDateKey(new Date());
+  const running = !!reportPeriod.range && reportPeriod.range.from <= today && reportPeriod.range.to >= today;
   const scopeInfo = singleScope && reportPeriod.range && reportsData
-    ? { scope: singleScope, label: reportPeriod.range.label, rows: scopeSeries(reportsData.bookings, singleScope, reportPeriod.range.from, reportPeriod.range.to) }
+    ? { scope: singleScope, label: reportPeriod.range.label, rows: scopeSeries(reportsData.bookings, singleScope, reportPeriod.range.from, running ? today : reportPeriod.range.to) }
     : undefined;
   const table = reportsData ? reportTableFor(activeReportTab, reportsData, trendPeriod, scopeInfo) : null;
 
@@ -152,9 +156,10 @@ export const ReportsPage: React.FC = () => {
           { key: 'completed', label: 'Completed trips', value: summary.completedTrips, note: `Out of ${summary.totalBookings} total bookings`, tone: 'success' },
           { key: 'gross', label: 'Estimated gross fare value', value: formatPesoTotal(summary.totalRevenue), note: `Average ${formatPesoTotal(summary.averageFare)} / completed trip` },
           { key: 'drivers', label: 'Verified driver workforce', value: summary.activeDrivers, note: 'Verified drivers in this selection' },
-          { key: 'todas', label: 'Accredited TODAs', value: summary.accreditedTodas, note: 'Authorized transport associations in this selection' },
+          { key: 'todas', label: 'Active accredited TODAs', value: summary.accreditedTodas, note: 'Authorized transport associations in this selection' },
         ]}
       />
+      {reportsData && <PilotCoverageNote text={reportsData.coverageText} sx={{ mb: SPACE.gapLarge }} />}
 
       {/* 4. The ten reports */}
       <Box sx={{ ...pageCardSx, overflow: 'hidden' }}>
@@ -213,11 +218,11 @@ export const ReportsPage: React.FC = () => {
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px 14px', flexWrap: 'wrap', mb: '16px' }}>
                     {!singleScope && <SegmentedToggle label="Trend period" value={trendPeriod} options={TREND_PERIOD_OPTIONS} onChange={setTrendPeriod} />}
                     {singleScope && scopeInfo && (() => {
-                      const c = reportsData.previousWindowTotal === null ? null : compareWithPrevious(scopeInfo.rows.reduce((n, r) => n + r.total, 0), reportsData.previousWindowTotal, reportPeriod.range!.from, reportPeriod.range!.to);
+                      const c = reportsData.previousWindowTotal === null ? null : compareWithPrevious(scopeInfo.rows.reduce((n, r) => n + r.total, 0), reportsData.previousWindowTotal, reportPeriod.range!.from, reportPeriod.range!.to, today);
                       if (!c) return null;
                       return (
                         <Alert severity={c.direction === 'decline' ? 'warning' : c.direction === 'growth' ? 'success' : 'info'} sx={{ py: '2px', borderRadius: '10px', '& .MuiAlert-message': { fontSize: FONT.body, lineHeight: 1.5 } }}>
-                          {c.direction === 'growth' ? 'Growth' : c.direction === 'decline' ? 'Decline' : 'No change'}: {scopeInfo.label} had {c.current} booking{c.current === 1 ? '' : 's'} against {c.previous} in {c.previousLabel}{c.changePct === null ? '' : ` (${c.change > 0 ? '+' : ''}${c.changePct}%)`}.
+                          {c.direction === 'growth' ? 'Growth' : c.direction === 'decline' ? 'Decline' : 'No change'}: {scopeInfo.label}{running ? ' so far' : ''} had {c.current} booking{c.current === 1 ? '' : 's'} against {c.previous} in {c.previousLabel}{c.changePct === null ? '' : ` (${c.change > 0 ? '+' : ''}${c.changePct}%)`}.
                         </Alert>
                       );
                     })()}

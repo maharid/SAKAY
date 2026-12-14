@@ -276,11 +276,39 @@ const BARANGAY_MATCHERS = [...CALAPAN_BARANGAYS]
   .sort((a, b) => b.length - a.length)
   .map((name) => ({ name, re: new RegExp(`(^|[^a-z0-9])${escapeRegExp(name.toLowerCase())}($|[^a-z0-9])`) }));
 
-/** The Calapan barangay named in an address, or null */
+/** A part of an address that IS a barangay's name ("Tibag", "Barangay Calero", "Brgy. Ilaya") */
+const barangayOfPart = (part: string): string | null => {
+  const name = part.trim().toLowerCase().replace(/^(barangay|brgy\.?)\s+/, '');
+  return CALAPAN_BARANGAYS.find((b) => b.toLowerCase() === name) ?? null;
+};
+
+/**
+ * The Calapan barangay named in an address, or null. A map address goes from the most exact part to the widest ("..., Macasaet Street, Tibag, Balite, Calapan"), so
+ * the first part that is itself a barangay's name wins; only when no part is one is a name looked for inside the text.
+ */
 export function barangayOfAddress(address?: string | null): string | null {
   const text = (address ?? '').toLowerCase();
   if (!text) return null;
+  for (const part of text.split(',')) {
+    const exact = barangayOfPart(part);
+    if (exact) return exact;
+  }
   return BARANGAY_MATCHERS.find((m) => m.re.test(text))?.name ?? null;
+}
+
+/** The parts of a map (OpenStreetMap) address that can hold the barangay, the most exact first */
+const BARANGAY_ADDRESS_FIELDS = ['quarter', 'suburb', 'neighbourhood', 'village', 'hamlet'] as const;
+
+/**
+ * The short address a booking saves from a map address: its first two parts (place and street) and, when the map knows it, the barangay, which the barangay figures
+ * of the LGU and the TODAs read from the text.
+ */
+export function addressWithBarangay(displayName: string, details?: Record<string, string | undefined> | null): string {
+  const parts = displayName.split(',').map((p) => p.trim()).filter(Boolean);
+  const short = parts.slice(0, 2);
+  const barangay = BARANGAY_ADDRESS_FIELDS.map((f) => barangayOfPart(details?.[f] ?? '')).find(Boolean);
+  if (barangay && !short.some((p) => barangayOfPart(p) === barangay)) short.push(barangay);
+  return short.join(', ');
 }
 
 export function barangayDemand(bookings: BookingLike[]): BarangayDemandRow[] {

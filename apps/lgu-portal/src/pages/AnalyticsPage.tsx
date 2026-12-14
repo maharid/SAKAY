@@ -4,9 +4,11 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
-import { CoverageGapsPanel, compareWithPrevious, fetchCoverageGaps, scopeSeries } from '@sakay/shared';
+import { CoverageGapsPanel, compareWithPrevious, fetchCoverageGaps, manilaDateKey, scopeSeries } from '@sakay/shared';
 import type { CoverageGaps, Hotspot, VolumePeriod } from '@sakay/shared';
 import { AnalyticsFilterBar } from '../components/admin/AnalyticsFilterBar';
+import { PilotCoverageNote } from '../components/common/PilotCoverageNote';
+import { heatLayer } from '../components/common/heatLayer';
 import { ReportPeriodBar } from '../components/admin/ReportPeriodBar';
 import { MiniBarChart } from '../components/admin/MiniBarChart';
 import { PeakHoursByGroupTable } from '../components/admin/PeakHoursByGroupTable';
@@ -177,14 +179,16 @@ export const AnalyticsPage: React.FC = () => {
     if (!map || !layer) return;
     layer.clearLayers();
     if (spots.length === 0) return;
-    const maxCount = Math.max(...spots.map((s) => s.count));
     const noun = hotspotKind === 'pickup' ? 'pickup' : 'drop-off';
+    // the heat shows the concentration; a small dot at each area carries its name and numbers
+    heatLayer(spots).addTo(layer);
     spots.forEach((spot) => {
-      L.circle([spot.lat, spot.lng], {
-        color: spotColor,
+      L.circleMarker([spot.lat, spot.lng], {
+        color: '#FFFFFF',
+        weight: 2,
         fillColor: spotColor,
-        fillOpacity: 0.25,
-        radius: 200 + 500 * (spot.count / maxCount),
+        fillOpacity: 1,
+        radius: 7,
       })
         .bindTooltip(`${spot.label.replace(/</g, '&lt;')}: ${spot.count} ${noun}${spot.count === 1 ? '' : 's'}`, { sticky: true, direction: 'top' })
         .bindPopup(`<b>${spot.label.replace(/</g, '&lt;')}</b><br/>${spot.count} ${noun}${spot.count === 1 ? '' : 's'} (${spot.share}% of located ${noun}s)`)
@@ -198,11 +202,14 @@ export const AnalyticsPage: React.FC = () => {
   const drivers = data?.driverUtilizationSummary;
   const pax = data?.passengerUtilization;
   const singleScope = reportPeriod.scope !== 'custom' && reportPeriod.range ? reportPeriod.scope : null;
-  const trend = singleScope && reportPeriod.range && data ? scopeSeries(data.bookings, singleScope, reportPeriod.range.from, reportPeriod.range.to) : data?.volume[period] ?? [];
+  // a week or month still running shows its days up to today, and is compared with the same number of days before (not called a decline for being unfinished)
+  const today = manilaDateKey(new Date());
+  const running = !!reportPeriod.range && reportPeriod.range.from <= today && reportPeriod.range.to >= today;
+  const trend = singleScope && reportPeriod.range && data ? scopeSeries(data.bookings, singleScope, reportPeriod.range.from, running ? today : reportPeriod.range.to) : data?.volume[period] ?? [];
   const failed = Boolean(loadError);
   const trendTotal = trend.reduce((sum, p) => sum + p.total, 0);
   const comparison = singleScope ? null : data?.comparison[period] ?? null;
-  const scopeComparison = singleScope && reportPeriod.range && data && data.previousWindowTotal !== null ? compareWithPrevious(trendTotal, data.previousWindowTotal, reportPeriod.range.from, reportPeriod.range.to) : null;
+  const scopeComparison = singleScope && reportPeriod.range && data && data.previousWindowTotal !== null ? compareWithPrevious(trendTotal, data.previousWindowTotal, reportPeriod.range.from, reportPeriod.range.to, today) : null;
   const busiest = (data?.peakHourDistribution ?? []).reduce<{ hour: string; count: number } | null>(
     (best, h) => (h.count > 0 && (!best || h.count > best.count) ? h : best),
     null
@@ -214,7 +221,7 @@ export const AnalyticsPage: React.FC = () => {
       const sign = scopeComparison.change > 0 ? '+' : '';
       const verdict = scopeComparison.direction === 'growth' ? 'Growth' : scopeComparison.direction === 'decline' ? 'Decline' : 'No change';
       const pctText = scopeComparison.changePct === null ? `${scopeComparison.previousLabel} had no bookings` : `${sign}${scopeComparison.changePct}%`;
-      return `${verdict}: ${reportPeriod.range.label} had ${scopeComparison.current} booking${scopeComparison.current === 1 ? '' : 's'} against ${scopeComparison.previous} in ${scopeComparison.previousLabel} (${pctText}).`;
+      return `${verdict}: ${reportPeriod.range.label}${running ? ' so far' : ''} had ${scopeComparison.current} booking${scopeComparison.current === 1 ? '' : 's'} against ${scopeComparison.previous} in ${scopeComparison.previousLabel} (${pctText}).`;
     }
     if (!comparison) return `Not enough complete ${PERIOD_RANGE_TEXT[period]} yet to compare one ${PERIOD_WORD[period]} with the one before it.`;
     const sign = comparison.change > 0 ? '+' : '';
@@ -259,6 +266,7 @@ export const AnalyticsPage: React.FC = () => {
               <ReportPeriodBar period={reportPeriod} />
               <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.secondary }}>Showing: {data.filterText}</Typography>
             </Box>
+            <PilotCoverageNote text={data.coverageText} sx={{ mb: SPACE.gapLarge }} />
 
             {/* 3. The figures, in four groups (the filters above apply to all of them) */}
             <Box sx={{ ...pageCardSx, overflow: 'hidden', mb: SPACE.gapLarge }}>
@@ -437,7 +445,7 @@ export const AnalyticsPage: React.FC = () => {
                   title={`Booking activity hotspots (${hotspotKind === 'pickup' ? 'pickup' : 'drop-off'} clusters)`}
                   description={
                     spots.length > 0
-                      ? `Top ${spots.length} areas of about 550 m, from the ${hotspotKind === 'pickup' ? 'pickup' : 'drop-off'} coordinates of SAKAY bookings (${dayType === 'all' ? 'all days' : dayType === 'weekday' ? 'Monday to Friday' : 'Saturday and Sunday'}). Larger circles have more bookings.`
+                      ? `Top ${spots.length} areas of about 550 m, from the ${hotspotKind === 'pickup' ? 'pickup' : 'drop-off'} coordinates of SAKAY bookings (${dayType === 'all' ? 'all days' : dayType === 'weekday' ? 'Monday to Friday' : 'Saturday and Sunday'}). The colour goes from blue (fewer) to red (most).`
                       : `No booking with a ${hotspotKind === 'pickup' ? 'pickup' : 'drop-off'} location matches the filter.`
                   }
                   wrapHeader
@@ -499,7 +507,7 @@ export const AnalyticsPage: React.FC = () => {
                   key: 'utilization',
                   label: 'Driver utilization',
                   value: drivers && drivers.verifiedDrivers > 0 ? `${drivers.rate}%` : '—',
-                  note: `${drivers?.activeDrivers ?? 0} of ${drivers?.verifiedDrivers ?? 0} verified drivers completed a trip in the 30 days up to ${filter.to ? 'the end date' : 'today'}`,
+                  note: `${drivers?.activeDrivers ?? 0} of ${drivers?.verifiedDrivers ?? 0} verified drivers completed a trip in the 30 days up to ${data.upToToday ? 'today' : 'the end date'}`,
                 },
                 {
                   key: 'perDriver',
