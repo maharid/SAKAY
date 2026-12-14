@@ -245,6 +245,8 @@ export interface TodaDriverMember {
   todaVerificationStatus: 'Verified' | 'Endorsed' | 'Pending';
   /** The City LGU's decision on this driver's affiliation with this TODA (the persisted status of the affiliation, not a local guess) */
   lguVerificationStatus: 'Verified' | 'Pending' | 'Suspended' | 'Returned' | 'Rejected';
+  /** Where the application stands, TODA stage included: what the Members list shows */
+  verificationStage?: DriverApplicant['todaStageStatus'];
   accountStatus: 'Active' | 'TODA Suspended' | 'LGU Deactivated' | 'Suspension Review' | 'Reactivation Review' | 'Not Registered' | 'Unregistered' | 'Pending Verification' | 'Pending Review';
   suspensionReason?: string;
   suspendedAt?: string;

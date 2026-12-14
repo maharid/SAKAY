@@ -30,6 +30,7 @@ import { FilterToolbar, FilterOption } from '../components/admin/FilterToolbar';
 import { STRIKE_LADDER } from '@sakay/shared/config/policyConfig';
 import { strikeLevel, strikeLevelName } from '@sakay/shared/utils/strikeLevel';
 import { StatusBadge } from '../components/common/StatusBadge';
+import { memberStageBadge } from '../utils/applicantStage';
 import { SakayToast } from '../components/common/SakayToast';
 import { MacCenterModal } from '../components/admin/MacCenterModal';
 import { MacConfirmDialog } from '../components/admin/MacConfirmDialog';
@@ -507,7 +508,7 @@ export const TodaDriverMembershipPage: React.FC = () => {
           />
 
           {/* 4. Accredited drivers */}
-          <DataTableCard label="Driver members" minWidth={860} columns={[{ label: 'Driver member' }, { label: 'Franchise and plate' }, { label: 'LGU verification' }, { label: 'Strikes' }, { label: 'Account status' }, { label: 'Action', align: 'right' }]}>
+          <DataTableCard label="Driver members" minWidth={860} columns={[{ label: 'Driver member' }, { label: 'Franchise and plate' }, { label: 'Verification status' }, { label: 'Strikes' }, { label: 'Account status' }, { label: 'Action', align: 'right' }]}>
             <TableBody>
               {isLoading ? (
                 <DataTableMessageRow colSpan={6} kind="loading" loadingText="Loading drivers..." />
@@ -545,12 +546,7 @@ export const TodaDriverMembershipPage: React.FC = () => {
                           <Typography component="span" sx={{ fontSize: FONT.small, color: OPS_TEXT.secondary }}>No account yet</Typography>
                         ) : (
                           <StatusBadge
-                            status={
-                              drv.lguVerificationStatus === 'Verified' ? 'Verified by LGU'
-                              : drv.lguVerificationStatus === 'Returned' ? 'Returned by LGU'
-                              : drv.lguVerificationStatus === 'Rejected' ? 'Rejected by LGU'
-                              : 'Pending LGU Review'
-                            }
+                            {...memberStageBadge(drv.verificationStage ?? 'Endorsed to LGU')}
                             highContrast
                             sx={{ height: '24px', fontSize: FONT.small }}
                           />

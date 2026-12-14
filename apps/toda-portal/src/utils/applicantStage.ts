@@ -51,3 +51,25 @@ export function memberLguStatus(row: { affiliation_lgu_status?: string | null; a
     default: return row?.account_status === 'Verified' ? 'Verified' : 'Pending';
   }
 }
+
+/**
+ * Where a member stands, for the Members list: the TODA's own stage until it has endorsed, the City LGU's after that. The affiliation's LGU status is
+ * 'Pending' from the day the driver applies, so reading it alone called a driver 'Pending LGU Review' before the TODA had decided, and after a TODA rejection.
+ */
+export function memberStage(
+  row: { affiliation_toda_status?: string | null; affiliation_lgu_status?: string | null; account_status?: string | null } | null | undefined
+): DriverApplicant['todaStageStatus'] {
+  const lgu = memberLguStatus(row);
+  if (lgu === 'Verified') return 'Verified by LGU';
+  if (row?.affiliation_toda_status) return applicantStage(row.affiliation_toda_status, row.affiliation_lgu_status);
+  // no affiliation stage on the row: the LGU status alone
+  if (lgu === 'Rejected') return 'Rejected by LGU';
+  return lgu === 'Returned' ? 'Returned by LGU' : 'Endorsed to LGU';
+}
+
+/** The Members list badge for that stage. 'Rejected' alone would not say who rejected. */
+export function memberStageBadge(stage: DriverApplicant['todaStageStatus']): { status: string; label?: string } {
+  if (stage === 'Endorsed to LGU') return { status: 'Pending LGU Review' };
+  if (stage === 'Rejected') return { status: 'Rejected', label: 'Rejected by TODA' };
+  return { status: stage };
+}

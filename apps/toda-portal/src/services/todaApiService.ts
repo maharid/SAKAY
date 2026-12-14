@@ -13,7 +13,7 @@ import { mapVerificationHistoryRows, violationTitle } from '@sakay/shared';
 import type { VerificationHistoryEvent } from '@sakay/shared';
 import { supabase } from './supabaseClient';
 import type { TodaChangeRequest } from '../types/toda';
-import { applicantStage, countAwaitingToda, memberLguStatus } from '../utils/applicantStage';
+import { applicantStage, countAwaitingToda, memberLguStatus, memberStage } from '../utils/applicantStage';
 import {
   ApplicantDocumentApproval,
   ApplicantDocumentReview,
@@ -719,6 +719,7 @@ function memberFromDriverRow(d: any, todaRecord: any, idx = 0): TodaDriverMember
         serviceZone: d.barangay_service_area || todaRecord?.barangay || 'Calapan City',
         todaVerificationStatus: 'Verified',
         lguVerificationStatus: memberLguStatus(d),
+        verificationStage: memberStage(d),
         accountStatus: d.account_status === 'Suspended' ? 'TODA Suspended' : (d.account_status as any) || 'Active',
         suspensionReason: d.suspension_reason || undefined,
         suspendedAt: d.suspended_at ? new Date(d.suspended_at).toLocaleDateString('en-US') : undefined,
@@ -781,6 +782,7 @@ export async function fetchTodaDrivers(todaId?: string): Promise<TodaDriverMembe
           serviceZone: todaRecord?.service_coverage_area || todaRecord?.barangay || 'Calapan City',
           todaVerificationStatus: 'Verified',
           lguVerificationStatus: memberLguStatus(matchedDriver),
+          verificationStage: memberStage(matchedDriver),
           accountStatus: accountStatus as TodaDriverMember['accountStatus'],
           suspensionReason: matchedDriver?.suspension_reason || undefined,
           suspendedAt: matchedDriver?.suspended_at ? new Date(matchedDriver.suspended_at).toLocaleDateString('en-US') : undefined,
