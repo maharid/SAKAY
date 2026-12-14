@@ -401,7 +401,7 @@ export const AnalyticsPage: React.FC = () => {
               {tab === 'demand' && (
                 <>
               {/* 5. Demand by day of the week + peak hours by TODA or barangay */}
-              <Box sx={splitRowSx('minmax(0, 2fr) minmax(0, 3fr)', 1180)}>
+              <Box sx={splitRowSx('minmax(0, 2fr) minmax(0, 3fr)', 1500)}>
                 <DashboardCard title="Demand by day of the week" description="Bookings on each day, over the period">
                   {data.serviceUtilization.requests > 0 ? (
                     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
