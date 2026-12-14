@@ -30,6 +30,7 @@ import {
 import { dropoffHotspots, volumeByPeriod, BARANGAY_NOT_IDENTIFIED, barangayOfAddress, type BookingLike } from '../../packages/shared/src/utils/transportAnalytics';
 import { reportXlsxName, exportReportXlsx, type ReportTable } from '../../packages/shared/src/utils/reportExport';
 import { CALAPAN_BARANGAYS } from '../../packages/shared/src/config/calapanBarangays';
+import { grossFareByToda } from '../../packages/shared/src/utils/transportInsights';
 import { reportTableFor } from '../../apps/lgu-portal/src/utils/reportTables';
 import type { OperationalReportsData } from '../../apps/lgu-portal/src/services/operationalReportsService';
 
@@ -456,11 +457,12 @@ describe('the report tables of the LGU Reports page', () => {
     incidents: { total: 2, open: 1, decided: 1, withdrawn: 0, withLgu: 1, withToda: 1, serious: 1, byCategory: [{ label: 'Overcharging', count: 2, share: 100 }], byStatus: [], byOutcome: [{ label: 'Upheld', count: 1, share: 100 }] },
     barangayDemand: [{ barangay: 'Ilaya', count: 4, percentage: 100 }],
     todaPerformance: [{ todaName: 'T1', totalTrips: 3, activeUnits: 5, verifiedDrivers: 2, averagePerDriver: 1.5, completionRate: 75 }],
+    fareByToda: [{ toda: 'T1', completed: 3, grossFare: 150, averageFare: 50, share: 100 }],
     driverUtilizationSummary: { verifiedDrivers: 2, activeDrivers: 1, rate: 50, windowDays: 30 },
   } as unknown as OperationalReportsData;
 
   it('puts the filter on every report', () => {
-    for (const kind of ['Bookings', 'Trend', 'Drivers', 'TODA', 'PeakHours', 'Hotspots', 'Barangay', 'Service', 'Cancellations', 'Incidents'] as const) {
+    for (const kind of ['Bookings', 'Trend', 'Drivers', 'TODA', 'PeakHours', 'Hotspots', 'Barangay', 'Service', 'Cancellations', 'Incidents', 'GrossFare'] as const) {
       const t = reportTableFor(kind, data, 'week');
       assert.ok(t.notes.includes('Filter: All dates'), kind);
       assert.ok(t.rows.every((r) => r.length === t.headers.length), `${kind}: every row has a cell for every header`);
@@ -513,5 +515,22 @@ describe('the report tables of the LGU Reports page', () => {
   it('reports the estimated gross fare value of the completed trips', () => {
     const t = reportTableFor('Bookings', data, 'week');
     assert.deepEqual(t.rows[3], ['Estimated gross fare value (PHP)', '150.00', 'Sum of the final fares of the completed trips (cash)']);
+  });
+
+  it('has a gross fare value report of its own, by TODA, ending with the total', () => {
+    const t = reportTableFor('GrossFare', data, 'week');
+    assert.equal(t.title, 'Estimated Gross Fare Value Report');
+    assert.deepEqual(t.rows, [['T1', 3, '150.00', '50.00', '100%'], ['All trips in this selection', 3, '150.00', '50.00', '100%']]);
+  });
+
+  it('adds up the fare value by TODA: a TODA with no trip, a trip with no TODA and an unpaid trip', () => {
+    const done = (todaId: string | null, fare: number, payment = 'Paid') => ({ booking_status: 'Completed', payment_status: payment, actual_fare: fare, driver: { toda_id: todaId } });
+    const rows = grossFareByToda([done('a', 60), done('a', 40), done('a', 99, 'Unpaid'), done(null, 25), { booking_status: 'Cancelled', actual_fare: 500, driver: { toda_id: 'a' } }],
+      [{ id: 'a', name: 'Alpha' }, { id: 'b', name: 'Beta' }], (id) => (id === 'a' ? 'Alpha' : 'Beta'));
+    assert.deepEqual(rows, [
+      { toda: 'Alpha', completed: 3, grossFare: 100, averageFare: 50, share: 80 },
+      { toda: 'No TODA on record', completed: 1, grossFare: 25, averageFare: 25, share: 20 },
+      { toda: 'Beta', completed: 0, grossFare: 0, averageFare: 0, share: 0 },
+    ]);
   });
 });

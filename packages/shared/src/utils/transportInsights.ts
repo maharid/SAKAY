@@ -26,6 +26,7 @@ import {
   pct,
   pickupHotspots,
   round1,
+  serviceUtilization,
   type BarangayDemandRow,
   type BookingLike,
   type Hotspot,
@@ -62,6 +63,34 @@ export type FilterableBooking = BookingLike & { driver?: { toda_id?: string | nu
 
 /** The TODA of a booking: the one recorded on it, else the TODA of its driver */
 export const bookingTodaId = (b: FilterableBooking): string | null => b.toda_id ?? b.driver?.toda_id ?? null;
+
+export interface TodaFareRow {
+  toda: string;
+  completed: number;
+  grossFare: number;
+  averageFare: number;
+  /** percent of the gross fare value of the selection */
+  share: number;
+}
+
+/**
+ * The estimated gross fare value by TODA (A9.21): the completed trips of each TODA and the fares collected on them, the highest first. The `listed` TODAs appear even
+ * with no trip; a trip of another TODA, or of no TODA, has a row of its own, so the rows always add up to the total of the selection.
+ */
+export function grossFareByToda<T extends BookingLike & FilterableBooking>(bookings: T[], listed: Array<{ id: string; name: string }>, nameOf: (todaId: string) => string): TodaFareRow[] {
+  const groups = new Map<string | null, T[]>(listed.map((t) => [t.id, []]));
+  for (const b of bookings.filter(isCompletedBooking)) {
+    const id = bookingTodaId(b);
+    groups.set(id, [...(groups.get(id) ?? []), b]);
+  }
+  const total = serviceUtilization(bookings).grossFare;
+  return [...groups]
+    .map(([id, mine]) => {
+      const u = serviceUtilization(mine);
+      return { toda: id ? nameOf(id) : 'No TODA on record', completed: u.completed, grossFare: u.grossFare, averageFare: u.averageFare, share: total > 0 ? Math.round((u.grossFare / total) * 100) : 0 };
+    })
+    .sort((a, b) => b.grossFare - a.grossFare || a.toda.localeCompare(b.toda));
+}
 
 /** True when the instant falls on a Manila calendar day inside [from, to] */
 export function inDateRange(iso: string | null | undefined, from: string, to: string): boolean {

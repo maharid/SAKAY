@@ -16,6 +16,7 @@ import {
   driverUtilizationSummary,
   filterBookings,
   filterIncidents,
+  grossFareByToda,
   hotspotsByDayType,
   inDateRange,
   incidentSummary,
@@ -50,6 +51,7 @@ import type {
   PeriodComparison,
   RegistrationPoint,
   ServiceUtilization,
+  TodaFareRow,
   TrendPoint,
   VolumePeriod,
   VolumeRow,
@@ -174,6 +176,8 @@ export interface OperationalReportsData {
   driverUtilization: Array<{ driverName: string; toda: string; completedTrips: number; rating: number | null; status: string; activity: DriverActivityLevel | null }>;
   /** the average completed trips per verified driver in the filtered period */
   driverAverage: number | null;
+  /** the estimated gross fare value of the completed trips, by TODA */
+  fareByToda: TodaFareRow[];
   bookingTrend: TrendPoint[];
   hotspots: Hotspot[];
   dropoffHotspots: Hotspot[];
@@ -295,6 +299,7 @@ export function buildOperationalReports(source: OperationalSource, filter: Analy
     todaPerformance,
     driverUtilization,
     driverAverage,
+    fareByToda: grossFareByToda(bookings, todasInScope.map((t) => ({ id: t.toda_id, name: t.toda_name })), todaName),
     bookingTrend: volume.day.map((r) => ({ date: r.key, label: r.label, total: r.total, completed: r.completed, cancelled: r.cancelled })),
     hotspots: pickupHotspots(bookings),
     dropoffHotspots: dropoffHotspots(bookings),

@@ -6,6 +6,7 @@ import DirectionsCarIcon from '@mui/icons-material/DirectionsCar';
 import GroupsIcon from '@mui/icons-material/Groups';
 import LocationOnIcon from '@mui/icons-material/LocationOn';
 import MapIcon from '@mui/icons-material/Map';
+import PaymentsIcon from '@mui/icons-material/Payments';
 import PieChartIcon from '@mui/icons-material/PieChart';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import ReportProblemIcon from '@mui/icons-material/ReportProblem';
@@ -49,6 +50,7 @@ import { PAGE_DIVIDER, PAGE_TEXT, pageCardSx, pageFocusRing, rowActionSx } from 
  *     ○ Service utilization report
  *     ○ Cancellation summary report
  *     ○ Incident summary report
+ *     ○ Estimated gross fare value report (by TODA)
  *   ● Every report follows the date range, TODA and barangay filter.
  * The PDF is the browser's print dialog ("Save as PDF"); the Excel file is a real .xlsx workbook.
  * ============================================================================
@@ -65,6 +67,7 @@ const NO_RECORDS: Record<ReportKind, string> = {
   Service: 'No booking requests match the filter.',
   Cancellations: 'No booking requests match the filter.',
   Incidents: 'No incident reports match the filter.',
+  GrossFare: 'No completed trips match the filter.',
 };
 
 const TREND_PERIOD_OPTIONS: SegmentedOption<VolumePeriod>[] = [
@@ -73,7 +76,7 @@ const TREND_PERIOD_OPTIONS: SegmentedOption<VolumePeriod>[] = [
   { value: 'month', label: 'Monthly' },
 ];
 
-// The ten reports, in the order of the checklist
+// The reports, in the order of the checklist (the gross fare value report was added after the others, so it is last)
 const REPORT_TABS: Array<{ value: ReportKind; label: string; icon: React.ReactElement }> = [
   { value: 'Bookings', label: 'Booking reports', icon: <AssessmentIcon fontSize="small" /> },
   { value: 'Trend', label: 'Booking trend', icon: <TimelineIcon fontSize="small" /> },
@@ -85,6 +88,7 @@ const REPORT_TABS: Array<{ value: ReportKind; label: string; icon: React.ReactEl
   { value: 'Service', label: 'Service utilization', icon: <PieChartIcon fontSize="small" /> },
   { value: 'Cancellations', label: 'Cancellations', icon: <CancelIcon fontSize="small" /> },
   { value: 'Incidents', label: 'Incidents', icon: <ReportProblemIcon fontSize="small" /> },
+  { value: 'GrossFare', label: 'Gross fare value', icon: <PaymentsIcon fontSize="small" /> },
 ];
 
 const tabId = (kind: ReportKind) => `report-tab-${kind}`;
@@ -161,7 +165,7 @@ export const ReportsPage: React.FC = () => {
       />
       {reportsData && <PilotCoverageNote text={reportsData.coverageText} sx={{ mb: SPACE.gapLarge }} />}
 
-      {/* 4. The ten reports */}
+      {/* 4. The reports */}
       <Box sx={{ ...pageCardSx, overflow: 'hidden' }}>
         <Box sx={{ borderBottom: `1px solid ${PAGE_DIVIDER}`, backgroundColor: '#FAFAF8' }}>
           <Tabs

@@ -7,7 +7,7 @@ import type { OperationalReportsData } from '../services/operationalReportsServi
  * contain, so a printed report never differs from the screen. Pure functions over the figures of operationalReportsService; nothing is written in here.
  */
 
-export type ReportKind = 'Bookings' | 'Trend' | 'Drivers' | 'TODA' | 'PeakHours' | 'Hotspots' | 'Barangay' | 'Service' | 'Cancellations' | 'Incidents';
+export type ReportKind = 'Bookings' | 'Trend' | 'Drivers' | 'TODA' | 'PeakHours' | 'Hotspots' | 'Barangay' | 'Service' | 'Cancellations' | 'Incidents' | 'GrossFare';
 
 const notesOf = (d: OperationalReportsData): string[] => [`Filter: ${d.filterText}`, d.coverageText];
 
@@ -178,6 +178,19 @@ function incidentsTable(d: OperationalReportsData): ReportTable {
   };
 }
 
+function grossFareTable(d: OperationalReportsData): ReportTable {
+  const s = d.summary;
+  return {
+    title: 'Estimated Gross Fare Value Report',
+    notes: [...notesOf(d), 'The final fares of completed SAKAY trips, paid in cash to the drivers; a trip whose fare was not collected adds nothing. This is not LGU revenue.'],
+    headers: ['TODA', 'Completed trips', 'Estimated gross fare value (PHP)', 'Average fare per trip (PHP)', 'Share of the total'],
+    rows: [
+      ...d.fareByToda.map((t) => [t.toda, t.completed, peso(t.grossFare), peso(t.averageFare), share(t.share)]),
+      ['All trips in this selection', s.completedTrips, peso(s.totalRevenue), peso(s.averageFare), s.totalRevenue > 0 ? share(100) : 'n/a'],
+    ],
+  };
+}
+
 /** The headline figures of a report, shown ABOVE its table in the Excel and PDF files (decision D-P6) */
 function summaryFor(kind: ReportKind, d: OperationalReportsData, table: ReportTable): ReportTable['summary'] {
   const s = d.serviceUtilization;
@@ -208,6 +221,8 @@ function summaryFor(kind: ReportKind, d: OperationalReportsData, table: ReportTa
       return [...base, { label: 'Cancelled bookings', value: d.cancellations.cancelled }, { label: 'Booking requests', value: s.requests }, ...tail];
     case 'Incidents':
       return [...base, { label: 'Incident reports filed', value: d.incidents.total }, { label: 'Still open', value: d.incidents.open }, { label: 'Decided', value: d.incidents.decided }];
+    case 'GrossFare':
+      return [...base, { label: 'Estimated gross fare value (PHP)', value: peso(d.summary.totalRevenue) }, { label: 'Completed trips', value: d.summary.completedTrips }, { label: 'Average fare per completed trip (PHP)', value: peso(d.summary.averageFare) }];
   }
 }
 
@@ -228,5 +243,6 @@ function buildReportTable(kind: ReportKind, data: OperationalReportsData, period
     case 'Service': return serviceTable(data);
     case 'Cancellations': return cancellationsTable(data);
     case 'Incidents': return incidentsTable(data);
+    case 'GrossFare': return grossFareTable(data);
   }
 }

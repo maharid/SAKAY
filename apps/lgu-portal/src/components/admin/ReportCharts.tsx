@@ -235,6 +235,10 @@ export const ReportChart: React.FC<{ kind: ReportKind; data: OperationalReportsD
     heading = 'Why bookings were cancelled';
     color = '#D93025';
     items = data.cancellations.byReason.slice(0, 10).map((r) => ({ label: r.label, value: r.count, text: `${r.count} (${r.share}%)` }));
+  } else if (kind === 'GrossFare') {
+    heading = 'Estimated gross fare value by TODA';
+    note = `${formatPesoTotal(data.summary.totalRevenue)} from ${data.summary.completedTrips} completed ${plural(data.summary.completedTrips, 'trip', 'trips')}.`;
+    items = data.fareByToda.map((t) => ({ label: t.toda, value: t.grossFare, text: formatPesoTotal(t.grossFare), tooltip: [`${t.completed} completed ${plural(t.completed, 'trip', 'trips')}`, `${t.share}% of the total`] }));
   } else if (kind === 'Incidents') {
     heading = 'Incident reports by category';
     color = '#B34700';
