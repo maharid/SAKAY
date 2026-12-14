@@ -12,7 +12,7 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import ReportProblemIcon from '@mui/icons-material/ReportProblem';
 import ScheduleIcon from '@mui/icons-material/Schedule';
 import TimelineIcon from '@mui/icons-material/Timeline';
-import { ExportToolbar, compareWithPrevious, formatPesoTotal, manilaDateKey, scopeSeries } from '@sakay/shared';
+import { ExportToolbar, compareWithPrevious, formatPesoTotal, manilaDateKey, pendingComparisonText, scopeSeries } from '@sakay/shared';
 import type { VolumePeriod } from '@sakay/shared';
 
 import { AnalyticsFilterBar } from '../components/admin/AnalyticsFilterBar';
@@ -226,7 +226,7 @@ export const ReportsPage: React.FC = () => {
                       if (!c) return null;
                       return (
                         <Alert severity={c.direction === 'decline' ? 'warning' : c.direction === 'growth' ? 'success' : 'info'} sx={{ py: '2px', borderRadius: '10px', '& .MuiAlert-message': { fontSize: FONT.body, lineHeight: 1.5 } }}>
-                          {c.direction === 'growth' ? 'Growth' : c.direction === 'decline' ? 'Decline' : 'No change'}: {scopeInfo.label}{running ? ' so far' : ''} had {c.current} booking{c.current === 1 ? '' : 's'} against {c.previous} in {c.previousLabel}{c.changePct === null ? '' : ` (${c.change > 0 ? '+' : ''}${c.changePct}%)`}.
+                          {c.pending ? pendingComparisonText(scopeInfo.label, c.current, reportPeriod.range!.from, reportPeriod.range!.to) : `${c.direction === 'growth' ? 'Growth' : c.direction === 'decline' ? 'Decline' : 'No change'}: ${scopeInfo.label}${running ? ' so far' : ''} had ${c.current} booking${c.current === 1 ? '' : 's'} against ${c.previous} in ${c.previousLabel}${c.changePct === null ? '' : ` (${c.change > 0 ? '+' : ''}${c.changePct}%)`}.`}
                         </Alert>
                       );
                     })()}

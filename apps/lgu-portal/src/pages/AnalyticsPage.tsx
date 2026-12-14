@@ -4,7 +4,7 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
-import { CoverageGapsPanel, compareWithPrevious, fetchCoverageGaps, manilaDateKey, scopeSeries } from '@sakay/shared';
+import { CoverageGapsPanel, compareWithPrevious, fetchCoverageGaps, manilaDateKey, pendingComparisonText, scopeSeries } from '@sakay/shared';
 import type { CoverageGaps, Hotspot, VolumePeriod } from '@sakay/shared';
 import { AnalyticsFilterBar } from '../components/admin/AnalyticsFilterBar';
 import { PilotCoverageNote } from '../components/common/PilotCoverageNote';
@@ -218,6 +218,7 @@ export const AnalyticsPage: React.FC = () => {
   const comparisonText = (): string => {
     if (singleScope && reportPeriod.range) {
       if (!scopeComparison) return 'There is nothing to compare this period with yet.';
+      if (scopeComparison.pending) return pendingComparisonText(reportPeriod.range.label, scopeComparison.current, reportPeriod.range.from, reportPeriod.range.to);
       const sign = scopeComparison.change > 0 ? '+' : '';
       const verdict = scopeComparison.direction === 'growth' ? 'Growth' : scopeComparison.direction === 'decline' ? 'Decline' : 'No change';
       const pctText = scopeComparison.changePct === null ? `${scopeComparison.previousLabel} had no bookings` : `${sign}${scopeComparison.changePct}%`;

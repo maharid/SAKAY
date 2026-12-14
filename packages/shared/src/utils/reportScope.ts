@@ -123,6 +123,13 @@ export interface ScopeComparison {
   direction: 'growth' | 'decline' | 'same';
   /** "the day before" / "the 7 days before" / "the 31 days before"; for a period still running, "the first 14 days of the 31 days before" */
   previousLabel: string;
+  /** today is the only day of the period so far: a part of a day is not judged against a whole one (no growth or decline yet) */
+  pending?: boolean;
+}
+
+/** What a page says instead of a verdict while `pending` */
+export function pendingComparisonText(label: string, total: number, from: string, to: string): string {
+  return `No comparison yet: ${label} has had ${total} booking${total === 1 ? '' : 's'} so far. ${from === to ? 'It is compared with the day before once it ends.' : 'It is compared with the days before once its first full day has passed.'}`;
 }
 
 /** This period's bookings against the period of the same length just before it */
@@ -130,12 +137,14 @@ export function compareWithPrevious(currentTotal: number, previousTotal: number,
   const days = daysInclusive(from, to);
   const elapsed = elapsedDays(from, to, today);
   const change = currentTotal - previousTotal;
+  const pending = !!today && today === from && today <= to;
   return {
     current: currentTotal,
     previous: previousTotal,
     change,
     changePct: previousTotal > 0 ? Math.round((change / previousTotal) * 100) : null,
-    direction: change > 0 ? 'growth' : change < 0 ? 'decline' : 'same',
+    direction: pending ? 'same' : change > 0 ? 'growth' : change < 0 ? 'decline' : 'same',
+    ...(pending ? { pending: true } : {}),
     previousLabel: days === 1 ? 'the day before' : elapsed < days ? `the first ${elapsed === 1 ? 'day' : `${elapsed} days`} of the ${days} days before` : `the ${days} days before`,
   };
 }

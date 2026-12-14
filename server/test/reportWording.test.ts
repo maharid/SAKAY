@@ -2,7 +2,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { compareWithPrevious, previousWindow } from '../../packages/shared/src/utils/reportScope';
+import { compareWithPrevious, pendingComparisonText, previousWindow } from '../../packages/shared/src/utils/reportScope';
 import { addressWithBarangay, barangayOfAddress } from '../../packages/shared/src/utils/transportAnalytics';
 import { NO_ANALYTICS_FILTER, periodsForFilter, pilotCoverageText, readableReason } from '../../packages/shared/src/utils/transportInsights';
 
@@ -46,5 +46,24 @@ describe('pilot coverage note', () => {
     const text = pilotCoverageText([{ name: 'DWCC TODA', barangay: 'Sta. Maria Village' }]);
     assert.match(text, /SAKAY bookings only/);
     assert.match(text, /participating TODA and barangay: DWCC TODA \(Sta\. Maria Village\)/);
+  });
+});
+
+describe('a period where only today has begun', () => {
+  test('is not called a growth or a decline', () => {
+    const day = compareWithPrevious(0, 22, '2026-12-14', '2026-12-14', '2026-12-14');
+    assert.equal(day.pending, true);
+    assert.equal(day.direction, 'same');
+    assert.equal(compareWithPrevious(0, 4, '2026-12-14', '2026-12-20', '2026-12-14').pending, true);
+  });
+
+  test('is judged as usual once a day of it is over, or when the period is over', () => {
+    assert.equal(compareWithPrevious(3, 9, '2026-12-14', '2026-12-20', '2026-12-15').pending, undefined);
+    assert.equal(compareWithPrevious(3, 9, '2026-12-13', '2026-12-13', '2026-12-14').direction, 'decline');
+  });
+
+  test('says what it has so far', () => {
+    assert.equal(pendingComparisonText('Mon, Dec 14, 2026', 1, '2026-12-14', '2026-12-14'), 'No comparison yet: Mon, Dec 14, 2026 has had 1 booking so far. It is compared with the day before once it ends.');
+    assert.match(pendingComparisonText('Dec 14 - Dec 20, 2026', 0, '2026-12-14', '2026-12-20'), /0 bookings so far\. It is compared with the days before once its first full day has passed\.$/);
   });
 });
