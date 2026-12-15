@@ -14,7 +14,7 @@ import CloseIcon from '@mui/icons-material/Close';
 
 import { closeProblem } from '../utils/tripCorrections';
 import { isAvailabilityFlag } from '../utils/availabilityReports';
-import { FLAG_TITLES, declinesSentence, eventsInWindowSentence, flagEvents, humanizeCode, manilaFull, manilaShort, shortFlagTitle, shortId } from '../utils/reviewFlagText';
+import { FLAG_TITLES, declinesSentence, eventsInWindowSentence, flagEvents, humanizeCode, manilaFull, manilaShort, shortFlagTitle, shortId, strikesSentence } from '../utils/reviewFlagText';
 import type { ReviewFlagRow } from './ReviewFlagsPanel';
 
 export interface ReviewFlagDialogProps {
@@ -85,7 +85,10 @@ export const ReviewFlagDialog: React.FC<ReviewFlagDialogProps> = ({ open, onExit
   const declines = declinesSentence(d);
   const inWindow = eventsInWindowSentence(d);
   const sentence = FLAG_TITLES[f.flag_type];
-  const hasDetails = Boolean(sentence || typeof d.note === 'string' || (typeof d.description === 'string' && isAvailabilityFlag(f.flag_type)) || events.length > 0 || declines || inWindow);
+  const strikes = strikesSentence(d);
+  // a review of the strike record: nothing is confirmed or cleared here, so its wording says "reviewed"
+  const strikeReview = f.flag_type === 'ADMIN_REVIEW_3_STRIKES';
+  const hasDetails = Boolean(sentence || typeof d.note === 'string' || (typeof d.description === 'string' && isAvailabilityFlag(f.flag_type)) || events.length > 0 || declines || inWindow || strikes);
   const titleId = `review-flag-${f.flag_id}-title`;
 
   return (
@@ -146,6 +149,7 @@ export const ReviewFlagDialog: React.FC<ReviewFlagDialogProps> = ({ open, onExit
               )}
               {declines && <Typography sx={{ fontSize: '12.5px', color: INK }}>{declines}</Typography>}
               {inWindow && <Typography sx={{ fontSize: '12.5px', color: INK }}>{inWindow}</Typography>}
+              {strikes && <Typography sx={{ fontSize: '12.5px', color: INK }}>{strikes}</Typography>}
             </Box>
             {onViewDeclineHistory && f.flag_type === 'DRIVER_REPEATED_DECLINES' && (
               <Button size="small" variant="text" onClick={() => onViewDeclineHistory(f.subject_id, driver)} sx={{ ...buttonSx, mt: '6px', ml: '-8px', color: '#B34700' }}>
@@ -161,7 +165,9 @@ export const ReviewFlagDialog: React.FC<ReviewFlagDialogProps> = ({ open, onExit
           <Box>
             <SectionTitle>Your review</SectionTitle>
             <Typography sx={{ fontSize: '12px', color: MUTED, lineHeight: 1.5 }}>
-              Verify the event. If a reason was misused you can confirm the strike it was meant to avoid. Nothing here is decided by the system.
+              {strikeReview
+                ? 'Check the strike history under Driver Membership. Closing this flag does not remove any strike.'
+                : 'Verify the event. If a reason was misused you can confirm the strike it was meant to avoid. Nothing here is decided by the system.'}
             </Typography>
           </Box>
           {needsEvent && (
@@ -205,7 +211,7 @@ export const ReviewFlagDialog: React.FC<ReviewFlagDialogProps> = ({ open, onExit
           </Button>
         )}
         <Button variant="contained" disabled={busy || !noteReady} onClick={() => run(() => onResolve(f.flag_id, 'Resolved', note.trim()), 'The flag was resolved.')} sx={primarySx}>
-          Verified: no violation
+          {strikeReview ? 'Mark as reviewed' : 'Verified: no violation'}
         </Button>
       </DialogActions>
     </Dialog>

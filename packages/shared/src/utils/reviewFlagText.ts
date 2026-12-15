@@ -1,4 +1,4 @@
-import { INCIDENT_LOST_ITEM_UNCLAIMED_DAYS, SAFE_REASON_FLAG_COUNT, SAFE_REASON_FLAG_WINDOW_DAYS } from '../config/policyConfig';
+import { INCIDENT_LOST_ITEM_UNCLAIMED_DAYS, SAFE_REASON_FLAG_COUNT, SAFE_REASON_FLAG_WINDOW_DAYS, STRIKE_LADDER, STRIKE_WINDOW_DAYS } from '../config/policyConfig';
 
 // The words of the review flags (admin_review_flag): a short label for the list, the full sentence for the details window, and the one-line summary under the label.
 // Nothing here decides anything; it only says what the database recorded.
@@ -29,6 +29,7 @@ export const FLAG_TITLES: Record<string, string> = {
   DRIVER_AVAILABILITY_VIOLATION_REPORT: 'A driver was reported accepting a booking while carrying other passengers',
   TRIP_MANUAL_RECONCILIATION: 'A trip has been silent for 30 minutes',
   DRIVER_LOW_RATING_REVIEW: "A driver's average rating is under 3.00 after at least 20 completed trips: review, counselling or retraining",
+  ADMIN_REVIEW_3_STRIKES: `Reached ${STRIKE_LADDER.ADMIN_REVIEW_AT} or more active strikes within ${STRIKE_WINDOW_DAYS} days: administrative review`,
 };
 
 /** The short label of each flag type, for the list (the full sentence is in the details window) */
@@ -50,6 +51,7 @@ const SHORT_TITLES: Record<string, string> = {
   DRIVER_AVAILABILITY_VIOLATION_REPORT: 'Accepted a booking while carrying passengers',
   TRIP_MANUAL_RECONCILIATION: 'Trip silent for 30 minutes',
   DRIVER_LOW_RATING_REVIEW: 'Low average rating',
+  ADMIN_REVIEW_3_STRIKES: `Reached ${STRIKE_LADDER.ADMIN_REVIEW_AT} active strikes`,
 };
 
 /** DRIVER_EARLY_STOP_REVIEW -> "Driver early stop review" */
@@ -96,6 +98,10 @@ export const declinesSentence = (details: Record<string, unknown>): string | nul
 export const eventsInWindowSentence = (details: Record<string, unknown>): string | null =>
   typeof details.events_in_window === 'number' ? `${details.events_in_window} events in ${String(details.window_days)} days.` : null;
 
+/** "3 active strikes within 90 days when the flag was raised.", or null when the flag has no such figure */
+export const strikesSentence = (details: Record<string, unknown>): string | null =>
+  typeof details.active_strikes === 'number' ? `${details.active_strikes} active strikes within ${STRIKE_WINDOW_DAYS} days when the flag was raised.` : null;
+
 /** The one line under the label in the list: the figure that matters most, or null when the flag has none */
 export const flagSummary = (details: Record<string, unknown>): string | null => {
   const events = flagEvents(details);
@@ -103,5 +109,6 @@ export const flagSummary = (details: Record<string, unknown>): string | null => 
   if (events.length > 1) return `${events.length} events`;
   if (typeof details.declines_in_window === 'number') return `${details.declines_in_window} declines in ${String(details.window_hours)} hours`;
   if (typeof details.events_in_window === 'number') return `${details.events_in_window} events in ${String(details.window_days)} days`;
+  if (typeof details.active_strikes === 'number') return `${details.active_strikes} active strikes`;
   return null;
 };

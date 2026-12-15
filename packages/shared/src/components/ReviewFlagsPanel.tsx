@@ -62,7 +62,8 @@ export const ReviewFlagsPanel: React.FC<ReviewFlagsPanelProps> = ({ flags, drive
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [message, setMessage] = useState<{ severity: 'success' | 'error'; text: string } | null>(null);
 
-  if (flags.length === 0 && !showWhenEmpty) return null;
+  // the last flag takes the panel with it, but not before the message about what was just done has been read
+  if (flags.length === 0 && !showWhenEmpty && !message) return null;
 
   const driverOf = (f: ReviewFlagRow): string => driverNames[f.subject_id] ?? (f.subject_type === 'driver' ? 'Driver' : f.subject_type);
   const openFlag = shown ? flags.find((f) => f.flag_id === shown.flag_id) ?? shown : null;
@@ -89,7 +90,7 @@ export const ReviewFlagsPanel: React.FC<ReviewFlagsPanelProps> = ({ flags, drive
     <Paper elevation={0} sx={{ p: 2.5, mb: 3, borderRadius: '16px', border: '1px solid #E2E8F0' }}>
       <Typography component="h2" sx={{ fontWeight: 700, fontSize: '15px', color: '#1d1d1f', mb: '2px' }}>Review flags ({flags.length})</Typography>
       <Typography sx={{ fontSize: '12px', color: '#4d4d52', lineHeight: 1.5, mb: 1.5 }}>
-        Events recorded without a strike. Open each one to verify it.
+        Items waiting for your review. Open each one to check it.
       </Typography>
       {message && <Alert severity={message.severity} sx={{ mb: 1.5 }} onClose={() => setMessage(null)}>{message.text}</Alert>}
       <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '10px' }}>
