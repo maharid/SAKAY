@@ -38,6 +38,7 @@ import { MacConfirmDialog } from '../components/admin/MacConfirmDialog';
 import { DataTableCard, DataTableMessageRow, CellStack, PersonCell } from '../components/common/DataTable';
 import { FeatureLockedNotice } from '../components/common/FeatureLockedNotice';
 import { DriverHistoryDialog } from '../components/drivers/DriverHistoryDialog';
+import { manilaDate } from '../components/drivers/StrikeHistoryList';
 import { DeactivatedDriversPanel } from '../components/drivers/DeactivatedDriversPanel';
 import { suspendDriverAtToda, reactivateDriverAtToda, fetchDeactivationCases } from '../services/driverManagementService';
 import type { DeactivationCase } from '../services/driverManagementService';
@@ -328,13 +329,14 @@ export const TodaDriverMembershipPage: React.FC = () => {
   const totalCount = drivers.length;
   const activeCount = drivers.filter((d) => d.accountStatus === 'Active').length;
   const reviewCount = drivers.filter((d) => d.accountStatus === 'Suspension Review' || d.accountStatus === 'Reactivation Review').length;
-  const suspendedCount = drivers.filter((d) => ['TODA Suspended', 'LGU Suspended', 'Deactivated', 'Closed'].includes(d.accountStatus)).length;
+  const suspendedCount = drivers.filter((d) => ['TODA Suspended', 'LGU Suspended', 'Suspended (Strikes)', 'Deactivated', 'Closed'].includes(d.accountStatus)).length;
 
   const statusOptions: FilterOption[] = [
     { label: 'All Member Statuses', value: 'All' },
     { label: 'Active', value: 'Active' },
     { label: 'TODA Suspended', value: 'TODA Suspended' },
     { label: 'LGU Suspended', value: 'LGU Suspended' },
+    { label: 'Suspended (Strikes)', value: 'Suspended (Strikes)' },
     { label: 'Deactivated', value: 'Deactivated' },
     { label: 'Permanently Closed', value: 'Closed' },
     { label: 'Suspension Review (LGU Endorsement)', value: 'Suspension Review' },
@@ -599,9 +601,13 @@ export const TodaDriverMembershipPage: React.FC = () => {
 
                       <TableCell>
                         <StatusBadge status={drv.accountStatus} highContrast sx={{ height: '24px', fontSize: FONT.small }} />
-                        {(drv.todaSuspension || drv.accountStatus === 'LGU Suspended') && (
+                        {(drv.todaSuspension || drv.accountStatus === 'LGU Suspended' || drv.accountStatus === 'Suspended (Strikes)') && (
                           <Typography sx={{ fontSize: FONT.caption, color: OPS_TEXT.secondary, mt: '3px', maxWidth: 220, whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
-                            {!drv.todaSuspension ? 'Only the LGU can lift it' : drv.accountStatus === 'TODA Suspended' ? drv.todaSuspension.reason : 'Also suspended by your TODA'}
+                            {drv.todaSuspension
+                              ? drv.accountStatus === 'TODA Suspended' ? drv.todaSuspension.reason : 'Also suspended by your TODA'
+                              : drv.accountStatus === 'Suspended (Strikes)'
+                                ? `Automatic, ends ${manilaDate(drv.suspensionEnds)}. Only the LGU can lift it sooner.`
+                                : 'Only the LGU can lift it'}
                           </Typography>
                         )}
                       </TableCell>
@@ -646,7 +652,7 @@ export const TodaDriverMembershipPage: React.FC = () => {
                               <Button variant="outlined" sx={rowActionSx('brand')} onClick={() => setActiveTab(3)}>
                                 Review
                               </Button>
-                            ) : drv.accountStatus === 'LGU Suspended' ? (
+                            ) : drv.accountStatus === 'LGU Suspended' || drv.accountStatus === 'Suspended (Strikes)' ? (
                               <Typography sx={{ fontSize: FONT.small, color: OPS_TEXT.secondary }}>Under LGU Jurisdiction</Typography>
                             ) : null}
                           </Box>

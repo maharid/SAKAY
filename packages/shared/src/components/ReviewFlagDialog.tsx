@@ -139,7 +139,8 @@ export const ReviewFlagDialog: React.FC<ReviewFlagDialogProps> = ({ open, onExit
                   {typeof d.reported_by === 'string' ? `Reported by ${d.reported_by.replace('_', ' ')}: ` : ''}"{d.description}"
                 </Typography>
               )}
-              {typeof d.note === 'string' && <Typography sx={{ fontSize: '12.5px', color: MUTED, lineHeight: 1.5, overflowWrap: 'anywhere' }}>{d.note}</Typography>}
+              {/* a note written by the database may end by naming the function that holds the history: not words for an administrator */}
+              {typeof d.note === 'string' && <Typography sx={{ fontSize: '12.5px', color: MUTED, lineHeight: 1.5, overflowWrap: 'anywhere' }}>{d.note.replace(/\s*The history is in \w+\(\)\./, '')}</Typography>}
               {events.length > 0 && (
                 <Box component="ul" sx={{ m: 0, pl: '18px', fontSize: '12.5px', color: INK, lineHeight: 1.6 }}>
                   {events.map((e, i) => (

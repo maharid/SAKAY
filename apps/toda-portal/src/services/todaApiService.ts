@@ -726,6 +726,7 @@ function memberFromDriverRow(d: any, todaRecord: any, todaSuspension: TodaDriver
         todaSuspension,
         suspensionReason: d.suspension_reason || undefined,
         suspendedAt: d.suspended_at ? new Date(d.suspended_at).toLocaleDateString('en-US') : undefined,
+        suspensionEnds: d.suspended_until || null,
         strikesCount: d.strikes_count || 0,
         rating: Number(d.weighted_average_rating) || 0,   // 0 = Not Yet Rated (Rule 23.1)
         totalTrips: 0,
@@ -784,6 +785,7 @@ export async function fetchTodaDrivers(todaId?: string): Promise<TodaDriverMembe
           todaSuspension,
           suspensionReason: matchedDriver?.suspension_reason || undefined,
           suspendedAt: matchedDriver?.suspended_at ? new Date(matchedDriver.suspended_at).toLocaleDateString('en-US') : undefined,
+          suspensionEnds: matchedDriver?.suspended_until || null,
           strikesCount: matchedDriver?.strikes_count || 0,
           rating: Number(matchedDriver?.weighted_average_rating) || 0,   // 0 = Not Yet Rated (Rule 23.1)
           totalTrips: 0,

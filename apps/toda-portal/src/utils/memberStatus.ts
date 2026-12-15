@@ -3,7 +3,7 @@
  * administrator is never offered to lift what only the LGU can lift (checklist B3 item 6).
  */
 export function memberAccountStatus(
-  driver: { account_status?: string | null; closed_at?: string | null } | null | undefined,
+  driver: { account_status?: string | null; closed_at?: string | null; suspension_kind?: string | null } | null | undefined,
   todaSuspended: boolean,
 ): string {
   if (!driver) return 'Not Registered';
@@ -12,7 +12,8 @@ export function memberAccountStatus(
     case 'Deactivated':
       return 'Deactivated';
     case 'Suspended':
-      return 'LGU Suspended';
+      // the automatic suspension of the strike ladder was not imposed by anyone: it ends on its date
+      return driver.suspension_kind === 'LADDER' ? 'Suspended (Strikes)' : 'LGU Suspended';
     case 'Active':
     case 'Verified':
       return todaSuspended ? 'TODA Suspended' : 'Active';

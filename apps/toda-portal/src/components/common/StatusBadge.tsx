@@ -82,6 +82,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, label, highCon
       case 'Suspended':
       case 'TODA Suspended':
       case 'LGU Suspended':
+      case 'Suspended (Strikes)':
       case 'LGU Deactivated':
       case 'Closed':
       case 'Deactivated':
