@@ -10,6 +10,7 @@ import { OperationsActionCard } from '../components/operations/OperationsActionC
 import { OperationsListCard } from '../components/operations/OperationsListCard';
 import { DriverRosterTable } from '../components/operations/DriverRosterTable';
 import { BookingsTable } from '../components/operations/BookingsTable';
+import { LiveTripsTable, isLiveBooking, isStartedTrip } from '../components/operations/LiveTripsTable';
 import { AttentionRow } from '../components/operations/AttentionRow';
 import { opsButtonSx, OPS_BORDER, OPS_TEXT } from '../components/operations/operationsTheme';
 import { SHELL, SPACE } from '../styles/density';
@@ -43,7 +44,7 @@ import { FarePolicyNote } from '../components/operations/FarePolicyNote';
 import { FareDisputesPanel, ReportDriverAvailabilityDialog, ReviewFlagsPanel, SafetyEndTripPanel, TripReconciliationPanel, VehicleSubstitutionsPanel, CoverageGapsPanel, DeclineHistoryDialog, fetchCoverageGaps, fetchDeclineHistory, asSubstitutionClient, decideVehicleSubstitution, endVehicleSubstitution, fetchVehicleSubstitutions } from '@sakay/shared';
 import type { CoverageGaps, DeclineHistory, FareDisputeRow, ReconciliationTrip, ReviewFlagRow, VehicleSubstitution } from '@sakay/shared';
 import { supabase } from '../services/supabaseClient';
-import { driverActivity, startPoller, volumeByPeriod } from '@sakay/shared';
+import { bookingPhaseOf, driverActivity, startPoller, volumeByPeriod } from '@sakay/shared';
 import type { BookingLike } from '@sakay/shared';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -74,8 +75,9 @@ export const TodaOperationsPage: React.FC = () => {
   };
   const [calendarAnchorEl, setCalendarAnchorEl] = useState<HTMLElement | null>(null);
 
-  const loadData = async () => {
-    setIsLoading(true);
+  // silent: the 15-second refresh reads again without the loading state, so the lists do not flash
+  const loadData = async (silent: boolean = false) => {
+    if (!silent) setIsLoading(true);
     try {
       const [prof, drvs, trips] = await Promise.all([
         fetchTodaProfile(targetTodaId),
@@ -110,6 +112,7 @@ export const TodaOperationsPage: React.FC = () => {
           fareAmount: Number(b.actual_fare ?? b.estimated_fare) || 0,
           tripMode: b.is_shared_trip || b.trip_type === 'Shared' ? 'Shared Ride' : 'Solo Trip',
           status: tripStatus,
+          phase: bookingPhaseOf(rawStatus),
           paymentMethod: 'Cash',
           timestamp: b.created_at ? new Date(b.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Recent',
         };
@@ -164,7 +167,7 @@ export const TodaOperationsPage: React.FC = () => {
     loadApplicants();
     // one round of the reads at a time (a slow answer slows the asking down instead of stacking requests), none while the tab is hidden
     const poller = startPoller(async () => {
-      await Promise.all([loadReconciliation(), loadFareDisputes(), loadReviewFlags(), loadSubstitutions(), loadApplicants()].map((r) => Promise.resolve(r)));
+      await Promise.all([loadReconciliation(), loadFareDisputes(), loadReviewFlags(), loadSubstitutions(), loadApplicants(), loadGpsAreas(), loadData(true)].map((r) => Promise.resolve(r)));
     }, { intervalMs: 15000, immediate: false });
     return () => poller.stop();
   }, [targetTodaId]);
@@ -183,7 +186,11 @@ export const TodaOperationsPage: React.FC = () => {
       drivers.filter((d) => !String(d.id).startsWith('roster-')).map((d) => ({ driver_id: d.id, full_name: d.name, plate_number: d.vehiclePlate }))
     ).map((r) => [r.driverId, r])
   );
-  const activeTrips = bookings.filter((b) => b.status === 'In Progress');
+  // The bookings a driver of this TODA has accepted and that are not finished: on the way, at the pickup, ongoing or at the destination.
+  // "Active trips" counts only the trips that have STARTED (the passenger is on board); the others are still going to the pickup.
+  const liveBookings = bookings.filter(isLiveBooking);
+  const activeTrips = liveBookings.filter(isStartedTrip);
+  const waitingForPickup = liveBookings.length - activeTrips.length;
   // the dashboard shows a preview of each list (the full lists are on Driver Membership and in TODA Reports): online drivers first
   const rosterPreview = [...drivers].sort((a, b) => Number(isOnlineNow(b)) - Number(isOnlineNow(a))).slice(0, PREVIEW_ROWS);
   // Rules 29.20 - 29.22: the trips of this TODA's drivers that are on, with a driver on them (a booking still searching has nothing to end)
@@ -209,7 +216,7 @@ export const TodaOperationsPage: React.FC = () => {
       key: 'active',
       label: 'Active trips',
       value: activeTrips.length,
-      note: 'Currently in transit',
+      note: waitingForPickup > 0 ? `Passengers on board. ${waitingForPickup} more going to the pickup` : 'Passengers on board now',
       tone: activeTrips.length > 0 ? 'brand' : 'neutral',
     },
     {
@@ -237,7 +244,7 @@ export const TodaOperationsPage: React.FC = () => {
         dateLabel={selectedDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
         onOpenCalendar={setCalendarAnchorEl}
         lastRefreshed={lastRefreshed}
-        onRefresh={loadData}
+        onRefresh={() => void loadData()}
       />
 
       <DateCalendarPopover
@@ -406,6 +413,17 @@ export const TodaOperationsPage: React.FC = () => {
         onSubmit={reportDriverAvailability}
         onFiled={() => void loadReviewFlags()}
       />
+
+      {/* Every booking a driver of this TODA has accepted and not yet finished, with its stage. The list refreshes by itself every 15 seconds. */}
+      <Box sx={{ mb: SPACE.gapLarge }}>
+        <OperationsListCard
+          title="Live bookings and trips"
+          subtitle="Accepted by your drivers, until the trip is finished"
+          count={`${liveBookings.length} live`}
+        >
+          <LiveTripsTable bookings={liveBookings} isLoading={isLoading} />
+        </OperationsListCard>
+      </Box>
 
       {/* The two lists, side by side on a wide screen and one under the other on a narrow one */}
       <Box

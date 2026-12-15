@@ -1,4 +1,4 @@
-import type { AnnouncementEventType } from '@sakay/shared';
+import type { AnnouncementEventType, BookingPhase } from '@sakay/shared';
 
 export type StatusType =
   | 'Approved'
@@ -320,6 +320,8 @@ export interface TodaBooking {
   status: 'Completed' | 'In Progress' | 'Cancelled';
   paymentMethod: 'Cash';
   timestamp: string;
+  /** where the booking is now: the database's own phase of the booking status (on the way to the pickup, at the pickup, trip ongoing, at the destination ...) */
+  phase?: BookingPhase | null;
   /** when the booking was made, as the database holds it (the report period follows it) */
   createdAt?: string;
 }
