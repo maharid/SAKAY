@@ -255,6 +255,13 @@ const { setup, ID, DRIVERS, attempt, check, summary } = require('../b6fixtures')
     ev[0].reconciled_at !== null && ev[0].reconciled_by === A.toda1 && ev[0].reconcile_outcome === 'completed' && Number(ev[0].reconcile_fare) === 45 && /Called the driver/.test(ev[0].reconcile_note) && ev[0].contacted_driver === true && ev[0].contacted_passenger === true && ev[0].ended_reason === 'reconciled', ev[0]);
   const ra = await auditRows('TRIP_RECONCILED', b.booking_id);
   check('the audit log records the Administrator, the outcome, the fare and the reason, before and after', ra.length === 1 && ra[0].actor_role === 'toda_admin' && ra[0].before_state.booking_status === 'Trip Ongoing' && ra[0].after_state.booking_status === 'Completed' && Number(ra[0].after_state.recorded_fare) === 45 && /Called the driver/.test(ra[0].details), ra);
+  // migration 20261215000002: a trip closed as completed is recorded as paid (found while recording checklist item B4-6: it stayed Unpaid and dropped out of the fares collected)
+  check('the closure records the payment as received at the moment of the closing: Paid, the passenger\'s side being the Administrator\'s closure (no Confirm Fare tap)',
+    closed.payment_status === 'Paid' && closed.payment_received_at !== null && closed.fare_unconfirmed === true && closed.confirm_fare_at === null
+    && Math.abs(new Date(closed.payment_received_at) - new Date(ev[0].reconciled_at)) < 5000, { pay: closed.payment_status, at: closed.payment_received_at, unc: closed.fare_unconfirmed, rec: ev[0].reconciled_at });
+  check('...so the trip counts in the fares collected (the TODA gross fare and the driver earnings read Paid only)',
+    (await one(`SELECT count(*)::int n FROM booking WHERE booking_id='${b.booking_id}' AND booking_status='Completed' AND payment_status='Paid'`)).n === 1);
+  check('...and the audit record shows the payment status after the closing', ra[0].after_state.payment_status === 'Paid', ra[0].after_state);
   const flAfter = await q(`SELECT status, resolution FROM admin_review_flag WHERE flag_id='${ev[0].reconcile_flag_id}'`);
   check('the review flag is resolved', flAfter[0].status === 'Resolved' && /Reconciled: completed/.test(flAfter[0].resolution), flAfter);
   check('both parties are told', (await notes(ID.P1, 'TRIP_RECONCILED')).length === 1 && (await notes(ID.D1, 'TRIP_RECONCILED')).length === 1);
@@ -275,7 +282,45 @@ const { setup, ID, DRIVERS, attempt, check, summary } = require('../b6fixtures')
   check('the LGU Administrator closes it as cancelled: Cancelled by lgu_admin, no fare, and the passenger is not struck',
     canc.ok && cb.booking_status === 'Cancelled' && cb.cancelled_by === 'lgu_admin' && cb.actual_fare === null && (await s.strikes(ID.P1)).length === 0, { canc, cb: cb.booking_status });
   check('...and the driver neither', (await s.strikes(ID.D1)).length === 0);
+  check('a trip closed as cancelled has nothing paid: payment stays Unpaid with no payment moment', cb.payment_status === 'Unpaid' && cb.payment_received_at === null && cb.fare_unconfirmed === false, { p: cb.payment_status, at: cb.payment_received_at });
   await reset(null);
+
+  // ------------------------------------------------------------------------------------------------------------------------------
+  console.log('\nS5c a trip reconciled as completed at the system\'s own fare is Paid too; the repair of the trips closed before the fix touches only those');
+  await s.online('D1', 300);
+  b = await startTrip('D1', 'P1');
+  await silence('D1', 400); await s.sweep();
+  await age(b.booking_id, 1900); await silence('D1', 1900); await s.sweep(); await s.sweep();
+  const full = await recon(A.toda1, 'completed', null, 'Called both: the trip ended at the destination, the passenger agrees to the fare on the meter.', true, true);
+  const fullB = await s.booking(b.booking_id);
+  check('closed at the system\'s fare (no agreed amount given): Completed, Paid, no fare adjustment',
+    full.ok && fullB.booking_status === 'Completed' && fullB.payment_status === 'Paid' && fullB.payment_received_at !== null
+    && (await q(`SELECT 1 FROM fare_adjustment_history WHERE booking_id='${b.booking_id}' AND reason_code='ADMIN_CORRECTION'`)).length === 0, { full, st: fullB.payment_status });
+  await reset(null);
+  // a second reconciled trip that stays closed as the old function left it, and a trip that was closed Unpaid for another reason (an upheld non-payment)
+  await s.online('D1', 300);
+  const old = await startTrip('D1', 'P1');
+  await silence('D1', 400); await s.sweep();
+  await age(old.booking_id, 1900); await silence('D1', 1900); await s.sweep(); await s.sweep();
+  const oldR = await adminRpc(A.toda1, 'public.admin_reconcile_trip($1, $2, NULL::numeric, $3, true, true)', [old.booking_id, 'completed', 'Called both: the trip ended at the destination.']);
+  await reset(null);
+  await s.online('D1', 300);
+  const unpaid = await startTrip('D1', 'P2');
+  await internal(`UPDATE booking SET booking_status='Completed', trip_completed_at = now() WHERE booking_id='${unpaid.booking_id}'`);
+  // the hosted trip as the old function left it: Completed and Unpaid, no payment moment
+  await internal(`UPDATE booking SET payment_status='Unpaid', payment_received_at=NULL, fare_unconfirmed=FALSE WHERE booking_id IN ('${old.booking_id}', '${unpaid.booking_id}')`);
+  const fix = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'supabase', 'migrations', '20261215000002_reconciled_trip_is_paid.sql'), 'utf8');
+  const rerun = await attempt(() => s.db.exec(fix));
+  check('the fix file runs a second time on the same database without raising anything', oldR.ok && rerun.ok, { oldR: oldR.error, rerun: rerun.error });
+  const oldAfter = await s.booking(old.booking_id);
+  const unpaidAfter = await s.booking(unpaid.booking_id);
+  const oldEv = (await events(old.booking_id))[0];
+  check('the repair marks the reconciled trip Paid, at the moment it was reconciled, as the Administrator\'s closure',
+    oldAfter.payment_status === 'Paid' && oldAfter.fare_unconfirmed === true && new Date(oldAfter.payment_received_at).getTime() === new Date(oldEv.reconciled_at).getTime(), { st: oldAfter.payment_status, at: oldAfter.payment_received_at, rec: oldEv.reconciled_at });
+  check('...and leaves alone a Completed trip that was never reconciled (closed Unpaid for another reason)', unpaidAfter.payment_status === 'Unpaid' && unpaidAfter.payment_received_at === null, unpaidAfter.payment_status);
+  const again2 = await attempt(() => s.db.exec(fix));
+  check('...and a third run changes nothing', again2.ok && new Date((await s.booking(old.booking_id)).payment_received_at).getTime() === new Date(oldEv.reconciled_at).getTime());
+  await reset(await s.booking(unpaid.booking_id));
 
   // ------------------------------------------------------------------------------------------------------------------------------
   console.log('\nS6 T5: the passenger\'s phone is off and the driver\'s app crashes: the trip is the database\'s, and it carries on');
