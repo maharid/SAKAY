@@ -427,6 +427,8 @@ export const TodaDriverMembershipPage: React.FC = () => {
     setToast({ message: 'The decision was recorded and the driver was told.', severity: 'success' });
     setExemptionDecisionModalOpen(false);
     setSelectedExemption(null);
+    // the member list too: a waiver changes the strike count and can lift a suspension
+    loadDrivers();
     await loadExemptions();
   };
 

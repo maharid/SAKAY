@@ -88,6 +88,8 @@ export const ReviewFlagDialog: React.FC<ReviewFlagDialogProps> = ({ open, onExit
   const strikes = strikesSentence(d);
   // a review of the strike record: nothing is confirmed or cleared here, so its wording says "reviewed"
   const strikeReview = f.flag_type === 'ADMIN_REVIEW_3_STRIKES';
+  // refused offers or Shared requests: what is confirmed is the refusal itself, not a misused reason
+  const refusal = f.flag_type === 'DRIVER_REPEATED_DECLINES' || f.flag_type === 'DRIVER_SHARED_REQUEST_DECLINES';
   const hasDetails = Boolean(sentence || typeof d.note === 'string' || (typeof d.description === 'string' && isAvailabilityFlag(f.flag_type)) || events.length > 0 || declines || inWindow || strikes);
   const titleId = `review-flag-${f.flag_id}-title`;
 
@@ -167,7 +169,9 @@ export const ReviewFlagDialog: React.FC<ReviewFlagDialogProps> = ({ open, onExit
             <Typography sx={{ fontSize: '12px', color: MUTED, lineHeight: 1.5 }}>
               {strikeReview
                 ? 'Check the strike history under Driver Membership. Closing this flag does not remove any strike.'
-                : 'Verify the event. If a reason was misused you can confirm the strike it was meant to avoid. Nothing here is decided by the system.'}
+                : refusal
+                  ? "Weigh the driver's reasons and history first. A strike is recorded only if you confirm the finding. Dismiss it if the refusals were justified."
+                  : 'Verify the event. If a reason was misused you can confirm the strike it was meant to avoid. Nothing here is decided by the system.'}
             </Typography>
           </Box>
           {needsEvent && (
@@ -207,7 +211,7 @@ export const ReviewFlagDialog: React.FC<ReviewFlagDialogProps> = ({ open, onExit
         )}
         {confirmable && (
           <Button variant="contained" color="error" disabled={busy || !noteReady || (needsEvent && !eventBooking)} onClick={() => run(() => onConfirm(f.flag_id, bookingForConfirm, note.trim()), 'The strike was confirmed.')} sx={{ ...buttonSx, fontWeight: 700 }}>
-            Reason misused: confirm the strike
+            {refusal ? 'Confirm refusal: record the strike' : 'Reason misused: confirm the strike'}
           </Button>
         )}
         <Button variant="contained" disabled={busy || !noteReady} onClick={() => run(() => onResolve(f.flag_id, 'Resolved', note.trim()), 'The flag was resolved.')} sx={primarySx}>
