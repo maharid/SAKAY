@@ -109,7 +109,8 @@ export const TripReconciliationPanel: React.FC<TripReconciliationPanelProps> = (
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
-  if (trips.length === 0 && !showWhenEmpty) return null;
+  // A panel that appears only while a trip waits must stay long enough to say that the last one was closed (the list is empty again right after the closing).
+  if (trips.length === 0 && !showWhenEmpty && !done) return null;
 
   const openClose = (t: ReconciliationTrip) => {
     setClosing(t);
