@@ -28,7 +28,7 @@ import { CellStack, DataTableCard, DataTableMessageRow, StatusPill } from '../co
 import { rowActionSx, secondaryButtonSx } from '../components/common/pageButtons';
 import { OPS_BORDER, OPS_TEXT, opsFocusRing } from '../components/operations/operationsTheme';
 import { FONT, SHELL, SPACE } from '../styles/density';
-import { PILOT_COVERAGE_TEXT } from '../components/common/PilotCoverageNote';
+import { PILOT_COVERAGE_TEXT, PilotCoverageNote } from '../components/common/PilotCoverageNote';
 import { incidentClocks, incidentHandling, inPeriod, type BookingLike, type IncidentFollowupRow, type IncidentRecord, type ReportTable } from '@sakay/shared';
 import { TodaIncidentModal } from '../components/reports/TodaIncidentModal';
 import {
@@ -281,6 +281,12 @@ export const TodaReportingPage: React.FC = () => {
   };
   const incidentTable: ReportTable = {
     title: 'Incident Summary Report',
+    summary: [
+      { label: 'Reports listed', value: filteredIncidents.length },
+      { label: 'Need your action', value: filteredIncidents.filter((i) => (i.record ? incidentHandling(i.record, 'toda_admin') : 'action') === 'action').length },
+      { label: 'With the LGU', value: filteredIncidents.filter((i) => i.record && incidentHandling(i.record, 'toda_admin') === 'monitoring').length },
+      { label: 'Closed', value: filteredIncidents.filter((i) => i.record && incidentHandling(i.record, 'toda_admin') === 'closed').length },
+    ],
     notes: [
       `Period: ${incidentPeriod.label}.`,
       `The incident reports about drivers of ${todaName} that match the filters on screen. Show: ${incidentHandlingOptions.find((o) => o.value === incidentHandlingFilter)?.label ?? incidentHandlingFilter}; status: ${incidentStatusOptions.find((o) => o.value === incidentStatusFilter)?.label ?? incidentStatusFilter}; priority: ${incidentPriorityOptions.find((o) => o.value === incidentPriorityFilter)?.label ?? incidentPriorityFilter}; search: ${incidentSearch.trim() ? `"${incidentSearch.trim()}"` : 'none'}.`,
@@ -307,6 +313,18 @@ export const TodaReportingPage: React.FC = () => {
     { key: 'cancelled', label: 'Cancelled rides', value: periodBookings.filter((b) => b.status === 'Cancelled').length, tone: periodBookings.some((b) => b.status === 'Cancelled') ? 'danger' : 'neutral' },
   ];
 
+  // The four numbers over the incident list: the reports of the chosen period (before the search and the filters), by who holds them
+  const handlingOf = (i: TodaIncident) => (i.record ? incidentHandling(i.record, 'toda_admin') : 'action');
+  const needMyAction = periodIncidents.filter((i) => handlingOf(i) === 'action').length;
+  const withTheLgu = periodIncidents.filter((i) => handlingOf(i) === 'monitoring').length;
+  const closedIncidents = periodIncidents.filter((i) => handlingOf(i) === 'closed').length;
+  const incidentStats: OperationsStat[] = [
+    { key: 'total', label: 'Incident reports', value: periodIncidents.length, note: `About your drivers: ${incidentPeriod.label}` },
+    { key: 'action', label: 'Need your action', value: needMyAction, note: 'Waiting for your review', tone: needMyAction > 0 ? 'brand' : 'neutral' },
+    { key: 'lgu', label: 'With the LGU', value: withTheLgu, note: 'Serious reports you only follow' },
+    { key: 'closed', label: 'Closed', value: closedIncidents, note: 'Decided or withdrawn', tone: closedIncidents > 0 ? 'success' : 'neutral' },
+  ];
+
   // Why a list is empty, in words: nothing was recorded, or nothing matches the search and filters
   const bookingFilterActive = bookingSearch.trim() !== '' || modeFilter !== 'All';
   const incidentFilterActive = incidentSearch.trim() !== '' || incidentStatusFilter !== 'All' || incidentPriorityFilter !== 'All' || incidentHandlingFilter !== 'All';
@@ -316,7 +334,7 @@ export const TodaReportingPage: React.FC = () => {
 
   return (
     <Box sx={{ maxWidth: SHELL.contentMaxWidth, margin: '0 auto', pb: '38px' }}>
-      {/* 1. The four reports, and Refresh. (The note about what the figures cover is no longer shown on the page; every exported file still carries it.) */}
+      {/* 1. The four reports, and Refresh; the note about what the figures cover sits right under them (every exported file carries it too) */}
       <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 13px', borderBottom: { xs: 'none', md: `1px solid ${OPS_BORDER}` }, mb: SPACE.gapLarge }}>
         {/* on a phone the tabs take the whole row (and Refresh drops under them); from a tablet up they share one row */}
         <Box sx={{ flex: { xs: '1 1 100%', md: '1 1 0' }, minWidth: 0, borderBottom: { xs: `1px solid ${OPS_BORDER}`, md: 'none' } }}>
@@ -350,6 +368,8 @@ export const TodaReportingPage: React.FC = () => {
           Refresh
         </Button>
       </Box>
+
+      <PilotCoverageNote />
 
       {/* Active tab content */}
       {activeTab === 0 ? (
@@ -433,8 +453,10 @@ export const TodaReportingPage: React.FC = () => {
       ) : activeTab === 2 ? (
         <DriverActivityReport trips={rawTrips} drivers={activityDrivers} period={activityPeriod} onExported={recordExport} generatedBy={`${todaName} Administrator`} />
       ) : (
-        /* 6. Incident reports and complaints */
+        /* 6. Incident reports and complaints: the summary numbers, then the list */
         <>
+          <OperationsStatStrip stats={incidentStats} />
+
           <ReportPeriodBar period={incidentPeriod} />
 
           {/* Search and filters in one card, the export in a card of its own beside it */}
