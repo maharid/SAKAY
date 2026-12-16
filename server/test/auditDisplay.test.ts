@@ -68,6 +68,22 @@ describe('audit log wording', () => {
     ]);
   });
 
+  it('compares an exemption request with the decided request stored inside the after state', () => {
+    const changes = auditChanges(
+      { status: 'Pending LGU Review', cause_code: 'NETWORK_OUTAGE', decided_by_role: null, decision_reason: null, points_waived: null },
+      {
+        request: { status: 'Full Waiver', cause_code: 'NETWORK_OUTAGE', decided_by_role: 'lgu_admin', decision_reason: 'A signal outage is a valid cause.', points_waived: 1 },
+        reevaluation: { active_strikes: 0, suspension_lifted: false },
+      },
+    );
+    assert.deepEqual(changes, [
+      { label: 'Status', before: 'Pending LGU Review', after: 'Full Waiver' },
+      { label: 'Decided by role', before: 'None', after: 'LGU Administrator' },
+      { label: 'Decision reason', before: 'None', after: 'A signal outage is a valid cause.' },
+      { label: 'Points waived', before: 'None', after: '1' },
+    ]);
+  });
+
   it('finds an entry by the words on the screen and by its code', () => {
     const row = { log_id: 'x', action_type: 'STRIKE_ISSUED', actor_name: 'Roberto M. Dalisay', actor_role: 'toda_admin', target_name: 'Ramon B. Aguilar', target_id: '', details: 'Consequence: DEACTIVATION.' };
     assert.ok(auditMatches(row, 'account deactivated'));

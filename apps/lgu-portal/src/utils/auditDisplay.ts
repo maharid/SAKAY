@@ -151,6 +151,7 @@ const fieldValue = (key: string, value: unknown, violations: ViolationNames): st
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   if (typeof value === 'number' && /fare/i.test(key)) return `₱${value.toFixed(2)}`;
   if (typeof value !== 'string') return String(value);
+  if (/(^|_)role$/.test(key) && ROLE_LABELS[value]) return ROLE_LABELS[value];
   if (/^\d{4}-\d{2}-\d{2}T/.test(value)) {
     const at = new Date(value);
     if (!Number.isNaN(at.getTime())) return at.toLocaleString('en-US', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' });
@@ -159,10 +160,14 @@ const fieldValue = (key: string, value: unknown, violations: ViolationNames): st
   return auditDetailsText(value, violations);
 };
 
+/** An exemption decision keeps the decided request one level down, beside what the re-evaluation found. It is compared with the request as it was. */
+const stateAfter = (before: unknown, after: unknown): unknown =>
+  isRecord(before) && !('request' in before) && isRecord(after) && isRecord(after.request) ? after.request : after;
+
 /** What the action changed, field by field, from the entry's before and after states. Record ids are left out, and so is anything that stayed the same. */
 export function auditChanges(before: unknown, after: unknown, violations: ViolationNames = {}): AuditChange[] {
   const b = flatten(before);
-  const a = flatten(after);
+  const a = flatten(stateAfter(before, after));
   const changes: AuditChange[] = [];
   for (const key of new Set([...b.keys(), ...a.keys()])) {
     const leaf = key.split('.').pop() as string;
