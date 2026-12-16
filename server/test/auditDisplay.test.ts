@@ -37,7 +37,7 @@ describe('audit log wording', () => {
       'Partial Waiver for “Cancelled on the way to the pickup” by the LGU Administrator. Rationale: A breakdown is believable.',
     );
     assert.equal(auditDetailsText('The toda admin resolved the dispute: FARE_REDUCED. Called the passenger.'), 'The TODA Administrator resolved the dispute: fare reduced. Called the passenger.');
-    assert.equal(auditDetailsText('Created GPS_SPOOFING_REVIEW review flag, assigned to lgu_admin.'), 'Created GPS spoofing review review flag, assigned to the LGU Administrator.');
+    assert.equal(auditDetailsText('Created GPS_SPOOFING_REVIEW review flag, assigned to lgu_admin.'), 'Created GPS spoofing review flag, assigned to the LGU Administrator.');
     assert.equal(auditDetailsText('Reinstated from DEACTIVATED. History reviewed: true.'), 'Reinstated from a deactivation. History reviewed: yes.');
   });
 

@@ -105,6 +105,7 @@ export function auditDetailsText(details: string, violations: ViolationNames = {
     .replace(/Consequence: DEACTIVATION\b/g, 'Consequence: account deactivated')
     .replace(/\(scope CANCEL_STALL_NOSHOW\)/g, '(for cancellations, stalls and no-shows)')
     .replace(/^Declined or deactivated the TODA accreditation\./, 'Rejected or deactivated the TODA accreditation.')
+    .replace(/\b([A-Z][A-Z0-9_]*)_REVIEW review flag\b/g, (_m, code: string) => `${codeWords(code)} review flag`)
     .replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g, (code) => codeWords(code))
     .replace(/Consequence: (SUSPENSION|WARNING)\b/g, (_m, w: string) => `Consequence: ${w.toLowerCase()}`)
     .replace(/\.\.(?=\s|$)/g, '.');

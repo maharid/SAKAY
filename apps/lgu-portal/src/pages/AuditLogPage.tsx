@@ -205,7 +205,7 @@ export const AuditLogPage: React.FC = () => {
             filteredLogs.slice(0, shownRows).map((log) => (
               <TableRow key={log.id}>
                 <TableCell>
-                  <CellStack primary={log.timestamp} secondary="Manila time" quiet />
+                  <CellStack primary={(log.timestamp ?? '').replace(/, [^,]+$/, '')} secondary={(log.timestamp ?? '').replace(/^.*, /, '')} quiet />
                 </TableCell>
                 <TableCell>
                   <CellStack primary={auditActorName(log.actor_name)} secondary={auditRoleLabel(log.actor_role)} />
