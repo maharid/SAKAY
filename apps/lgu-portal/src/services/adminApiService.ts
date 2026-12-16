@@ -54,9 +54,11 @@ import type { ApplicationReviewAffiliation, ApplicationReviewDocument, Applicati
 import {
   loadAuditExportTable,
   recordAuditExportEntry,
-  fetchAuditLogPage,
+  fetchAuditLogForExport,
+  VIOLATION_LABELS,
   manilaDayStartIso,
   manilaNextDayStartIso,
+  type AuditLogEntry,
   type AuditLogFilters,
   type AuditRpc,
   type ReportTable,
@@ -73,6 +75,9 @@ import {
   AnnouncementRecord,
   AuditLogRecord,
 } from '../mockData/adminData';
+import { auditActionLabel, auditActorName, auditCategoryOf, auditDetailsText, auditMatches, auditRoleLabel, auditTargetLabel, auditWhen } from '../utils/auditDisplay';
+
+export { auditCategoryOf };
 
 const API_BASE_URL = (import.meta as any).env?.VITE_API_URL || 'http://localhost:5000/api';
 
@@ -2428,48 +2433,56 @@ const auditFilters = (q: AuditQuery = {}): AuditLogFilters => ({
   search: q.search || null,
 });
 
-export function auditCategoryOf(action: string): AuditLogRecord['category'] {
-  if (action.includes('FARE')) return 'Fare Matrix';
-  if (action.includes('ANNOUNCEMENT')) return 'Announcement';
-  if (action.startsWith('ACCOUNT_') || action.startsWith('STRIKE_') || action.startsWith('EXEMPTION_') || action.startsWith('RATING_') || action.includes('PASSENGER')
-      || action.startsWith('INTEGRITY_') || action.startsWith('VICTIM_')) return 'User Oversight';
-  if (action.includes('TODA') || action.includes('DRIVER')) return 'Verification';
-  return 'System';
+/** How many entries the page reads for the chosen dates, newest first: its counts and its search work on all of them */
+export const AUDIT_PAGE_MAX_ROWS = 2000;
+
+const auditRecordOf = (log: AuditLogEntry): AuditLogRecord => ({
+  id: log.log_id,
+  log_id: log.log_id,
+  timestamp: `${auditWhen(log.performed_at_manila)}`,
+  lgu_admin_id: log.actor_id || '',
+  actor_name: log.actor_name,
+  actor_role: log.actor_role || '',
+  action_type: log.action_type,
+  target_id: log.target_id || '',
+  target_name: log.target_name || '',
+  details: log.details || '',
+  performed_at: log.performed_at,
+  before_state: log.before_state,
+  after_state: log.after_state,
+  category: auditCategoryOf(log.action_type),
+});
+
+/**
+ * The entries of the chosen dates, newest first, up to AUDIT_PAGE_MAX_ROWS (Rule 28.4): the actor's name, role and the time come from the database, never from the
+ * browser. The log is append-only. A failed read is raised, so the page can say so instead of showing an empty log.
+ */
+export async function fetchAuditLogs(query: AuditQuery = {}): Promise<AuditLogRecord[]> {
+  const { rows } = await fetchAuditLogForExport(auditRpc, auditFilters({ ...query, search: '' }), AUDIT_PAGE_MAX_ROWS);
+  return rows.map(auditRecordOf);
 }
 
-/** The latest entries (Rule 28.4): the actor's name, role and the time come from the database, never from the browser. The log is append-only. */
-export async function fetchAuditLogs(query: AuditQuery = {}): Promise<AuditLogRecord[]> {
-  try {
-    const page = await fetchAuditLogPage(auditRpc, auditFilters(query), 500, 0);
-    return page.rows.map((log) => ({
-      id: log.log_id,
-      log_id: log.log_id,
-      timestamp: log.performed_at_manila + ' (Asia/Manila)',
-      lgu_admin_id: log.actor_id || '',
-      actor_name: log.actor_name,
-      actor_role: log.actor_role || '',
-      action_type: log.action_type,
-      target_id: log.target_id || '',
-      target_name: log.target_name || log.target_id || '',
-      details: log.details || '',
-      performed_at: log.performed_at,
-      before_state: log.before_state,
-      after_state: log.after_state,
-      category: auditCategoryOf(log.action_type),
-    }));
-  } catch (err) {
-    console.error('[adminApiService] fetchAuditLogs error:', err);
-    return [];
-  }
-}
+/** An entry as an export prints it: the same words as the screen */
+const presentAuditEntry = (entry: AuditLogEntry): AuditLogEntry => ({
+  ...entry,
+  actor_name: auditActorName(entry.actor_name),
+  actor_role: auditRoleLabel(entry.actor_role),
+  action_type: auditActionLabel(entry.action_type, entry.details || '', entry.before_state),
+  category: auditCategoryOf(entry.action_type),
+  target_name: auditTargetLabel(entry.action_type, entry.target_name, entry.target_id),
+  details: auditDetailsText(entry.details || '', VIOLATION_LABELS),
+});
 
 /**
  * Every entry the page's filters match (the dates and the search go to the database; the action category is applied here with the same rule as the screen), up to the cap, as the table
  * of an export (Excel, CSV, PDF: the one export design). The database returns only what this account may read.
  */
 export async function loadAuditExport(query: AuditQuery, category: string, covers: string[]): Promise<ReportTable> {
-  const wanted = (action: string) => category === 'All' || auditCategoryMatches(auditCategoryOf(action), category);
-  return loadAuditExportTable(auditRpc, auditFilters(query), { title: 'Audit Log (LGU)', covers, keep: (entry) => wanted(entry.action_type) });
+  const wanted = (entry: AuditLogEntry) => {
+    const record = auditRecordOf(entry);
+    return (category === 'All' || auditCategoryMatches(record.category, category)) && auditMatches(record, query.search ?? '', VIOLATION_LABELS);
+  };
+  return loadAuditExportTable(auditRpc, auditFilters({ ...query, search: '' }), { title: 'Audit Log (LGU)', covers, keep: wanted, present: presentAuditEntry });
 }
 
 /** Writes the export itself to the audit log (who, the format, how many entries, which filters) before any file is made */

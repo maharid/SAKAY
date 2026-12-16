@@ -195,7 +195,7 @@ const AUDIT_PDF_COLUMNS = [0, 2, 3, 4, 6, 8];
 export async function loadAuditExportTable(
   rpc: AuditRpc,
   filters: AuditLogFilters,
-  opts: { title: string; covers: string[]; keep?: (entry: AuditLogEntry) => boolean },
+  opts: { title: string; covers: string[]; keep?: (entry: AuditLogEntry) => boolean; present?: (entry: AuditLogEntry) => AuditLogEntry },
 ): Promise<ReportTable> {
   const { rows, total, truncated } = await fetchAuditLogForExport(rpc, filters);
   const kept = opts.keep ? rows.filter(opts.keep) : rows;
@@ -207,7 +207,7 @@ export async function loadAuditExportTable(
       { label: 'Different people who acted', value: new Set(kept.map((r) => r.actor_name)).size },
     ],
     headers: AUDIT_EXPORT_HEADERS,
-    rows: auditLogExportMatrix(kept),
+    rows: auditLogExportMatrix(opts.present ? kept.map(opts.present) : kept),
     pdfColumns: AUDIT_PDF_COLUMNS,
     orientation: 'landscape',
     caveat: truncated ? `Only the first ${rows.length} of ${total} entries were exported: narrow the dates to export the rest.` : undefined,

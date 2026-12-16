@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Box, Button, TableBody, TableCell, TableRow, Typography } from '@mui/material';
-import { ExportToolbar } from '@sakay/shared';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
+import { ExportToolbar, VIOLATION_LABELS } from '@sakay/shared';
 
 import { AuditLogRecord } from '../mockData/adminData';
 import { FilterToolbar, FilterOption } from '../components/admin/FilterToolbar';
@@ -10,7 +11,8 @@ import { DetailField, DetailGrid, DetailSection } from '../components/common/Det
 import { DateField } from '../components/common/DateField';
 import { PageNotice } from '../components/common/PageNotice';
 import { StatStrip } from '../components/common/StatStrip';
-import { fetchAuditLogs, loadAuditExport, recordAuditExport, auditCategoryMatches } from '../services/adminApiService';
+import { AUDIT_PAGE_MAX_ROWS, fetchAuditLogs, loadAuditExport, recordAuditExport, auditCategoryMatches } from '../services/adminApiService';
+import { auditActionLabel, auditActorName, auditChanges, auditDetailsText, auditMatches, auditRoleLabel, auditTargetLabel } from '../utils/auditDisplay';
 import { useAuth } from '../contexts/AuthContext';
 import { loadXlsx } from '../utils/loadXlsx';
 import { FONT, SPACE } from '../styles/density';
@@ -41,11 +43,11 @@ const categoryTone = (category: string): 'info' | 'danger' | 'success' | 'brand'
   }
 };
 
-// "ANNOUNCEMENT_BROADCASTED" -> "Announcement broadcasted": the database's action name in words (the exact name stays in the event's details)
-const readableAction = (actionType: string): string => {
-  const words = actionType.replace(/[_-]+/g, ' ').trim().toLowerCase();
-  return words ? words.charAt(0).toUpperCase() + words.slice(1) : actionType;
-};
+const actionOf = (log: AuditLogRecord): string => auditActionLabel(log.action_type, log.details, log.before_state);
+const targetOf = (log: AuditLogRecord): string => auditTargetLabel(log.action_type, log.target_name, log.target_id);
+
+/** Rows drawn at a time: the counts and the search still cover every loaded entry */
+const ROWS_PER_STEP = 100;
 
 const DATE_FIELD_SX = { width: 158, flexShrink: 0 } as const;
 
@@ -60,6 +62,10 @@ export const AuditLogPage: React.FC = () => {
   // Rule 28.4: the day range (Asia/Manila) is asked of the database; the export takes the same range and search text
   const [fromDay, setFromDay] = useState('');
   const [toDay, setToDay] = useState('');
+  const [shownRows, setShownRows] = useState(ROWS_PER_STEP);
+  useEffect(() => {
+    setShownRows(ROWS_PER_STEP);
+  }, [searchQuery, categoryFilter, fromDay, toDay]);
 
   const loadLogs = async () => {
     setIsLoading(true);
@@ -82,18 +88,8 @@ export const AuditLogPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fromDay, toDay]);
 
-  const filteredLogs = logs.filter((log) => {
-    const q = searchQuery.toLowerCase();
-    const matchesSearch =
-      (log.action_type && log.action_type.toLowerCase().includes(q)) ||
-      (log.actor_name && log.actor_name.toLowerCase().includes(q)) ||
-      (log.target_name && log.target_name.toLowerCase().includes(q)) ||
-      (log.details && log.details.toLowerCase().includes(q)) ||
-      (log.log_id && log.log_id.toLowerCase().includes(q));
-
-    const matchesCategory = categoryFilter === 'All' || auditCategoryMatches(log.category, categoryFilter);
-    return matchesSearch && matchesCategory;
-  });
+  const filteredLogs = logs.filter((log) => auditMatches(log, searchQuery, VIOLATION_LABELS) && (categoryFilter === 'All' || auditCategoryMatches(log.category, categoryFilter)));
+  const changes = selectedLog ? auditChanges(selectedLog.before_state, selectedLog.after_state, VIOLATION_LABELS) : [];
 
   const totalLogs = logs.length;
   const verificationLogs = logs.filter((l) => l.category === 'Verification').length;
@@ -173,9 +169,15 @@ export const AuditLogPage: React.FC = () => {
       />
 
       {/* 2B. How many events are shown */}
-      <Typography role="status" sx={{ fontSize: FONT.body, color: PAGE_TEXT.secondary, my: SPACE.gap }}>
-        {isLoading ? 'Loading events...' : `Showing ${filteredLogs.length} of ${logs.length} event${logs.length === 1 ? '' : 's'}${logs.length >= 500 ? ' (the latest 500 for these dates: narrow the dates to see older ones)' : ''}`}
-      </Typography>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 1, my: SPACE.gap }}>
+        <Typography role="status" sx={{ fontSize: FONT.body, color: PAGE_TEXT.secondary }}>
+          {isLoading ? 'Loading events...' : `Showing ${Math.min(shownRows, filteredLogs.length)} of ${filteredLogs.length} event${filteredLogs.length === 1 ? '' : 's'}${logs.length >= AUDIT_PAGE_MAX_ROWS ? ` (searching the latest ${AUDIT_PAGE_MAX_ROWS.toLocaleString('en-US')} for these dates: narrow the dates to see older ones)` : ''}`}
+        </Typography>
+        <Box data-audit-permanent sx={{ display: 'flex', alignItems: 'center', gap: 0.75, color: PAGE_TEXT.secondary }}>
+          <LockOutlinedIcon sx={{ fontSize: 18 }} />
+          <Typography sx={{ fontSize: FONT.body }}>Entries are permanent: they can be viewed and exported, but not edited or deleted.</Typography>
+        </Box>
+      </Box>
       {loadError && (
         <PageNotice
           tone="danger"
@@ -200,21 +202,23 @@ export const AuditLogPage: React.FC = () => {
           {isLoading ? (
             <DataTableMessageRow colSpan={6} kind="loading" loadingText="Loading activity logs..." />
           ) : filteredLogs.length > 0 ? (
-            filteredLogs.map((log) => (
+            filteredLogs.slice(0, shownRows).map((log) => (
               <TableRow key={log.id}>
                 <TableCell>
-                  <CellStack primary={log.timestamp} secondary={`${log.id.slice(0, 16)}...`} quiet />
+                  <CellStack primary={log.timestamp} secondary="Manila time" quiet />
                 </TableCell>
                 <TableCell>
-                  <CellStack primary={log.actor_name} secondary={log.actor_role} />
+                  <CellStack primary={auditActorName(log.actor_name)} secondary={auditRoleLabel(log.actor_role)} />
                 </TableCell>
-                <TableCell sx={{ fontWeight: 600 }}>{readableAction(log.action_type)}</TableCell>
+                <TableCell>
+                  {targetOf(log) ? <CellStack primary={actionOf(log)} secondary={targetOf(log)} /> : <Box component="span" sx={{ fontWeight: 600 }}>{actionOf(log)}</Box>}
+                </TableCell>
                 <TableCell>
                   <FlagTag label={log.category} tone={categoryTone(log.category)} />
                 </TableCell>
                 <TableCell sx={{ maxWidth: 380 }}>
                   <Typography
-                    title={log.details}
+                    title={auditDetailsText(log.details, VIOLATION_LABELS)}
                     sx={{
                       fontSize: FONT.body,
                       color: PAGE_TEXT.secondary,
@@ -225,11 +229,11 @@ export const AuditLogPage: React.FC = () => {
                       overflowWrap: 'anywhere',
                     }}
                   >
-                    {log.details}
+                    {auditDetailsText(log.details, VIOLATION_LABELS)}
                   </Typography>
                 </TableCell>
                 <TableCell align="right">
-                  <Button aria-label={`View the event: ${readableAction(log.action_type)}${log.timestamp ? `, ${log.timestamp}` : ''}`} onClick={() => setSelectedLog(log)} sx={rowActionSx('neutral')}>
+                  <Button aria-label={`View the event: ${actionOf(log)}${log.timestamp ? `, ${log.timestamp}` : ''}`} onClick={() => setSelectedLog(log)} sx={rowActionSx('neutral')}>
                     View event
                   </Button>
                 </TableCell>
@@ -249,6 +253,13 @@ export const AuditLogPage: React.FC = () => {
           )}
         </TableBody>
       </DataTableCard>
+      {!isLoading && filteredLogs.length > shownRows && (
+        <Box sx={{ display: 'flex', justifyContent: 'center', mt: 2 }}>
+          <Button onClick={() => setShownRows((n) => n + ROWS_PER_STEP)} sx={rowActionSx('neutral')}>
+            Show {Math.min(ROWS_PER_STEP, filteredLogs.length - shownRows)} more
+          </Button>
+        </Box>
+      )}
 
       {/* 4. One event in detail */}
       {selectedLog && (
@@ -262,30 +273,47 @@ export const AuditLogPage: React.FC = () => {
         >
           <DetailSection title="What happened">
             <DetailGrid>
-              <DetailField label="Action">{readableAction(selectedLog.action_type)}</DetailField>
+              <DetailField label="Action">{actionOf(selectedLog)}</DetailField>
               <DetailField label="Action code">
                 <Box component="span" sx={{ fontFamily: 'monospace', fontWeight: 600 }}>{selectedLog.action_type}</Box>
               </DetailField>
-              <DetailField label="Acting officer">{`${selectedLog.actor_name} (${selectedLog.actor_role})`}</DetailField>
-              <DetailField label="When">{selectedLog.timestamp}</DetailField>
+              <DetailField label="Acting officer">{auditRoleLabel(selectedLog.actor_role) ? `${auditActorName(selectedLog.actor_name)} (${auditRoleLabel(selectedLog.actor_role)})` : auditActorName(selectedLog.actor_name)}</DetailField>
+              <DetailField label="When">{`${selectedLog.timestamp} (Manila time)`}</DetailField>
+              {targetOf(selectedLog) && <DetailField label="Account or record">{targetOf(selectedLog)}</DetailField>}
             </DetailGrid>
           </DetailSection>
 
           <DetailSection title="Details and remarks">
             <Box sx={{ backgroundColor: '#FAFAF8', padding: '12px 14px', borderRadius: '12px', border: `1px solid ${PAGE_BORDER}` }}>
-              <Typography sx={{ fontSize: FONT.body, color: PAGE_TEXT.primary, lineHeight: 1.55, overflowWrap: 'anywhere' }}>{selectedLog.details}</Typography>
+              <Typography sx={{ fontSize: FONT.body, color: PAGE_TEXT.primary, lineHeight: 1.55, overflowWrap: 'anywhere' }}>{auditDetailsText(selectedLog.details, VIOLATION_LABELS)}</Typography>
             </Box>
           </DetailSection>
 
-          {(selectedLog.before_state != null || selectedLog.after_state != null) && (
-            <DetailSection title="Before and after">
-              <Box sx={{ backgroundColor: '#FAFAF8', padding: '12px 14px', borderRadius: '12px', border: `1px solid ${PAGE_BORDER}`, overflowX: 'auto' }}>
-                <Typography component="pre" sx={{ fontSize: FONT.small, color: PAGE_TEXT.primary, m: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontFamily: 'monospace' }}>
-                  {JSON.stringify({ before: selectedLog.before_state ?? null, after: selectedLog.after_state ?? null }, null, 2)}
-                </Typography>
+          {changes.length > 0 && (
+            <DetailSection title="What changed">
+              <Box sx={{ backgroundColor: '#FAFAF8', borderRadius: '12px', border: `1px solid ${PAGE_BORDER}`, maxHeight: 240, overflowY: 'auto' }}>
+                <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse', fontSize: FONT.body, color: PAGE_TEXT.primary, '& th, & td': { textAlign: 'left', verticalAlign: 'top', padding: '8px 14px', overflowWrap: 'anywhere' }, '& th': { color: PAGE_TEXT.secondary, fontWeight: 500 }, '& tbody tr': { borderTop: `1px solid ${PAGE_BORDER}` } }}>
+                  <thead>
+                    <tr><th scope="col">Field</th><th scope="col">Before</th><th scope="col">After</th></tr>
+                  </thead>
+                  <tbody>
+                    {changes.map((change) => (
+                      <tr key={change.label}>
+                        <td>{change.label}</td>
+                        <td>{change.before}</td>
+                        <Box component="td" sx={{ fontWeight: 600 }}>{change.after}</Box>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Box>
               </Box>
             </DetailSection>
           )}
+
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, color: PAGE_TEXT.secondary, mt: 1.5 }}>
+            <LockOutlinedIcon sx={{ fontSize: 18 }} />
+            <Typography sx={{ fontSize: FONT.body }}>This entry is permanent. It cannot be edited or deleted.</Typography>
+          </Box>
         </MacCenterModal>
       )}
     </Box>
