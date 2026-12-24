@@ -59,6 +59,29 @@ export const VIOLATION_LABELS: Record<string, { en: string; tl: string; catalog:
   PAX_WRONG_PICKUP: { en: 'Wrong pickup location on purpose', tl: 'Sinadyang maling lokasyon ng pickup', catalog: 'Intentionally incorrect pickup location causing repeated driver delays' },
 };
 
+/**
+ * What a violation means, in plain words for an administrator: the catalog's own sentence, except where that sentence is written in rule-book or system terms.
+ */
+const PLAIN_MEANINGS: Record<string, string> = {
+  DRV_AVAILABILITY_VIOLATION: 'The driver broke an availability rule. Each confirmed case counts.',
+  DRV_CONNECTIVITY_FAILURE: 'The driver lost connection during a booking and no valid reason has been accepted. The strike is provisional while the driver can still explain.',
+  DRV_EARLY_STOP: 'The driver ended a trip early without a safety or mechanical reason.',
+  DRV_OVERCHARGING: 'The driver tried to charge more than the fare, or asked for payment outside the app.',
+  DRV_QUEUE_CONFLICT: 'The driver broke a terminal queue rule. Each confirmed case counts.',
+  DRV_STALL: 'The driver accepted a booking but did not move toward the pickup point.',
+  DRV_SUBSTITUTE_DRIVER: 'Someone who is not licensed or accredited drove in place of the registered driver.',
+  PAX_BOOKING_ABUSE: 'An administrator reviewed the account and confirmed that booking was misused.',
+  PAX_FARE_AVOIDANCE: 'The passenger repeatedly ended trips early to avoid paying the fare.',
+  PAX_NO_SHOW: 'The passenger did not show up at the pickup. The driver reported it and the system checked that the driver was there.',
+};
+
+export function violationExplanation(code: string | null | undefined, description: string | null | undefined): string {
+  const text = (code ? PLAIN_MEANINGS[code] : undefined) ?? (code ? VIOLATION_LABELS[code]?.catalog : undefined) ?? (description ?? '');
+  const plain = text.replace(/\s*,\s*PI-[\w()]+(?=\))/g, '').replace(/\s+/g, ' ').trim();
+  if (!plain) return '';
+  return /[.!?]$/.test(plain) ? plain : `${plain}.`;
+}
+
 /** The catalog text made readable when a code is not in the list: no rule references, no parentheses, no "A / B" alternatives after the first, a capital first letter. */
 export function readableCatalogText(description: string | null | undefined): string {
   const plain = (description ?? '')

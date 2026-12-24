@@ -2,7 +2,7 @@ import React from 'react';
 import { Box } from '@mui/material';
 
 import { TripDetailsPanel, buildTripDetails, type TripDetailsView } from '@sakay/shared';
-import type { SharedTrip } from '../../utils/sharedTripPlan';
+import { hasPartner, type SharedTrip } from '../../utils/sharedTripPlan';
 
 interface SharedPassengerSectionsProps {
   /** The pairing as the database has it (useSharedTrip) */
@@ -20,13 +20,18 @@ interface SharedPassengerSectionsProps {
  */
 export const SharedPassengerSections: React.FC<SharedPassengerSectionsProps> = ({ trip, bookingId, language, currentView }) => {
   const tl = language === 'tl';
+  // The screen builds its own view without knowing about the pairing, so it would still say a second passenger is being looked for.
+  const ownView =
+    currentView && currentView.sharedOutcome === 'waiting' && hasPartner(trip, bookingId)
+      ? { ...currentView, sharedOutcome: 'matched' as const }
+      : currentView;
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
       {trip.legs.map((leg) => {
         const here = leg.bookingId === bookingId;
         const view =
-          here && currentView
-            ? currentView
+          here && ownView
+            ? ownView
             : buildTripDetails({
                 role: 'driver',
                 status: leg.status,

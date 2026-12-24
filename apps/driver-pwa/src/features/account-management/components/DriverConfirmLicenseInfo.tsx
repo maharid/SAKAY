@@ -21,6 +21,7 @@ import CheckIcon from '@mui/icons-material/Check';
 
 import Logo from '../../../common/components/Logo';
 import PrimaryButton from '../../../common/components/PrimaryButton';
+import { cleanMiddleNameInput, middleNameMessage, middleNameProblem } from '@sakay/shared';
 import { useLanguage } from '../../../utils/LanguageContext';
 import { DateCalendarPopover } from '../../../components/common/DateCalendarPopover';
 import {
@@ -255,6 +256,11 @@ const SakayFormInput: React.FC<SakayFormInputProps> = ({
               IconComponent={(props) => (
                 <ExpandMoreIcon {...props} sx={{ color: '#64748B', fontSize: 20, right: 0 }} />
               )}
+              MenuProps={{
+                anchorOrigin: { vertical: 'bottom', horizontal: 'left' },
+                transformOrigin: { vertical: 'top', horizontal: 'left' },
+                slotProps: { paper: { sx: { mt: '10px', borderRadius: '14px', boxShadow: '0 10px 25px rgba(15, 23, 42, 0.14)', border: '1px solid #E2E8F0' } } },
+              }}
               sx={{
                 fontSize: '15px',
                 fontWeight: 600,
@@ -287,9 +293,12 @@ const SakayFormInput: React.FC<SakayFormInputProps> = ({
                 <ExpandMoreIcon {...props} sx={{ color: '#64748B', fontSize: 20, right: 0 }} />
               )}
               MenuProps={{
+                anchorOrigin: { vertical: 'bottom', horizontal: 'left' },
+                transformOrigin: { vertical: 'top', horizontal: 'left' },
                 slotProps: {
                   paper: {
                     sx: {
+                      mt: '10px',
                       maxHeight: 180,
                       borderRadius: '14px',
                       boxShadow: '0 10px 25px rgba(15, 23, 42, 0.14)',
@@ -476,9 +485,12 @@ export const DriverConfirmLicenseInfo: React.FC = () => {
   const isExpValid = !formData.expirationDate || isLicenseUnexpired(formData.expirationDate);
   const isLicNoValid = !formData.licenseNumber || isLicenseNumberValid(formData.licenseNumber);
   const isNameValid = Boolean((formData.firstName?.trim() || formData.fullName?.trim()) && formData.lastName?.trim());
+  // the middle name is optional, but when it is given it is the complete name, never an initial (cleaned as it is typed; checked here)
+  const middleProblem = middleNameProblem(formData.middleName || '');
 
   const isFormValid = Boolean(
     isNameValid &&
+    !middleProblem &&
     formData.dob?.trim() &&
     isDriverAgeValid(formData.dob) &&
     formData.gender?.trim() &&
@@ -773,7 +785,9 @@ export const DriverConfirmLicenseInfo: React.FC = () => {
           <SakayFormInput
             label={isTagalog ? "Gitnang pangalan" : "Middle name"}
             value={formData.middleName || ''}
-            onChange={(val) => handleFieldChange('middleName', val)}
+            onChange={(val) => handleFieldChange('middleName', cleanMiddleNameInput(val))}
+            error={Boolean(middleProblem)}
+            helperText={middleProblem ? middleNameMessage(middleProblem, isTagalog ? 'tl' : 'en') : undefined}
           />
 
           {/* 3. Apelyido (70%) + Suffix (30%) */}

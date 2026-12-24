@@ -64,6 +64,15 @@ const OUTCOME: Record<'pending' | 'approved' | 'rejected', { en: string; tl: str
   rejected: { en: 'Rejected', tl: 'Tinanggihan', tone: 'red' },
 };
 
+/** A decided appeal is named by its decision, the words the policy and the reviewer use (Rule 25). */
+const DECISION: Record<string, { en: string; tl: string }> = {
+  'Full Waiver': { en: 'Full Waiver', tl: 'Ganap na Waiver' },
+  'Partial Waiver': { en: 'Partial Waiver', tl: 'Bahagyang Waiver' },
+  Denied: { en: 'Denied', tl: 'Tinanggihan' },
+};
+
+const outcomeLabel = (status: string): { en: string; tl: string } => DECISION[status] ?? OUTCOME[appealOutcome(status)];
+
 const REVIEWER = {
   toda: { en: 'TODA Administrator', tl: 'TODA Administrator' },
   lgu: { en: 'LGU Administrator', tl: 'LGU Administrator' },
@@ -469,7 +478,7 @@ export const StrikesAppealsView: React.FC<StrikesAppealsViewProps> = ({ language
                     : reviewer === 'lgu'
                       ? tl ? 'Apela: Sinusuri ng LGU' : 'Appeal: Pending LGU Review'
                       : tl ? `Apela: ${OUTCOME[outcome].tl}` : `Appeal: ${OUTCOME[outcome].en}`
-                  : tl ? `Apela: ${OUTCOME[outcome].tl}` : `Appeal: ${OUTCOME[outcome].en}`}
+                  : tl ? `Apela: ${outcomeLabel(appeal.status).tl}` : `Appeal: ${outcomeLabel(appeal.status).en}`}
               </Badge>
               <Typography sx={{ fontSize: '11px', color: '#64748B', fontFamily: 'Poppins, sans-serif' }}>
                 {tl ? 'Ipinadala:' : 'Submitted:'} {manila(appeal.requestedAt)}
@@ -600,7 +609,7 @@ export const StrikesAppealsView: React.FC<StrikesAppealsViewProps> = ({ language
           <Typography sx={{ fontSize: '15px', fontWeight: 700, color: '#0F172A', fontFamily: 'Poppins, sans-serif', lineHeight: 1.35, minWidth: 0, overflowWrap: 'anywhere' }}>
             {strikeTitle(strike)}
           </Typography>
-          <Badge tone={OUTCOME[outcome].tone}>{tl ? OUTCOME[outcome].tl : OUTCOME[outcome].en}</Badge>
+          <Badge tone={OUTCOME[outcome].tone}>{tl ? outcomeLabel(a.status).tl : outcomeLabel(a.status).en}</Badge>
         </Box>
         {result && (
           <Typography sx={{ fontSize: '12.5px', fontWeight: 600, color: outcome === 'approved' ? '#166534' : '#B91C1C', fontFamily: 'Poppins, sans-serif' }}>

@@ -21,8 +21,8 @@ export const DriverForegroundReminder: React.FC = () => {
     >
       <Typography sx={{ fontSize: '12px', fontWeight: 600, lineHeight: 1.35 }}>
         {language === 'tl'
-          ? 'Panatilihing bukas ang SAKAY at naka-on ang screen habang Online.'
-          : 'Keep SAKAY open and the screen on while Online.'}
+          ? 'Panatilihing bukas ang SAKAY at hindi naka-lock ang screen habang Online.'
+          : 'Keep SAKAY open and your screen unlocked while Online.'}
       </Typography>
     </Alert>
   );
@@ -33,8 +33,13 @@ export const DriverForegroundReminder: React.FC = () => {
  * none), or the heartbeat is not answered at all. Dispatch only sees a driver with a fresh, accurate position, so the driver would be Online
  * yet invisible, with no offers and no explanation.
  */
-export const DriverLocationNotice: React.FC<{ issue: LocationIssue | null }> = ({ issue }) => {
+export const DriverLocationNotice: React.FC<{ issue: LocationIssue | null; onRetry?: () => Promise<void>; onTrip?: boolean }> = ({ issue, onRetry, onTrip = false }) => {
   const { language } = useLanguage();
+  const [retrying, setRetrying] = React.useState(false);
+  const retry = () => {
+    setRetrying(true);
+    void onRetry?.().finally(() => setRetrying(false));
+  };
   if (!issue) return null;
   const tl = language === 'tl';
   const accuracy = issue.accuracyM !== null ? ` (±${issue.accuracyM} m, ${tl ? 'dapat hindi lalampas sa' : 'it must be within'} ${LOCATION_MAX_ACCURACY_METERS} m)` : '';
@@ -56,10 +61,17 @@ export const DriverLocationNotice: React.FC<{ issue: LocationIssue | null }> = (
       role="alert"
       icon={<LocationDisabledIcon fontSize="small" />}
       sx={{ borderRadius: '12px', fontSize: '12px', alignItems: 'center', py: 0.25 }}
+      action={onRetry && (
+        <Button color="inherit" size="small" onClick={retry} disabled={retrying} sx={{ textTransform: 'none', fontWeight: 700, whiteSpace: 'nowrap', minHeight: 36 }}>
+          {retrying ? (tl ? 'Sinusubukan...' : 'Trying...') : (tl ? 'Subukan muli' : 'Try again')}
+        </Button>
+      )}
     >
       {/* the consequence first, as a short title; then the cause and the one thing to do */}
       <Typography sx={{ fontSize: '12px', fontWeight: 700, lineHeight: 1.35 }}>
-        {tl ? 'Hindi ka makakatanggap ng booking ngayon' : 'You cannot receive bookings right now'}
+        {onTrip
+          ? (tl ? 'Hindi naipapadala ang lokasyon mo' : 'Your location is not being sent')
+          : (tl ? 'Hindi ka makakatanggap ng booking ngayon' : 'You cannot receive bookings right now')}
       </Typography>
       <Typography sx={{ fontSize: '12px', fontWeight: 500, lineHeight: 1.35 }}>{text}</Typography>
     </Alert>

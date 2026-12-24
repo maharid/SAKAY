@@ -23,7 +23,7 @@ import { useLanguage } from "../../../utils/LanguageContext";
 import { searchPlaces } from "../../../services/locationService";
 import type { PlaceSuggestion } from "../../../services/locationService";
 import MapLocationPicker from "../../ride-booking/components/Dashboard/MapLocationPicker";
-import { DialogCloseButton, PIN_ROAD_SEARCH_MAX_DISTANCE_M, activateWithKeyboard, offRoadMessage, snapToRoad } from "@sakay/shared";
+import { DialogCloseButton, PIN_ROAD_SEARCH_MAX_DISTANCE_M, activateWithKeyboard, findRoadsideStop, isStillAtPlace, offRoadMessage, snapToRoad } from "@sakay/shared";
 import { useServiceArea } from "../../ride-booking/hooks/useServiceArea";
 import { isOutsideServiceArea, outsideServiceAreaMessage } from "../../../services/serviceAreaService";
 
@@ -68,6 +68,8 @@ const SavedPlaceModal: React.FC<SavedPlaceModalProps> = ({
   const [selectedIcon, setSelectedIcon] = useState<string>("other");
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [mapPickerOpen, setMapPickerOpen] = useState(false);
+  // A searched place whose roadside stop the passenger is checking on the map
+  const [placeCheck, setPlaceCheck] = useState<{ name: string; address: string; lat: number; lng: number; unsure: boolean } | null>(null);
   // true only while the text in the box has a point to go with it (a chosen result or a pin); typed words alone are not a place that can be booked
   const [located, setLocated] = useState(false);
   const [placeError, setPlaceError] = useState("");
@@ -114,7 +116,17 @@ const SavedPlaceModal: React.FC<SavedPlaceModalProps> = ({
     return () => clearTimeout(timer);
   }, [addressSearchQuery, located]);
 
-  // Panel comment (D-P3), the same rule as booking a searched place: inside Calapan City, and with a road a tricycle can use near it (it is saved at the road's point)
+  /** The place now has this point to go with its words */
+  const takeSpot = (address: string, lat: number, lng: number) => {
+    setPlaceAddress(address);
+    setAddressSearchQuery(address);
+    setPlaceCoords({ lat, lng });
+    setSuggestions([]);
+    setLocated(true);
+    setPlaceError("");
+  };
+
+  // Panel comment (D-P3), the same rule as booking a searched place: inside Calapan City, and saved at a roadside stop a tricycle can use, never at the place's centre
   const handleSelectSuggestion = async (s: PlaceSuggestion) => {
     const pick = ++pickRef.current;
     setPlaceError("");
@@ -122,27 +134,36 @@ const SavedPlaceModal: React.FC<SavedPlaceModalProps> = ({
       setPlaceError(outsideServiceAreaMessage(language, "destination"));
       return;
     }
-    const found = await snapToRoad(s.lat, s.lng, { maxDistanceM: PIN_ROAD_SEARCH_MAX_DISTANCE_M });
-    if (pick !== pickRef.current) return;
-    if (found.status === "off_road") {
-      setPlaceError(offRoadMessage(language, found.distanceM));
+    if (s.confirmed) {
+      takeSpot(s.address, s.lat, s.lng);
       return;
     }
+    const stop = s.isStreet
+      ? await snapToRoad(s.lat, s.lng, { maxDistanceM: PIN_ROAD_SEARCH_MAX_DISTANCE_M }).then((found) => ({ ...found, kind: found.status === "off_road" ? ("off_road" as const) : ("verified" as const) }))
+      : await findRoadsideStop(s.name, s.lat, s.lng);
+    if (pick !== pickRef.current) return;
+    if (stop.kind === "off_road") {
+      setPlaceError(offRoadMessage(language, stop.distanceM));
+      return;
+    }
+    if (stop.kind === "verified") {
+      takeSpot(s.address, stop.lat, stop.lng);
+      return;
+    }
+    // The map cannot say where this place's entrance is: the passenger checks the stop before it is saved.
     setPlaceAddress(s.address);
     setAddressSearchQuery(s.address);
-    setPlaceCoords({ lat: found.lat, lng: found.lng });
+    setPlaceCoords({ lat: stop.lat, lng: stop.lng });
     setSuggestions([]);
-    setLocated(true);
+    setLocated(false);
+    setPlaceCheck({ name: s.name, address: s.address, lat: s.lat, lng: s.lng, unsure: stop.kind !== "street" });
+    setMapPickerOpen(true);
   };
 
   const handleConfirmMapLocation = (loc: { address: string; lat: number; lng: number }) => {
-    setPlaceAddress(loc.address);
-    setAddressSearchQuery(loc.address);
-    setPlaceCoords({ lat: loc.lat, lng: loc.lng });
-    setSuggestions([]);
-    setLocated(true);
-    setPlaceError("");
     pickRef.current += 1;
+    const named = placeCheck && isStillAtPlace(placeCheck.lat, placeCheck.lng, loc.lat, loc.lng);
+    takeSpot(named ? placeCheck.address : loc.address, loc.lat, loc.lng);
   };
 
   const handleSave = () => {
@@ -400,9 +421,14 @@ const SavedPlaceModal: React.FC<SavedPlaceModalProps> = ({
       </Dialog>
 
       <MapLocationPicker
+        key={placeCheck ? `${placeCheck.lat},${placeCheck.lng}` : "free"}
         open={mapPickerOpen}
-        onClose={() => setMapPickerOpen(false)}
+        onClose={() => {
+          setMapPickerOpen(false);
+          setPlaceCheck(null);
+        }}
         initialCoords={placeCoords}
+        place={placeCheck ?? undefined}
         onConfirmLocation={handleConfirmMapLocation}
       />
     </>

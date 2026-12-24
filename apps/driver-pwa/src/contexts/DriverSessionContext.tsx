@@ -10,6 +10,7 @@ import { closeOfferAlert, installOfferAlertUnlock, playOfferAlert, startOfferTit
 import type { PresenceOutcome, PresenceView } from '../hooks/useDriverPresenceEngine';
 import type { PresenceEndReason } from '../services/driverPresenceService';
 import type { LocationIssue } from '../utils/locationIssue';
+import { offerClosedReason, type OfferClosedReason } from '../utils/offerClosed';
 
 /** Fallback poll for new offers when the realtime channel misses an event (it also keeps the searches moving, see get_my_pending_offer). */
 const OFFER_POLL_INTERVAL_MS = 3000;
@@ -68,6 +69,11 @@ interface DriverSessionContextType {
   /** The driver declines with a reason (Rule 7.9): an ANSWER, never an ignored offer. False when the database could not be reached (the offer stays open). */
   handleDeclineRequest: (reason: DispatchDeclineReason) => Promise<boolean>;
   playIncomingAlert: () => void;
+  /** Why the last request left the screen without an answer (it ran out, or was cancelled or given away). null = nothing to say. */
+  offerClosed: OfferClosedReason | null;
+  dismissOfferClosed: () => void;
+  /** The attempt whose Accept is on its way to the database (null = none): its card is left to that answer, not to the poll. */
+  setOfferAnswering: (attemptId: string | null) => void;
 
   // ── Presence (Batch 4): the server decides, the app only displays and requests ──
   presence: PresenceView;
@@ -80,6 +86,8 @@ interface DriverSessionContextType {
   locationReauthRequired: boolean;
   /** The server is not getting a usable position from this phone (too inaccurate, none, or the heartbeat is not answered), so dispatch cannot see the driver although the screen says Online. null = fine. */
   locationIssue: LocationIssue | null;
+  /** Read the position afresh and send it now (the location notice's "Try again") */
+  retryLocation: () => Promise<void>;
   /** No Supabase login session (e.g. the demo login): the database refuses Online until the driver signs in properly. */
   sessionMissing: boolean;
   /** Why the system ended the Online session (shown once). */
@@ -234,6 +242,16 @@ export const DriverSessionProvider: React.FC<{
     settledAttemptIdsRef.current = [...settledAttemptIdsRef.current.slice(-19), attemptId];
   };
 
+  // A request the driver did not answer leaves with a notice (offerClosed). An answer that is on its way decides for itself what to say.
+  const [offerClosed, setOfferClosed] = useState<OfferClosedReason | null>(null);
+  const dismissOfferClosed = useCallback(() => setOfferClosed(null), []);
+  const answeringAttemptRef = useRef<string | null>(null);
+  const setOfferAnswering = useCallback((attemptId: string | null) => {
+    answeringAttemptRef.current = attemptId;
+  }, []);
+  const countdownRef = useRef(countdown);
+  countdownRef.current = countdown;
+
   /** The offer is over (answered, ran out, or taken back): clear it from the screen. */
   const clearOffer = () => {
     setIncomingRequest(null);
@@ -262,6 +280,7 @@ export const DriverSessionProvider: React.FC<{
     if (!incomingRequest) return;
     if (countdown <= 0) {
       settleAttempt(currentAttemptIdRef.current);                      // it ran out on the screen: the grace the database still holds open never shows it again
+      if (answeringAttemptRef.current !== currentAttemptIdRef.current) setOfferClosed('expired');
       clearOffer();
       engine.refresh();
       return;
@@ -326,6 +345,13 @@ export const DriverSessionProvider: React.FC<{
       if (!offer) {
         // No offer is open for this driver any more (answered, ran out, withdrawn): make sure the screen agrees.
         if (incomingRequestRef.current) {
+          const shownAttemptId = currentAttemptIdRef.current;
+          // the driver's Accept is on its way: that answer closes the card (the offer reads as gone once it is accepted)
+          if (shownAttemptId && answeringAttemptRef.current === shownAttemptId) return;
+          if (shownAttemptId && !settledAttemptIdsRef.current.includes(shownAttemptId)) {
+            settleAttempt(shownAttemptId);
+            setOfferClosed(offerClosedReason(countdownRef.current));
+          }
           setIncomingRequest(null);
           setCurrentAttemptId(null);
           setOfferInfo(null);
@@ -356,6 +382,7 @@ export const DriverSessionProvider: React.FC<{
         created_at: offer.created_at,
         updated_at: offer.created_at,
       };
+      setOfferClosed(null);
       setCurrentAttemptId(offer.attempt_id);
       setIncomingRequest(mapped);
       setCountdown(Math.max(0, Number(offer.seconds_remaining)));
@@ -398,6 +425,9 @@ export const DriverSessionProvider: React.FC<{
         offerInfo,
         handleDeclineRequest,
         playIncomingAlert,
+        offerClosed,
+        dismissOfferClosed,
+        setOfferAnswering,
         presence,
         goOnline,
         goOffline: engine.goOffline,
@@ -405,6 +435,7 @@ export const DriverSessionProvider: React.FC<{
         enableLocation: engine.enableLocation,
         locationReauthRequired: engine.locationReauthRequired,
         locationIssue: engine.locationIssue,
+        retryLocation: engine.retryLocation,
         sessionMissing: engine.sessionMissing,
         offlineNotice: engine.offlineNotice,
         dismissOfflineNotice: engine.dismissOfflineNotice,

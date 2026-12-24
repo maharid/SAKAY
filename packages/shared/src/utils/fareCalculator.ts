@@ -205,7 +205,7 @@ export function sharedFareLinesFromQuote(quote: FareQuote): SharedFareLines | nu
 export function sharedFareLinesFromFinal(breakdown: FareBreakdown | null | undefined): SharedFareLines | null {
   const fin = breakdown?.final;
   const leg = fin?.shared_leg;
-  if (!breakdown || !fin || fin.basis !== 'shared_allocated' || !leg || leg.method !== 'own_distance') return null;
+  if (!breakdown || !fin || fin.basis !== 'shared_allocated' || !fin.components || !leg || leg.method !== 'own_distance') return null;
   if (!isNum(leg.base_fare_total) || !isNum(leg.base_split) || leg.base_split < 1 || !isNum(leg.excess_rate)) return null;
   return {
     baseFareTotal: leg.base_fare_total,
@@ -261,7 +261,8 @@ export interface FareFinalBreakdown {
   seat_fare: number;
   excess_km: number;
   seat_capacity: number;
-  components: FareComponents;
+  /** The split into base fare and distance charge. Older and imported trip records hold the total without it. */
+  components?: FareComponents;
   minimum_fare: number;
   actual_fare: number;
   finalized_at: string;

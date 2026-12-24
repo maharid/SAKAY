@@ -44,6 +44,8 @@ export interface MapViewProps {
   dropoffLabel?: { title: string; address?: string | null };
   driverLocation?: GlideFix | null;
   routeCoordinates?: [number, number][];
+  /** false: no road line is drawn or fetched, e.g. while the pickup is outside the service area */
+  drawRoute?: boolean;
   recenterTrigger?: number;
   height?: string;
   width?: string;
@@ -128,6 +130,7 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
     dropoffLabel,
     driverLocation,
     routeCoordinates,
+    drawRoute = true,
     recenterTrigger = 0,
     height = "100%",
     width = "100%",
@@ -248,6 +251,8 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
 
     // Remove existing instance if any
     if (mapInstanceRef.current) {
+      // Leaflet does not cancel a running zoom animation in remove(): its end would then read a pane that is gone
+      (mapInstanceRef.current as unknown as { _animatingZoom?: boolean })._animatingZoom = false;
       mapInstanceRef.current.remove();
       mapInstanceRef.current = null;
     }
@@ -427,6 +432,8 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
         routeLayersRef.current = null;
       }
       if (mapInstanceRef.current) {
+        // Leaflet does not cancel a running zoom animation in remove(): its end would then read a pane that is gone
+        (mapInstanceRef.current as unknown as { _animatingZoom?: boolean })._animatingZoom = false;
         mapInstanceRef.current.remove();
         mapInstanceRef.current = null;
       }
@@ -501,6 +508,11 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
 
   // Synchronize roadCoordinates prop or fetch road coordinates via OSRM
   useEffect(() => {
+    if (!drawRoute) {
+      setRoadCoords([]);
+      lastFetchRef.current = null;
+      return;
+    }
     if (routeCoordinates && routeCoordinates.length >= 2) {
       setRoadCoords(routeCoordinates);
       return;
@@ -576,6 +588,7 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
     userLocation?.lat,
     userLocation?.lng,
     routeCoordinates,
+    drawRoute,
   ]);
 
   useEffect(() => {

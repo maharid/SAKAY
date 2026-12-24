@@ -44,6 +44,7 @@ import DriverFareDisputesPage from './features/account-management/pages/DriverFa
 import DriverVehicleSubstitutionPage from './features/account-management/pages/DriverVehicleSubstitutionPage';
 import DriverAboutPage from './features/account-management/pages/DriverAboutPage';
 import { DriverIncidentReporting } from './features/incident-reporting/components/DriverIncidentReporting';
+import DriverReportsPage from './features/incident-reporting/pages/DriverReportsPage';
 import { DriverAppFeedbackPage } from './features/account-management/pages/DriverAppFeedbackPage';
 import { DriverAvailabilityHome } from './features/availability/components/DriverAvailabilityHome';
 import { DriverNavigation } from './features/navigation/components/DriverNavigation';
@@ -154,6 +155,8 @@ export const App: React.FC = () => {
             <Route path="/driver/about" element={<DriverAboutPage />} />
             <Route path="/support" element={<DriverSupportPage />} />
             <Route path="/driver/report-incident" element={<DriverIncidentReporting />} />
+            <Route path="/driver/my-reports" element={<DriverReportsPage />} />
+            <Route path="/driver/my-reports/:reportId" element={<DriverReportsPage />} />
             <Route path="/driver/rate-app" element={<DriverAppFeedbackPage />} />
             <Route path="/rate-app" element={<DriverAppFeedbackPage />} />
 

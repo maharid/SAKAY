@@ -25,7 +25,7 @@ import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import MyLocationIcon from '@mui/icons-material/MyLocation';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
-import { startPoller } from '@sakay/shared';
+import { SIGNED_URL_TTL, signedStorageUrl, startPoller } from '@sakay/shared';
 
 import MapView from '../../../common/components/MapView';
 import SakayToast from '../../../common/components/SakayToast';
@@ -62,7 +62,7 @@ export const DriverAvailabilityHome: React.FC = () => {
   const { language } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
-  const { profile, setProfile, liveFix, presence, goOnline, goOffline, refreshPresence, enableLocation, locationReauthRequired, locationIssue, sessionMissing } = useDriverSession();
+  const { profile, setProfile, liveFix, presence, goOnline, goOffline, refreshPresence, enableLocation, locationReauthRequired, locationIssue, retryLocation, sessionMissing, offlineNotice } = useDriverSession();
   // Rule 29.2: a reopened or reloaded app lands here with no memory of the trip it was on: the DATABASE says whether the driver has an open booking,
   // and the first look of a page load takes him back to it (the card below does the same on demand)
   const { openBooking, resume: resumeOpenBooking } = useDriverOpenBooking(true, true);
@@ -103,6 +103,18 @@ export const DriverAvailabilityHome: React.FC = () => {
     [safeArea.top, headerCard.height, sheetHeight]
   );
   const [presenceMessage, setPresenceMessage] = useState<string | null>(null);
+  // the driver's own profile picture (the header card shows it with the name; the letter stays for a driver who has none)
+  const [photoPath, setPhotoPath] = useState<string | null>(null);
+  const [photoUrl, setPhotoUrl] = useState('');
+  useEffect(() => {
+    let cancelled = false;
+    signedStorageUrl(supabase, 'profiles', photoPath, SIGNED_URL_TTL.avatar).then((url) => {
+      if (!cancelled) setPhotoUrl(url || '');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [photoPath]);
 
   const [toastOpen, setToastOpen] = useState(false);
   const [earnedAmount, setEarnedAmount] = useState<number | null>(null);
@@ -278,12 +290,14 @@ export const DriverAvailabilityHome: React.FC = () => {
             weighted_average_rating,
             current_latitude,
             current_longitude,
-            toda_id
+            toda_id,
+            profile_photo_url
           `)
           .eq('auth_user_id', user.id)
           .maybeSingle();
 
         if (driverData) {
+          setPhotoPath(driverData.profile_photo_url || null);
           // A suspended / deactivated driver stays on the home screen with the reason and end date;
           // only applicants who are not yet verified are sent to the application status page.
           if (driverData.account_status !== 'Verified' && !ownRestriction?.restricted) {
@@ -374,9 +388,10 @@ export const DriverAvailabilityHome: React.FC = () => {
   const activeAffiliation = affiliations.find((a) => a.isActive) || null;
   const selectableAffiliations = affiliations.filter((a) => a.isSelectable);
   const isOnline = presence.status === 'online';
+  // With several verified TODAs and none chosen there is no active one: the driver's first TODA must not be shown as if it were.
   const displayTodaText = activeAffiliation
     ? `${activeAffiliation.todaName} (${activeAffiliation.todaAcronym})`
-    : (profile.todaName || (language === 'tl' ? 'Pumili ng TODA...' : 'Select TODA...'));
+    : ((selectableAffiliations.length > 1 ? '' : profile.todaName) || (language === 'tl' ? 'Pumili ng TODA...' : 'Select TODA...'));
 
   const selectedVehicle = {
     id: profile.selectedVehicleId || profile.id || 'veh-primary',
@@ -525,7 +540,8 @@ export const DriverAvailabilityHome: React.FC = () => {
     setReauthDismissed(true);
   };
 
-  const locationDialogOpen = locationPermissionOpen || (locationReauthRequired && !reauthDismissed);
+  // The "you were set to Offline" notice is read first; the permission prompt follows it instead of opening behind it.
+  const locationDialogOpen = locationPermissionOpen || (locationReauthRequired && !reauthDismissed && !offlineNotice);
 
   // The documentary banner is hidden when the only problem is "no active affiliation" and the driver has a verified
   // one to choose: that is fixed by the picker (or automatically), not by renewing documents.
@@ -601,6 +617,8 @@ export const DriverAvailabilityHome: React.FC = () => {
       >
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
           <Avatar
+            src={photoUrl || undefined}
+            alt={displayName}
             sx={{
               width: 42,
               height: 42,
@@ -615,8 +633,8 @@ export const DriverAvailabilityHome: React.FC = () => {
             {initialLetter}
           </Avatar>
           <Box>
-            <Typography sx={{ color: '#0F172A', fontWeight: 700, fontSize: '15px', lineHeight: 1.2 }}>
-              {firstName}
+            <Typography noWrap sx={{ color: '#0F172A', fontWeight: 700, fontSize: '15px', lineHeight: 1.2, maxWidth: 205 }}>
+              {displayName}
             </Typography>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: '2px' }}>
               <StarIcon sx={{ fontSize: 13, color: '#FFB800' }} />
@@ -939,7 +957,7 @@ export const DriverAvailabilityHome: React.FC = () => {
         {isOnline && <DriverForegroundReminder />}
 
         {/* Online but the server is not accepting this phone's position: dispatch cannot see the driver (F4.6 / F4.7), so say so */}
-        {isOnline && <DriverLocationNotice issue={locationIssue} />}
+        {isOnline && <DriverLocationNotice issue={locationIssue} onRetry={retryLocation} />}
 
         {/* Only the real blocker is shown: suspension and documents have their own banners above */}
         {!isOnline && isDriverVerifiedInDb && !accountRestriction?.restricted && !documentsBlock && affiliations.length > 0 && selectableAffiliations.length === 0 && (

@@ -26,8 +26,8 @@ import MapView, { type MapViewHandle } from '../../../common/components/MapView'
 import { supabase } from '../../../services/supabaseClient';
 import { useLanguage } from '../../../utils/LanguageContext';
 import { useDriverSession } from '../../../contexts/DriverSessionContext';
-import {
-  TRIP_FINISH_MIN_PROGRESS_PERCENT,
+import { driverStageTitle,
+  TRIP_FINISH_RADIUS_METERS,
   addFareDisputeNote,
   confirmPaymentReceived,
   earlyEndReasonLabel,
@@ -46,7 +46,6 @@ import {
   useShownTripProgress,
   usePlausibleDriverPoint,
   formatDistance,
-  isTripFinishable,
   MapControlButton,
   MapControlStack,
   useMeasuredSize,
@@ -70,6 +69,9 @@ import { useAssignedBookingClocks } from '../../../hooks/useAssignedBookingClock
 import EnRouteNotices from './EnRouteNotices';
 import ReconfirmTripDialog from './ReconfirmTripDialog';
 import { DriverLocationNotice } from '../../../common/components/DriverPresenceNotices';
+import { RouteUnavailableNotice } from '../../../common/components/RouteUnavailableNotice';
+import { useDriverRouteInfo } from '../../../hooks/useDriverRouteInfo';
+import { aboutMinutesText } from '../../../utils/routeInfo';
 import { useTripConnectivity } from '../../../hooks/useTripConnectivity';
 import ArrivalWaitPanel from './ArrivalWaitPanel';
 import DriverEarlyStopDialog from './DriverEarlyStopDialog';
@@ -85,7 +87,8 @@ import { OtherPassengerEarlyEnd } from '../../../common/components/OtherPassenge
 
 export const DriverActiveTrip: React.FC = () => {
   const { language } = useLanguage();
-  const { profile, refreshPresence, liveFix, locationIssue } = useDriverSession();
+  const { profile, refreshPresence, liveFix, locationIssue, retryLocation } = useDriverSession();
+  const routeInfo = useDriverRouteInfo();
   const navigate = useNavigate();
   const location = useLocation();
   const bookingId = (location.state as { bookingId?: string })?.bookingId || '';
@@ -112,6 +115,8 @@ export const DriverActiveTrip: React.FC = () => {
   const [earlyStopOpen, setEarlyStopOpen] = useState(false);
   // A write the database refused must not look as if it worked: the screen says so and shows what is true.
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  // a confirmation that something went through; toastMessage above is for problems and keeps the warning look
+  const [doneMessage, setDoneMessage] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   // When the database locked the fare at the destination (the passenger's confirmation time runs from it, see useTripEndState)
   const [fareLockedAt, setFareLockedAt] = useState<string | null>(null);
@@ -443,7 +448,10 @@ export const DriverActiveTrip: React.FC = () => {
   const handleDisputeNote = async (disputeId: string, text: string): Promise<string | null> => {
     const r = await addFareDisputeNote(supabase, disputeId, text);
     await tripEnd.refresh();
-    return r.ok ? null : r.error ?? (language === 'tl' ? 'Hindi naidagdag.' : 'It could not be added.');
+    if (!r.ok) return r.error ?? (language === 'tl' ? 'Hindi naidagdag.' : 'It could not be added.');
+    // the note is not shown back to the driver, so say it went through
+    setDoneMessage(language === 'tl' ? 'Naidagdag ang panig mo sa hindi pagkakasundo.' : 'Your side was added to the dispute.');
+    return null;
   };
   // Rules 13.7 / 29.3: the driver ends the trip before the destination: the passenger pays the distance travelled only; a TODA review follows
   const handleStopEarly = (reason: DriverEarlyStopReason, note: string) =>
@@ -506,6 +514,7 @@ export const DriverActiveTrip: React.FC = () => {
   const pickupLng = Number(booking?.pickup_longitude) || 121.1803;
   // Rule 10.1: Arrived is offered only from inside the pickup zone, on a fresh and accurate fix (the same reading the database applies when the tap arrives)
   const zone = usePickupZone(liveFix, booking?.pickup_latitude ? { lat: Number(booking.pickup_latitude), lng: Number(booking.pickup_longitude) } : null);
+  const destinationZone = usePickupZone(liveFix, booking?.dropoff_latitude ? { lat: Number(booking.dropoff_latitude), lng: Number(booking.dropoff_longitude) } : null, TRIP_FINISH_RADIUS_METERS);
   const dropoffLat = Number(booking?.dropoff_latitude) || 13.4180;
   const dropoffLng = Number(booking?.dropoff_longitude) || 121.1850;
 
@@ -533,10 +542,12 @@ export const DriverActiveTrip: React.FC = () => {
     });
     maxProgressRef.current = targetProgress;
   }
-  // What is drawn (and what opens End Trip) moves toward that figure a little at a time: arrival is shown at once, a jump is not
+  // What is drawn moves toward that figure a little at a time: arrival is shown at once, a jump is not
   const computedProgress = useShownTripProgress(targetProgress, bookingId);
-  const finishable = isTripFinishable(computedProgress);
-  // End Trip opens at the destination gate, or when the passenger asked to end the trip early (the database checks the same two things)
+  // Rule 13.2: End Trip opens within 20 m of the destination (the database reads the same fix the same way and has the last word)
+  const finishable = isOngoing && destinationZone.inZone;
+  const away = destinationZone.distanceM === null ? null : formatDistance(destinationZone.distanceM / 1000);
+  // End Trip opens at the destination, or when the passenger asked to end the trip early (the database checks the same two things)
   const canEndTrip = finishable || earlyRequested;
 
   const passengerName = booking?.passenger_name || 'Passenger';
@@ -566,24 +577,11 @@ export const DriverActiveTrip: React.FC = () => {
   // The driver is AT the pickup (waiting for the passenger to board): nothing left to travel to it, so no distance or progress bar
   const atPickup = booking?.booking_status === 'Driver Arrived' || booking?.booking_status === 'Arrived at Pickup';
 
-  const getStageTitle = () => {
-    const status = booking?.booking_status;
-    if (status === 'Accepted' || status === 'Driver Assigned' || status === 'In Transit') {
-      return language === 'tl' ? 'Papunta sa pickup' : 'Driving to pickup';
-    }
-    if (status === 'Arrived at Pickup' || status === 'Driver Arrived') {
-      return language === 'tl' ? 'Nasa pickup na' : 'Arrived at pickup';
-    }
-    if (status === 'Trip Ongoing') {
-      return language === 'tl' ? 'Nasa biyahe' : 'Trip in progress';
-    }
-    if (status === 'Arrived at Destination') {
-      return language === 'tl' ? 'Nasa destinasyon na' : 'Arrived at destination';
-    }
-    return language === 'tl' ? 'Aktibong biyahe' : 'Active trip';
-  };
+  const stageTitle = driverStageTitle(booking?.booking_status, language, Boolean(booking?.early_end_kind || tripEnd.state?.earlyEnd));
 
   const tl = language === 'tl';
+  // The road the map draws: to the pickup before the trip, to the destination during it. Nothing is left to travel at the pickup or at the end.
+  const route = !atPickup && !isArrived && !isCompleted && routeInfo.info?.stop === (isPreTrip ? 'pickup' : 'destination') ? routeInfo.info : null;
   const bannerFact = atPickup
     ? null
     : isPreTrip
@@ -628,6 +626,8 @@ export const DriverActiveTrip: React.FC = () => {
         insets={mapInsets}
         stageKey={booking?.booking_status ?? 'loading'}
         closeUpWhileMoving
+        onRouteInfo={routeInfo.onRouteInfo}
+        routeRetry={routeInfo.retry}
       />
 
       {/* Map controls: the whole trip (top) and where I am (bottom). Each is an action, not a switch: it moves the camera once and never stays "on";
@@ -678,9 +678,16 @@ export const DriverActiveTrip: React.FC = () => {
           gap: 1.5,
         }}
       >
-        <Typography component="h1" noWrap sx={{ fontSize: '15px', color: '#0F172A', fontWeight: 700, fontFamily: 'Poppins, sans-serif', minWidth: 0 }}>
-          {getStageTitle()}
-        </Typography>
+        <Box sx={{ minWidth: 0 }}>
+          <Typography component="h1" noWrap sx={{ fontSize: '15px', color: '#0F172A', fontWeight: 700, fontFamily: 'Poppins, sans-serif' }}>
+            {stageTitle}
+          </Typography>
+          {route && (
+            <Typography sx={{ fontSize: '12px', color: '#475569', fontWeight: 600, fontFamily: 'Poppins, sans-serif', lineHeight: 1.35 }}>
+              {aboutMinutesText(route, tl ? 'tl' : 'en')}
+            </Typography>
+          )}
+        </Box>
         {bannerFact && (
           <Typography sx={{ flexShrink: 0, fontSize: '13px', fontWeight: 700, color: '#0F172A', fontFamily: 'Poppins, sans-serif', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', backgroundColor: '#F1F5F9', borderRadius: '999px', px: 1.25, py: 0.4 }}>
             {bannerFact}
@@ -700,7 +707,8 @@ export const DriverActiveTrip: React.FC = () => {
         summary={
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             {/* Rule 17.4: the server is not getting this phone's position (no connection, or a position that is not good enough): dispatch and the passenger's map cannot see it */}
-            <DriverLocationNotice issue={locationIssue} />
+            <DriverLocationNotice issue={locationIssue} onRetry={retryLocation} onTrip />
+            {route?.estimated && <RouteUnavailableNotice language={tl ? 'tl' : 'en'} retrying={routeInfo.retrying} onRetry={routeInfo.tryAgain} />}
 
             {onTheWay && (
               <EnRouteNotices
@@ -723,7 +731,7 @@ export const DriverActiveTrip: React.FC = () => {
                 percent={computedProgress}
                 label={tl ? 'Progreso ng biyahe' : 'Trip progress'}
                 detailLeft={<>{tl ? 'Natitira:' : 'Remaining:'} <strong>{formatDistance(dropoffDistKm)}</strong></>}
-                detailRight={finishable ? (tl ? 'Maaari nang tapusin' : 'Ready to finish') : <>{tl ? 'Tapusin sa' : 'Finish at'} <strong>{TRIP_FINISH_MIN_PROGRESS_PERCENT}%</strong></>}
+                detailRight={finishable ? (tl ? 'Maaari nang tapusin' : 'Ready to finish') : <>{tl ? 'Tapusin sa loob ng' : 'Finish within'} <strong>{TRIP_FINISH_RADIUS_METERS} m</strong></>}
               />
             )}
 
@@ -951,8 +959,8 @@ export const DriverActiveTrip: React.FC = () => {
               {!canEndTrip && (
                 <Typography id="finish-trip-help" sx={{ fontSize: '12px', color: '#475569', textAlign: 'center', fontWeight: 500, fontFamily: 'Poppins, sans-serif', lineHeight: 1.35 }}>
                   {tl
-                    ? `Mabubuksan ang Tapusin ang Biyahe sa ${TRIP_FINISH_MIN_PROGRESS_PERCENT}% ng ruta. Nasa ${computedProgress}% ka na.`
-                    : `End Trip opens at ${TRIP_FINISH_MIN_PROGRESS_PERCENT}% of the route, or when the passenger asks to end the trip early. You are at ${computedProgress}%.`}
+                    ? `Mabubuksan ang Tapusin ang Biyahe sa loob ng ${TRIP_FINISH_RADIUS_METERS} m ng destinasyon, o kapag humiling ang pasahero na tapusin nang maaga. ${away ? `${away} ka pa.` : 'Hinihintay ang malinaw na GPS.'}`
+                    : `End Trip opens within ${TRIP_FINISH_RADIUS_METERS} m of the destination, or when the passenger asks to end the trip early. ${away ? `You are ${away} away.` : 'Waiting for a clear GPS signal.'}`}
                 </Typography>
               )}
               {/* Rules 13.7 / 29.3: the driver cannot continue (vehicle trouble, a safety concern, an emergency, a dispute with the passenger) */}
@@ -1007,6 +1015,7 @@ export const DriverActiveTrip: React.FC = () => {
       <RoadIssueSheet open={roadSheetOpen} onClose={() => setRoadSheetOpen(false)} onConfirm={handleConfirmCancelTrip} language={language} busy={cancelling} />
 
       <SakayToast message={toastMessage} severity="warning" onClose={() => setToastMessage(null)} />
+      <SakayToast message={doneMessage} severity="success" onClose={() => setDoneMessage(null)} />
       <PassengerCountReportDialog
         open={countReportOpen}
         bookingId={bookingId}

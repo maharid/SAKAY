@@ -6,6 +6,7 @@ import Typography from '@mui/material/Typography';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import PhoneOutlinedIcon from '@mui/icons-material/PhoneOutlined';
 import ReportProblemOutlinedIcon from '@mui/icons-material/ReportProblemOutlined';
+import TrackChangesOutlinedIcon from '@mui/icons-material/TrackChangesOutlined';
 import { DRIVER_HELP, HELP_FONT, HELP_INK, HELP_LINE, HELP_MUTED, HELP_SOFT_LINE, HelpHub, helpViewTitle, type HelpView } from '@sakay/shared';
 
 import PageHeader from '../../../common/components/PageHeader';
@@ -63,7 +64,7 @@ const SectionLabel: React.FC<{ children: React.ReactNode }> = ({ children }) => 
 );
 
 /**
- * Help & Support: User Guides (in Settings), FAQs and Submit a Ticket, one at a time; under them the incident report and the hotline the page always had, as
+ * Help & Support: User Guides (in Settings), FAQs and Submit a Ticket, one at a time; under them the incident report, the driver's own reports and the hotline, as
  * plain rows. The FAQs moved to packages/shared config/help/driverHelp.ts (the strike answer still reads the policy constants).
  */
 export const DriverSupportPage: React.FC = () => {
@@ -84,6 +85,7 @@ export const DriverSupportPage: React.FC = () => {
             label={tl ? 'Mag-report ng Insidente' : 'Report Incident'}
             onClick={() => navigate('/driver/report-incident', { state: { from: '/driver/support' } })}
           />
+          <QuickRow icon={<TrackChangesOutlinedIcon />} label={tl ? 'Subaybayan ang Aking mga Ulat' : 'Track My Reports'} onClick={() => navigate('/driver/my-reports')} />
         </Box>
       </Box>
       <Box component="section">

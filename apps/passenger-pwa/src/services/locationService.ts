@@ -23,6 +23,12 @@ export interface PlaceSuggestion {
   address: string;
   lat: number;
   lng: number;
+  /** the passenger has already checked this point on the map: it is booked as it is */
+  confirmed?: boolean;
+  /** the street the stop is on */
+  street?: string | null;
+  /** the result is a street itself, not a place with an entrance */
+  isStreet?: boolean;
 }
 
 // The road route (OSRM, with its labelled straight-line fallback) lives in ONE place, @sakay/shared; the passenger screens keep importing it from here.
@@ -219,6 +225,8 @@ export interface RecentDestination {
   lat: number;
   lng: number;
   timestamp: number;
+  confirmed?: boolean;
+  street?: string | null;
 }
 
 export const getRecentsStorageKey = (passengerId?: string): string => {
@@ -245,6 +253,8 @@ export const saveRecentDestination = (
     address: string;
     lat: number;
     lng: number;
+    confirmed?: boolean;
+    street?: string | null;
   },
   passengerId?: string
 ): RecentDestination[] => {
@@ -265,6 +275,8 @@ export const saveRecentDestination = (
       lat: dest.lat,
       lng: dest.lng,
       timestamp: Date.now(),
+      confirmed: dest.confirmed,
+      street: dest.street,
     };
 
     const updated = [newItem, ...filtered].slice(0, 10);
@@ -333,10 +345,10 @@ export const CURATED_CALAPAN_PLACES: PlaceSuggestion[] = [
 /**
  * Searches places via Nominatim OpenStreetMap Geocoding API with recent destinations integration
  */
-export const searchPlaces = async (
+const findPlaces = async (
   query: string,
-  userLat = DEFAULT_CALAPAN_CENTER.latitude,
-  userLng = DEFAULT_CALAPAN_CENTER.longitude
+  userLat: number,
+  userLng: number
 ): Promise<PlaceSuggestion[]> => {
   const cleanQuery = query.trim();
 
@@ -361,6 +373,8 @@ export const searchPlaces = async (
         distance: formatDistance(distKm),
         lat: p.lat,
         lng: p.lng,
+        confirmed: p.confirmed,
+        street: p.street,
       };
     });
 
@@ -406,6 +420,7 @@ export const searchPlaces = async (
         address: item.display_name,
         lat,
         lng,
+        isStreet: item.class === "highway",
       };
     });
 
@@ -416,7 +431,8 @@ export const searchPlaces = async (
       }
     });
     remotePlaces.forEach((rp) => {
-      if (!combined.some((item) => calculateDistanceKm(item.lat, item.lng, rp.lat, rp.lng) < 0.1)) {
+      // a recent keeps its roadside stop, which is some way from the place's centre: the name tells that they are the same place
+      if (!combined.some((item) => item.name.toLowerCase() === rp.name.toLowerCase() || calculateDistanceKm(item.lat, item.lng, rp.lat, rp.lng) < 0.1)) {
         combined.push(rp);
       }
     });
@@ -432,6 +448,20 @@ export const searchPlaces = async (
     });
     return combined;
   }
+};
+
+/**
+ * The search behind the pickup and destination boxes. A box shows a chosen place as "Name, Street", so when the whole text finds nothing, the name is looked
+ * for on its own.
+ */
+export const searchPlaces = async (
+  query: string,
+  userLat = DEFAULT_CALAPAN_CENTER.latitude,
+  userLng = DEFAULT_CALAPAN_CENTER.longitude
+): Promise<PlaceSuggestion[]> => {
+  const found = await findPlaces(query, userLat, userLng);
+  const name = query.split(",")[0];
+  return found.length === 0 && name !== query ? findPlaces(name, userLat, userLng) : found;
 };
 
 /**

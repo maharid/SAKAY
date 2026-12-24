@@ -24,7 +24,7 @@ import {
   ensurePassengerAuthSession,
   formatPhoneToE164,
 } from '../../../../services/passengerApiService';
-import { activateWithKeyboard, extendTapArea } from '@sakay/shared';
+import { activateWithKeyboard, cleanMiddleNameInput, extendTapArea, middleNameMessage, middleNameProblem } from '@sakay/shared';
 
 export const formatMobileNumber = (value: string): string => {
   const digits = value.replace(/\D/g, '');
@@ -68,6 +68,7 @@ export const Register: React.FC = () => {
 
   const [firstName, setFirstName] = useState('');
   const [middleName, setMiddleName] = useState('');
+  const [middleTouched, setMiddleTouched] = useState(false);
   const [lastName, setLastName] = useState('');
   const [suffix, setSuffix] = useState('');
   const [phone, setPhone] = useState('');
@@ -195,9 +196,13 @@ export const Register: React.FC = () => {
   };
   const dobHelperText = getDobHelperText();
 
+  // the middle name is optional, but when it is given it is the complete name, never an initial
+  const middleProblem = middleNameProblem(middleName);
+
   const isFormValid = Boolean(
     firstName.trim() &&
     lastName.trim() &&
+    !middleProblem &&
     isValidPhone &&
     !phoneRegisteredError &&
     dob.trim() &&
@@ -253,7 +258,7 @@ export const Register: React.FC = () => {
     setSubmitted(true);
 
     try {
-      const authResult = await ensurePassengerAuthSession(e164Phone, password, fullName);
+      const authResult = await ensurePassengerAuthSession(e164Phone, password, fullName, dob);
       if (!authResult.success) {
         const msg = authResult.error || (language === 'tl' ? 'Hindi maikonekta ang account sa database.' : 'Failed to initialize account.');
         if (/already registered|nakarehistro na/i.test(msg)) {
@@ -396,7 +401,11 @@ export const Register: React.FC = () => {
             <RegisterInput
               label={language === 'tl' ? "Gitnang pangalan" : "Middle name"}
               value={middleName}
-              onChange={setMiddleName}
+              onChange={(val) => setMiddleName(cleanMiddleNameInput(val))}
+              onBlur={() => setMiddleTouched(true)}
+              autoComplete="additional-name"
+              error={(middleTouched || hasAttemptedSubmit) && Boolean(middleProblem)}
+              helperText={(middleTouched || hasAttemptedSubmit) && middleProblem ? middleNameMessage(middleProblem, language === 'tl' ? 'tl' : 'en') : ''}
             />
 
             <Box sx={{ display: 'flex', gap: 1.5 }}>

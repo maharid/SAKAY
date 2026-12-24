@@ -126,6 +126,11 @@ export interface SharedTrip {
   source: 'plan' | 'default';
 }
 
+/** True while another booking of the pairing is still part of the trip: a match exists, so this booking is no longer waiting for a second passenger. */
+export function hasPartner(trip: SharedTrip, bookingId: string): boolean {
+  return trip.legs.some((leg) => leg.bookingId !== bookingId && leg.phase !== 'cancelled');
+}
+
 const legOf = (token: StopToken): 'A' | 'B' => (token.startsWith('A') ? 'A' : 'B');
 const kindOf = (token: StopToken): StopKind => (token.endsWith('P') ? 'pickup' : 'dropoff');
 

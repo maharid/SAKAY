@@ -257,7 +257,8 @@ export async function rotatePassengerSession(passengerId: string): Promise<strin
 export async function ensurePassengerAuthSession(
   phone: string,
   password: string,
-  fullName?: string
+  fullName?: string,
+  dateOfBirth?: string
 ): Promise<{ success: boolean; error?: string }> {
   const candidates = getPhoneLookupCandidates(phone);
   const e164Phone = candidates.e164;
@@ -323,6 +324,8 @@ export async function ensurePassengerAuthSession(
     if (own) {
       const updateObj: Record<string, any> = { contact_number: e164Phone, email: passengerEmail };
       if (fullName) updateObj.full_name = fullName;
+      // Saved now: whoever verifies the number later, after logging in again, no longer has it in the browser (and the server's age check reads it)
+      if (dateOfBirth) updateObj.date_of_birth = dateOfBirth;
       const { error: upErr } = await supabase.from('passenger').update(updateObj).eq('passenger_id', own.passenger_id);
       if (upErr) {
         console.error('[PASSENGER REGISTRATION AUTH] Update error:', upErr.message, upErr.code);
@@ -335,6 +338,7 @@ export async function ensurePassengerAuthSession(
           contact_number: e164Phone,
           email: passengerEmail,
           full_name: fullName || 'Passenger',
+          ...(dateOfBirth ? { date_of_birth: dateOfBirth } : {}),
           account_status: 'Pending OTP Verification',
         },
       ]);

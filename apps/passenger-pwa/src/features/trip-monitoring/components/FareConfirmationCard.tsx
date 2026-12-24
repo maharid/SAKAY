@@ -123,6 +123,15 @@ const FareConfirmationCard: React.FC<FareConfirmationCardProps> = ({ language, s
             </>
           )}
 
+      {/* Rule 16.6: what happens at zero, said while the time is still running */}
+      {!answered && !reported && !expired && secondsLeft !== 0 && secondsLeft !== null && (
+        <Typography sx={{ fontSize: '12px', lineHeight: 1.4, color: '#78350F', textAlign: 'center', fontWeight: 500 }}>
+          {tl
+            ? 'Kung hindi ka sumagot sa oras, maaaring tapusin ng drayber ang biyahe nang wala ang kumpirmasyon mo.'
+            : 'If you do not answer in time, the driver can finish the trip without your confirmation.'}
+        </Typography>
+      )}
+
       {!compact && (
       <Typography sx={{ fontSize: '12px', lineHeight: 1.4, color: '#64748B', textAlign: 'center' }}>
         {tl

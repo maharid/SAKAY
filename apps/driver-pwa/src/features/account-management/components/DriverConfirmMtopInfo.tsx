@@ -23,7 +23,6 @@ import { DateCalendarPopover } from '../../../components/common/DateCalendarPopo
 import {
   MtopExtractedData,
   getCachedMtopData,
-  getCachedLicenseData,
   saveMtopScanData,
   getNextCorrectionRoute,
   type FaultyDocType,
@@ -207,19 +206,18 @@ export const DriverConfirmMtopInfo: React.FC = () => {
 
   const isEditMode = Boolean(state?.isEditMode);
   const cached = getCachedMtopData();
-  const cachedLicense = getCachedLicenseData();
   const initial: MtopExtractedData = state?.mtopExtracted || cached || {
     photoUrl: '',
-    operatorName: state?.driverName || '',
+    operatorName: '',
     franchiseNumber: '',
-    plateNumber: state?.extracted?.plateNumber || cachedLicense?.plateNumber || '',
+    plateNumber: '',
     chassisNumber: '',
     vehicleMake: '',
     motorNumber: '',
     yearModel: '',
     orNumber: '',
     expirationDate: '',
-    authorizedRoute: 'City of Calapan, Oriental Mindoro',
+    authorizedRoute: '',
     scannedAt: new Date().toISOString(),
   };
 

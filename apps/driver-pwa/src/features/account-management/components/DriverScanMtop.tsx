@@ -18,7 +18,6 @@ import {
   enhanceLicenseDocument,
   captureRawFrame,
 } from '../../../services/imageEnhancementService';
-import defaultMtopSample from '../../../../../../packages/shared/src/assets/images/webp/driver-mtop.webp';
 
 export const DriverScanMtop: React.FC = () => {
   const navigate = useNavigate();
@@ -219,9 +218,13 @@ export const DriverScanMtop: React.FC = () => {
       rawPhoto = processedPhoto;
 
       if (!processedPhoto) {
-        // Fallback sample MTOP photo if camera stream is unavailable in desktop preview mode
-        processedPhoto = defaultMtopSample;
-        rawPhoto = defaultMtopSample;
+        // no picture was taken: say so and stay on the camera; no sample permit stands in for it
+        setCameraError(
+          isTagalog
+            ? 'Pakipahintulutan ang access sa camera upang ma-scan ang iyong MTOP.'
+            : 'Please allow camera access to scan your MTOP.'
+        );
+        return;
       }
 
       // Stop camera stream cleanly

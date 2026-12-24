@@ -21,6 +21,7 @@ import { supabase } from "../../../services/supabaseClient";
 import { DriverFeedbackModal } from "../../feedback/components/DriverFeedbackModal";
 import { fetchDriverTrips } from "../../../services/driverApiService";
 import { fetchReportableTrips } from "../../../services/incidentService";
+import { fareRecordState, paymentWords } from "../../../utils/tripRecords";
 
 /** What the screen reads of a trip (the history passes the list's row; the full record comes from the database) */
 interface DriverTripView {
@@ -37,6 +38,8 @@ interface DriverTripView {
   date?: string;
   time?: string;
   createdAt?: string;
+  paymentStatus?: string;
+  paymentReceived?: boolean;
 }
 
 /** A line of a fact (the fare, the payment method) with its icon on the left and its value on the right */
@@ -91,13 +94,15 @@ export const DriverTripDetailPage: React.FC = () => {
   const passengerName = trip?.passengerName ?? "";
   const passengerPhone = trip?.passengerPhone ?? "";
   // The final fare the database wrote (Rule 6.2), else the estimate; exact centavos when components exist.
-  const fin = (trip as any)?.fareBreakdown?.final?.components;
+  // after an administrator's fare review the amount charged is the trip's own fare (the stored parts are the fare before the review)
+  const fin = (trip as any)?.fareBreakdown?.resolution ? null : (trip as any)?.fareBreakdown?.final?.components;
   const fareAmount = fin
     ? Math.max(Number((trip as any)?.fareBreakdown?.final?.minimum_fare) || 0, Number((fin.base + fin.distance).toFixed(2)))
     : (Number(trip?.fareAmount ?? 0) || 0);
   const tripMode = trip?.tripMode === "Shared Ride" ? "Shared Ride" : "Solo Trip";
   const lang = language === "tl" ? "tl" : "en";
   const tl = lang === "tl";
+  const record = fareRecordState({ status: trip?.status, paymentStatus: trip?.paymentStatus, paymentReceived: trip?.paymentReceived });
   // Whether the driver's incident flow lists this trip (the rule it already applies); unknown until it answers, and a failed answer does not hide the button
   const [reportable, setReportable] = useState<boolean | null>(null);
   useEffect(() => {
@@ -285,8 +290,19 @@ export const DriverTripDetailPage: React.FC = () => {
               <Divider sx={{ borderColor: "#EEF1F5" }} />
 
               <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
-                <FactRow icon={<PaidOutlinedIcon />} label={tl ? "Kabuuang nakolekta (gross)" : "Gross fare collected"} value={formatPeso(fareAmount)} />
-                <FactRow icon={<PaymentsOutlinedIcon />} label={tl ? "Paraan ng pagbayad" : "Payment method"} value="Cash" />
+                {record === "cancelled" ? (
+                  // a cancelled trip has no fare to record
+                  <FactRow icon={<PaidOutlinedIcon />} label={tl ? "Pamasahe" : "Fare"} value={tl ? "Wala (kinansela)" : "None (cancelled)"} />
+                ) : (
+                  <>
+                    <FactRow icon={<PaidOutlinedIcon />} label={record === "unfinished" ? (tl ? "Tinatayang pamasahe" : "Estimated fare") : tl ? "Naitalang pamasahe" : "Recorded fare"} value={formatPeso(fareAmount)} />
+                    <FactRow
+                      icon={<PaymentsOutlinedIcon />}
+                      label={tl ? "Bayad" : "Payment"}
+                      value={<Box component="span" sx={{ color: record === "not_collected" || record === "under_review" ? "#B45309" : "inherit" }}>{paymentWords(record, tl)}</Box>}
+                    />
+                  </>
+                )}
               </Box>
             </Paper>
 

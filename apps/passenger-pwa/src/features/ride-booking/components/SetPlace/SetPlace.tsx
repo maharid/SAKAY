@@ -17,7 +17,7 @@ import MyLocationIcon from "@mui/icons-material/MyLocation";
 import MapOutlinedIcon from "@mui/icons-material/MapOutlined";
 import HistoryIcon from "@mui/icons-material/History";
 import splashBg from "@sakay/shared/src/assets/images/webp/splash-bg.webp";
-import { PIN_ROAD_SEARCH_MAX_DISTANCE_M, TYPOGRAPHY_TOKENS, activateWithKeyboard, extendTapArea, offRoadMessage, snapToRoad } from "@sakay/shared";
+import { PIN_ROAD_SEARCH_MAX_DISTANCE_M, TYPOGRAPHY_TOKENS, activateWithKeyboard, extendTapArea, findRoadsideStop, isStillAtPlace, offRoadMessage, snapToRoad, stopAddress, type RoadsideStop } from "@sakay/shared";
 
 import type { PlaceSuggestion, RecentDestination } from "../../../../services/locationService";
 import {
@@ -44,6 +44,8 @@ const SetPlace: React.FC = () => {
   const { language } = useLanguage();
 
   const [mapPickerOpen, setMapPickerOpen] = useState<boolean>(false);
+  // A searched place whose roadside stop the passenger is checking on the map
+  const [placeCheck, setPlaceCheck] = useState<{ name: string; address?: string; lat: number; lng: number; stop: RoadsideStop } | null>(null);
 
   // SAKAY serves Calapan City only: a place outside it cannot be chosen, as a pickup or as a destination.
   const serviceArea = useServiceArea();
@@ -77,7 +79,8 @@ const SetPlace: React.FC = () => {
         if (parsed.address) return parsed.address;
       } catch {}
     }
-    return language === "tl" ? "Kasalukuyang Lokasyon" : "Current Location";
+    // no pickup yet: the box shows its placeholder, not a location the app does not have
+    return "";
   });
 
   const [dropoffText, setDropoffText] = useState<string>(() => {
@@ -94,6 +97,8 @@ const SetPlace: React.FC = () => {
 
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
+  // The text the results on screen answer. "No places found" is only true once it equals what is typed.
+  const [searchedQuery, setSearchedQuery] = useState<string | null>(null);
 
   const [recentDestinations, setRecentDestinations] = useState<RecentDestination[]>(() => getRecentDestinations());
 
@@ -108,61 +113,103 @@ const SetPlace: React.FC = () => {
 
   // Live debounced place search
   useEffect(() => {
+    let stale = false;
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
         const results = await searchPlaces(currentSearchQuery, userLat, userLng);
-        setSuggestions(results);
+        if (!stale) setSuggestions(results);
       } catch (err) {
         console.error("Search error:", err);
       } finally {
-        setLoading(false);
+        if (!stale) {
+          setSearchedQuery(currentSearchQuery);
+          setLoading(false);
+        }
       }
     }, 300);
 
-    return () => clearTimeout(timer);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
   }, [currentSearchQuery, userLat, userLng]);
 
   const handleSwap = () => {
-    const temp = pickupText;
-    setPickupText(dropoffText);
-    setDropoffText(temp);
+    // The trip is what New Trip reads back, so both stored places change over. There is nothing to swap until both are set.
+    const stored = (key: string) => {
+      try {
+        const place = JSON.parse(sessionStorage.getItem(key) || "null");
+        return place && place.address && place.lat ? place : null;
+      } catch {
+        return null;
+      }
+    };
+    const from = stored("trip_pickup");
+    const to = stored("trip_dropoff");
+    if (!from || !to) return;
+    sessionStorage.setItem("trip_pickup", JSON.stringify({ ...to, isCustom: true }));
+    sessionStorage.setItem("trip_dropoff", JSON.stringify({ ...from, isCustom: true }));
+    setPickupText(to.address);
+    setDropoffText(from.address);
   };
 
-  const handleSelectPlace = async (chosen: { name: string; address?: string; lat: number; lng: number }) => {
-    if (refuseIfOutside(activeTarget === "pickup" ? "pickup" : "destination", chosen.lat, chosen.lng)) return;
-    // Panel comment (D-P3): a place must have a road a tricycle can use near it. A search result (a river, the bay, a field) that does not is refused; one that does is
-    // booked at the road's own point, because a tricycle cannot drive into the building. The limit is wider than for a pin: a mall or a market sits back from its road.
-    const found = await snapToRoad(chosen.lat, chosen.lng, { maxDistanceM: PIN_ROAD_SEARCH_MAX_DISTANCE_M });
-    if (found.status === "off_road") {
-      setAreaError(offRoadMessage(language, found.distanceM));
-      return;
-    }
-    const place = found.status === "on_road" ? { ...chosen, lat: found.lat, lng: found.lng } : chosen;
+  /** Keeps the chosen point for the trip being booked (and among the recents), then goes back to the booking screen. */
+  const bookPlace = (place: { name: string; address?: string; lat: number; lng: number; street?: string | null }) => {
     saveRecentDestination({
       name: place.name,
       address: place.address || place.name,
       lat: place.lat,
       lng: place.lng,
+      street: place.street,
+      confirmed: true,
     });
     setRecentDestinations(getRecentDestinations());
 
-    const selectedObj = {
-      address: place.name,
-      lat: place.lat,
-      lng: place.lng,
-      isCustom: true,
-    };
+    const shown = stopAddress(place.name, place.street ?? null);
+    const selectedObj = { address: shown, lat: place.lat, lng: place.lng, isCustom: true };
 
     if (activeTarget === "pickup") {
-      setPickupText(place.name);
+      setPickupText(shown);
       sessionStorage.setItem("trip_pickup", JSON.stringify(selectedObj));
     } else {
-      setDropoffText(place.name);
+      setDropoffText(shown);
       sessionStorage.setItem("trip_dropoff", JSON.stringify(selectedObj));
     }
 
     navigate("/new-trip");
+  };
+
+  const handleSelectPlace = async (chosen: { name: string; address?: string; lat: number; lng: number; confirmed?: boolean; street?: string | null; isStreet?: boolean }) => {
+    if (refuseIfOutside(activeTarget === "pickup" ? "pickup" : "destination", chosen.lat, chosen.lng)) return;
+    // A point the passenger has already checked on the map is booked as it is.
+    if (chosen.confirmed) {
+      bookPlace(chosen);
+      return;
+    }
+    // Panel comment (D-P3): a place must have a road a tricycle can use near it. A result that does not (a river, the bay, a field) is refused.
+    // A search result is the CENTRE of a place (inside the mall, the school), so it is booked at a roadside stop, never at its centre (roadsideStop.ts).
+    if (chosen.isStreet) {
+      const onStreet = await snapToRoad(chosen.lat, chosen.lng, { maxDistanceM: PIN_ROAD_SEARCH_MAX_DISTANCE_M });
+      if (onStreet.status === "off_road") {
+        setAreaError(offRoadMessage(language, onStreet.distanceM));
+        return;
+      }
+      bookPlace(onStreet.status === "on_road" ? { ...chosen, lat: onStreet.lat, lng: onStreet.lng } : chosen);
+      return;
+    }
+    const stop = await findRoadsideStop(chosen.name, chosen.lat, chosen.lng);
+    if (stop.kind === "off_road") {
+      setAreaError(offRoadMessage(language, stop.distanceM));
+      return;
+    }
+    if (stop.kind === "verified") {
+      bookPlace({ ...chosen, lat: stop.lat, lng: stop.lng, street: stop.street });
+      return;
+    }
+    // The map cannot say where this place's entrance is: the passenger checks the stop before it is booked.
+    setPlaceCheck({ name: chosen.name, address: chosen.address, lat: chosen.lat, lng: chosen.lng, stop });
+    setMapPickerOpen(true);
   };
 
   const [locatingCurrent, setLocatingCurrent] = useState<boolean>(false);
@@ -209,24 +256,12 @@ const SetPlace: React.FC = () => {
       });
     } catch (err) {
       console.error("GPS Error:", err);
-      // Fallback to cached or default coordinates
-      const fallbackLat = userLat || DEFAULT_CALAPAN_CENTER.latitude;
-      const fallbackLng = userLng || DEFAULT_CALAPAN_CENTER.longitude;
-      const displayAddress = language === "tl" ? "Kasalukuyang Lokasyon" : "Current Location";
-      const selectedObj = {
-        address: displayAddress,
-        lat: fallbackLat,
-        lng: fallbackLng,
-        isCustom: target === "dropoff",
-      };
-
-      if (target === "pickup") {
-        sessionStorage.setItem("trip_pickup", JSON.stringify(selectedObj));
-      } else {
-        sessionStorage.setItem("trip_dropoff", JSON.stringify(selectedObj));
-      }
-
-      navigate("/new-trip");
+      // Without a position there is no place to set: stay here and say so, rather than booking from or to the city centre
+      setAreaError(
+        language === "tl"
+          ? "Hindi namin makuha ang iyong lokasyon. Hanapin ang lugar, o piliin ito sa mapa."
+          : "We couldn't read your location. Search for the place, or choose it on the map."
+      );
     } finally {
       setLocatingCurrent(false);
     }
@@ -654,7 +689,7 @@ const SetPlace: React.FC = () => {
       >
         {currentSearchQuery.trim().length >= 2 ? (
           /* Active Search Results */
-          loading ? (
+          loading || (suggestions.length === 0 && searchedQuery !== currentSearchQuery) ? (
             <Box sx={{ display: "flex", justifyContent: "center", padding: "32px" }}>
               <CircularProgress size={28} sx={{ color: "#FF6600" }} />
             </Box>
@@ -904,36 +939,25 @@ const SetPlace: React.FC = () => {
 
       {/* Map Location Picker Dialog Modal */}
       <MapLocationPicker
+        // a new map for each searched place, so it starts on that place's suggested stop
+        key={placeCheck ? `${placeCheck.stop.lat},${placeCheck.stop.lng}` : "free"}
         open={mapPickerOpen}
-        onClose={() => setMapPickerOpen(false)}
-        initialCoords={{ lat: userLat, lng: userLng }}
+        onClose={() => {
+          setMapPickerOpen(false);
+          setPlaceCheck(null);
+        }}
+        initialCoords={placeCheck ? { lat: placeCheck.stop.lat, lng: placeCheck.stop.lng } : { lat: userLat, lng: userLng }}
+        place={placeCheck ? { name: placeCheck.name, lat: placeCheck.lat, lng: placeCheck.lng, unsure: placeCheck.stop.kind !== "street" } : undefined}
         end={activeTarget === "pickup" ? "pickup" : "destination"}
         onConfirmLocation={(loc) => {
           if (refuseIfOutside(activeTarget === "pickup" ? "pickup" : "destination", loc.lat, loc.lng)) return;
-          saveRecentDestination({
-            name: loc.address,
-            address: loc.address,
-            lat: loc.lat,
-            lng: loc.lng,
-          });
-          setRecentDestinations(getRecentDestinations());
-
-          const selectedObj = {
-            address: loc.address,
-            lat: loc.lat,
-            lng: loc.lng,
-            isCustom: true,
-          };
-
-          if (activeTarget === "pickup") {
-            setPickupText(loc.address);
-            sessionStorage.setItem("trip_pickup", JSON.stringify(selectedObj));
-          } else {
-            setDropoffText(loc.address);
-            sessionStorage.setItem("trip_dropoff", JSON.stringify(selectedObj));
-          }
-
-          navigate("/new-trip");
+          // a pin still at the searched place keeps the place's name; moved away, it goes by its own address
+          const named = placeCheck && isStillAtPlace(placeCheck.lat, placeCheck.lng, loc.lat, loc.lng);
+          bookPlace(
+            named
+              ? { name: placeCheck.name, address: placeCheck.address, lat: loc.lat, lng: loc.lng, street: loc.street }
+              : { name: loc.address, address: loc.address, lat: loc.lat, lng: loc.lng }
+          );
         }}
       />
     </Box>

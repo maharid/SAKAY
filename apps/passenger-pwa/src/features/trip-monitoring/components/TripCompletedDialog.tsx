@@ -20,6 +20,8 @@ const TripCompletedDialog: React.FC<TripCompletedDialogProps> = ({ open, languag
   const tl = language === 'tl';
   const canReview = state?.earlyEnd?.kind === 'SAFETY' && !state.dispute;
   const dispute = state?.dispute ?? null;
+  // The dialog can open before the trip-end state is read again: an answer from before the completion still says "Unpaid", which is not true of this screen.
+  const paymentKnown = state !== null && (state.paymentStatus !== 'Unpaid' || Boolean(state.tripCompletedAt));
   return (
     <Dialog open={open} fullWidth maxWidth="xs" aria-labelledby="trip-completed-title" slotProps={{ paper: { sx: { borderRadius: '24px', m: 2, width: 'calc(100% - 32px)', p: { xs: 2.5, sm: 3 }, textAlign: 'center' } } }}>
       <Box sx={{ display: 'flex', justifyContent: 'center', mb: 1 }}>
@@ -29,7 +31,7 @@ const TripCompletedDialog: React.FC<TripCompletedDialogProps> = ({ open, languag
         {tl ? 'Nakumpleto na ang Biyahe!' : 'Trip Completed!'}
       </Typography>
       <Typography sx={{ fontSize: '30px', fontWeight: 700, lineHeight: 1.2, color: '#FF6600', fontVariantNumeric: 'tabular-nums' }}>{formatPeso(fare)}</Typography>
-      <Typography sx={{ fontSize: '13px', color: '#64748B', mb: 2 }}>{state ? describePayment(state, tl ? 'tl' : 'en') : tl ? 'Cash' : 'Cash'}</Typography>
+      <Typography sx={{ fontSize: '13px', color: '#64748B', mb: 2 }}>{paymentKnown ? describePayment(state, tl ? 'tl' : 'en') : 'Cash'}</Typography>
 
       {dispute && (
         <Box role="status" sx={{ p: '10px 12px', borderRadius: '12px', backgroundColor: '#FFFBEB', border: '1px solid #FCD34D', mb: 1.5, textAlign: 'left' }}>

@@ -13,7 +13,7 @@ import ListItemText from "@mui/material/ListItemText";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import MyLocationIcon from "@mui/icons-material/MyLocation";
-import { DialogCloseButton, PIN_ROAD_SEARCH_MAX_DISTANCE_M, estimatedFareFor, fetchFareQuote, formatPeso, offRoadMessage, snapToRoad } from "@sakay/shared";
+import { DialogCloseButton, PIN_ROAD_SEARCH_MAX_DISTANCE_M, estimatedFareFor, fetchFareQuote, findRoadsideStop, formatPeso, isStillAtPlace, offRoadMessage, snapToRoad, stopAddress, type RoadsideStop } from "@sakay/shared";
 
 import { supabase } from "../../../../services/supabaseClient";
 import { changeBookingPickup, describePickupRefusal } from "../../../../services/dispatchService";
@@ -26,6 +26,7 @@ import {
 } from "../../../../services/locationService";
 import { isOutsideServiceArea, outsideServiceAreaMessage, type ServiceArea } from "../../../../services/serviceAreaService";
 import type { Language } from "../../../../utils/LanguageContext";
+import MapLocationPicker from "../Dashboard/MapLocationPicker";
 
 interface ChangePickupDialogProps {
   open: boolean;
@@ -44,6 +45,8 @@ interface ChangePickupDialogProps {
 }
 
 type Place = { address: string; lat: number; lng: number };
+/** A searched place (it has a name, and its point is its centre) or a point the person is standing at */
+type Picked = Place & { name?: string };
 type Prep = "idle" | "loading" | "ready" | "error";
 
 const FONT = "Poppins, sans-serif";
@@ -76,6 +79,8 @@ const ChangePickupDialog: React.FC<ChangePickupDialogProps> = ({
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
   const requestRef = useRef(0);
+  // A searched place with no sure stop: the passenger checks the pin on the map before it is used
+  const [check, setCheck] = useState<{ name: string; stop: RoadsideStop; lat: number; lng: number } | null>(null);
 
   // Start clean every time the dialog opens
   useEffect(() => {
@@ -88,6 +93,7 @@ const ChangePickupDialog: React.FC<ChangePickupDialogProps> = ({
     setNewFare(null);
     setMessage("");
     setSaving(false);
+    setCheck(null);
   }, [open]);
 
   // Suggestions while the passenger types (the place search service handles recent and curated places too)
@@ -112,8 +118,8 @@ const ChangePickupDialog: React.FC<ChangePickupDialogProps> = ({
   }, [query, open, place]);
 
   // The route from the new pickup to the destination, then the database's quote for it
-  const prepare = async (picked: Place) => {
-    let chosen = picked;
+  const prepare = async (picked: Picked) => {
+    let chosen: Place = { address: picked.address, lat: picked.lat, lng: picked.lng };
     setPlace(chosen);
     setSuggestions([]);
     setMessage("");
@@ -125,15 +131,38 @@ const ChangePickupDialog: React.FC<ChangePickupDialogProps> = ({
       return;
     }
     // Panel comment (D-P3): the new pickup must have a road a tricycle can use near it, and is booked at that road's point
-    const found = await snapToRoad(chosen.lat, chosen.lng, { maxDistanceM: PIN_ROAD_SEARCH_MAX_DISTANCE_M });
-    if (found.status === "off_road") {
+    // A searched place is booked at a roadside stop, never at its centre (roadsideStop.ts)
+    const stop = picked.name ? await findRoadsideStop(picked.name, chosen.lat, chosen.lng) : null;
+    const found = stop ? null : await snapToRoad(chosen.lat, chosen.lng, { maxDistanceM: PIN_ROAD_SEARCH_MAX_DISTANCE_M });
+    if (stop?.kind === "off_road" || found?.status === "off_road") {
       setPrep("error");
-      setMessage(offRoadMessage(language, found.distanceM));
+      setMessage(offRoadMessage(language, (stop ?? found)?.distanceM ?? null));
       return;
     }
-    if (found.status === "on_road") {
+    if (stop && picked.name) {
+      if (stop.kind !== "verified") {
+        setPlace(null);
+        setCheck({ name: picked.name, stop, lat: picked.lat, lng: picked.lng });
+        return;
+      }
+      chosen = { address: stopAddress(picked.name, stop.street), lat: stop.lat, lng: stop.lng };
+    } else if (found?.status === "on_road") {
       chosen = { ...chosen, lat: found.lat, lng: found.lng };
-      setPlace(chosen);
+    }
+    await quoteFor(chosen);
+  };
+
+  // The pickup is settled: its road route to the destination, and the database's fare for it
+  const quoteFor = async (chosen: Place) => {
+    setPlace(chosen);
+    setSuggestions([]);
+    setMessage("");
+    setNewFare(null);
+    setDistanceKm(null);
+    if (isOutsideServiceArea(serviceArea, chosen.lat, chosen.lng)) {
+      setPrep("error");
+      setMessage(outsideServiceAreaMessage(language, "pickup"));
+      return;
     }
     setPrep("loading");
     try {
@@ -204,7 +233,7 @@ const ChangePickupDialog: React.FC<ChangePickupDialogProps> = ({
             </Button>
             <List dense disablePadding>
               {suggestions.map((s) => (
-                <ListItemButton key={s.id} onClick={() => prepare({ address: s.address || s.name, lat: s.lat, lng: s.lng })} sx={{ borderRadius: "10px" }}>
+                <ListItemButton key={s.id} onClick={() => prepare(s.confirmed ? { address: stopAddress(s.name, s.street ?? null), lat: s.lat, lng: s.lng } : { address: s.address || s.name, lat: s.lat, lng: s.lng, name: s.isStreet ? undefined : s.name })} sx={{ borderRadius: "10px" }}>
                   <ListItemText primary={s.name} secondary={s.address} slotProps={{ primary: { sx: { fontSize: 14, fontWeight: 600 } }, secondary: { noWrap: true, sx: { fontSize: 12 } } }} />
                 </ListItemButton>
               ))}
@@ -260,6 +289,19 @@ const ChangePickupDialog: React.FC<ChangePickupDialogProps> = ({
           {saving ? <CircularProgress size={20} color="inherit" /> : tl ? "Kumpirmahin ang pickup" : "Confirm new pickup"}
         </Button>
       </DialogActions>
+      {check && (
+        <MapLocationPicker
+          key={`${check.stop.lat},${check.stop.lng}`}
+          open
+          end="pickup"
+          initialCoords={{ lat: check.stop.lat, lng: check.stop.lng }}
+          place={{ name: check.name, lat: check.lat, lng: check.lng, unsure: check.stop.kind !== "street" }}
+          onClose={() => setCheck(null)}
+          onConfirmLocation={(spot) =>
+            void quoteFor({ address: isStillAtPlace(check.lat, check.lng, spot.lat, spot.lng) ? stopAddress(check.name, spot.street) : spot.address, lat: spot.lat, lng: spot.lng })
+          }
+        />
+      )}
     </Dialog>
   );
 };

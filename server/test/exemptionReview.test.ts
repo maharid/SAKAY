@@ -39,7 +39,7 @@ describe('what must be filled in before a decision is sent', () => {
     assert.equal(decisionProblem('PARTIAL', 'part of it', 1, 2), null);
     assert.equal(decisionProblem('PARTIAL', 'part of it', 2, 3), null);
     for (const points of [0, 3, 2.5, -1, null, Number.NaN]) assert.notEqual(decisionProblem('PARTIAL', 'part of it', points as number | null, 3), null, String(points));
-    assert.match(decisionProblem('PARTIAL', 'part of it', 1, 1) ?? '', /one point/, 'a one-point strike cannot be split');
+    assert.match(decisionProblem('PARTIAL', 'part of it', 1, 1) ?? '', /single strike/, 'a one-point strike cannot be split');
   });
 });
 
@@ -60,7 +60,8 @@ describe('reading the database\'s rows', () => {
   it('joins the strike, the catalog description and the right person (a passenger and a driver may share an id string)', () => {
     const [r] = mapAppealRows({ requests: [request()], ...lookup }, NOW);
     assert.equal(r.subjectName, 'Pax One');
-    assert.equal(r.violation, 'Did not show up at the pickup (Rule 10.4)', 'the plain name every app uses, with the rule for the administrator');
+    assert.equal(r.violation, 'Did not show up at the pickup', 'the plain name every app uses, without a rule number');
+    assert.equal(r.violationDetail, 'The passenger did not show up at the pickup. The driver reported it and the system checked that the driver was there.');
     assert.deepEqual([r.pointsActive, r.pointsIssued, r.strikeStatus], [2, 2, 'ACTIVE']);
     const [d] = mapAppealRows({ requests: [request({ subject_type: 'driver' })], ...lookup }, NOW);
     assert.equal(d.subjectName, 'A Driver With The Same Id');

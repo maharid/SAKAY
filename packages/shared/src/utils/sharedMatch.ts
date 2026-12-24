@@ -157,14 +157,14 @@ export function parseSharedRequest(data: unknown): SharedRequestView | null {
   };
 }
 
-/** The driver's open Additional Shared Passenger Request, or null (none, or it could not be read). */
-export async function fetchMySharedRequest(client: RpcCapableClient): Promise<SharedRequestView | null> {
+/** The driver's open Additional Shared Passenger Request, null when there is none, undefined when it could not be read (nothing is known then). */
+export async function fetchMySharedRequest(client: RpcCapableClient): Promise<SharedRequestView | null | undefined> {
   try {
     const { data, error } = await client.rpc('get_my_shared_request', {});
-    if (error) return null;
+    if (error) return undefined;
     return parseSharedRequest(data);
   } catch {
-    return null;
+    return undefined;
   }
 }
 

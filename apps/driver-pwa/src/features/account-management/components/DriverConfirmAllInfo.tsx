@@ -139,15 +139,15 @@ export const DriverConfirmAllInfo: React.FC = () => {
 
   const mtopData: MtopExtractedData = state?.mtopExtracted || cachedMtop || {
     photoUrl: '',
-    operatorName: licenseData.fullName || 'Juan Dela Cruz',
-    franchiseNumber: 'N03-12-123456',
-    plateNumber: 'ABC 123',
-    chassisNumber: 'AB1CDEFGHIJK23456',
-    vehicleMake: 'Yamaha',
-    motorNumber: 'A1B2345678',
-    orNumber: '1234567',
-    expirationDate: '2027-01-01',
-    authorizedRoute: 'Calapan City, Oriental Mindoro',
+    operatorName: '',
+    franchiseNumber: '',
+    plateNumber: '',
+    chassisNumber: '',
+    vehicleMake: '',
+    motorNumber: '',
+    orNumber: '',
+    expirationDate: '',
+    authorizedRoute: '',
     scannedAt: new Date().toISOString(),
   };
 

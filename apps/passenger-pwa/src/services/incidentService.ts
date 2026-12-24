@@ -12,7 +12,7 @@
 
 import { supabase } from './supabaseClient';
 import { getLocalizedError } from './passengerApiService';
-import { signIncidentEvidence, uploadIncidentEvidenceFiles, INCIDENT_EVIDENCE_MAX_BYTES, BOOKING_OPEN_STATUSES } from '@sakay/shared';
+import { signIncidentEvidence, uploadIncidentEvidenceFiles, formatShortBookingId, INCIDENT_EVIDENCE_MAX_BYTES, BOOKING_OPEN_STATUSES } from '@sakay/shared';
 import type { IncidentEvidenceFile } from '@sakay/shared';
 
 export { INCIDENT_EVIDENCE_MAX_BYTES };
@@ -28,6 +28,12 @@ export interface IncidentReportItem {
   description: string;
   status: IncidentReportStatus;
   submittedAt: string;
+  /** The trip's booking number, attached by the report itself */
+  tripId?: string;
+  /** Date and time the report was filed (Manila) */
+  filedAt: string;
+  /** The driver of that trip with TODA and plate; read for the report's own page only */
+  driver?: string;
   officialResponse?: string;
   cancellationReason?: string;
   /** storage paths in the evidence bucket */
@@ -50,6 +56,7 @@ export interface ReportableTrip {
 
 interface IncidentRow {
   incident_id: string;
+  booking_id?: string | null;
   category: string;
   description: string;
   status: string;
@@ -62,10 +69,13 @@ interface IncidentRow {
 }
 
 const INCIDENT_COLUMNS =
-  'incident_id, category, description, status, created_at, resolution, resolution_notes, cancellation_reason, evidence_paths, booking:booking_id(pickup_address, dropoff_address)';
+  'incident_id, booking_id, category, description, status, created_at, resolution, resolution_notes, cancellation_reason, evidence_paths, booking:booking_id(pickup_address, dropoff_address)';
 
 const formatDate = (iso: string): string =>
   new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila' });
+
+const formatDateTime = (iso: string): string =>
+  new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' });
 
 /** The database keeps the review vocabulary of the TODA and LGU portals; the passenger sees four plain states. */
 export function toReportStatus(dbStatus: string): IncidentReportStatus {
@@ -92,6 +102,8 @@ function toItem(row: IncidentRow): IncidentReportItem {
     description: row.description,
     status: toReportStatus(row.status),
     submittedAt: formatDate(row.created_at),
+    tripId: row.booking_id ? formatShortBookingId(row.booking_id) : undefined,
+    filedAt: formatDateTime(row.created_at),
     officialResponse: row.resolution_notes || row.resolution || undefined,
     cancellationReason: row.cancellation_reason || undefined,
     evidencePaths: row.evidence_paths ?? [],
@@ -144,20 +156,31 @@ export async function submitIncidentReport(input: {
   return { incidentId: data.incident_id as string };
 }
 
-/** All of the signed-in passenger's reports, newest first (the database only returns their own). */
+/** The reports the signed-in passenger filed, newest first. A driver's report about them is not theirs to read (20261224000001). */
 export async function fetchMyIncidentReports(): Promise<IncidentReportItem[]> {
   const { data, error } = await supabase
     .from('incident_report')
     .select(INCIDENT_COLUMNS)
+    .eq('reported_by', 'Passenger')
     .order('created_at', { ascending: false });
   if (error) throw new Error(error.message);
   return ((data ?? []) as unknown as IncidentRow[]).map(toItem);
 }
 
 export async function fetchMyIncidentReport(incidentId: string): Promise<IncidentReportItem | null> {
-  const { data, error } = await supabase.from('incident_report').select(INCIDENT_COLUMNS).eq('incident_id', incidentId).maybeSingle();
+  const { data, error } = await supabase.from('incident_report').select(INCIDENT_COLUMNS).eq('reported_by', 'Passenger').eq('incident_id', incidentId).maybeSingle();
   if (error) throw new Error(error.message);
-  return data ? toItem(data as unknown as IncidentRow) : null;
+  if (!data) return null;
+  const row = data as unknown as IncidentRow;
+  return { ...toItem(row), driver: row.booking_id ? await tripDriver(row.booking_id) : undefined };
+}
+
+/** "Name · TODA · Plate" of the trip's driver, as the database gives it to that booking's passenger; undefined when it cannot be read. */
+async function tripDriver(bookingId: string): Promise<string | undefined> {
+  const { data } = await supabase.rpc('get_assigned_driver_details', { p_booking_id: bookingId });
+  const driver = (Array.isArray(data) ? data[0] : data) as { full_name?: string; toda_name?: string; plate_number?: string } | null | undefined;
+  if (!driver?.full_name) return undefined;
+  return [driver.full_name, driver.toda_name, driver.plate_number].filter(Boolean).join(' · ');
 }
 
 /** Withdraws a report that nobody has started reviewing. Throws when it is already being reviewed. */
@@ -166,6 +189,7 @@ export async function withdrawIncidentReport(incidentId: string, reason: string)
     .from('incident_report')
     .update({ status: 'Cancelled', cancellation_reason: reason.trim() })
     .eq('incident_id', incidentId)
+    .eq('reported_by', 'Passenger')
     .eq('status', 'Pending')
     .select('incident_id');
   if (error) throw new Error(error.message);

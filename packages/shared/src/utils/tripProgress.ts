@@ -6,10 +6,10 @@
  * scripts/db-tests/batch6/config-drift.js keeps the constants in policyConfig.ts equal to the database's.
  *
  * While the trip is in progress the value is between FLOOR and CAP (5 - 95). 100% belongs to a trip that has arrived (the status
- * 'Arrived at Destination'), never to a position: the destination pin can sit inside an establishment the tricycle cannot enter.
+ * 'Arrived at Destination'), never to a position. The figure is for the bar: when a trip may be ENDED is a distance rule (TRIP_FINISH_RADIUS_METERS, Rule 13.2).
  */
 import {
-  TRIP_FINISH_MIN_PROGRESS_PERCENT,
+  TRIP_FINISH_RADIUS_METERS,
   TRIP_PROGRESS_CAP_PERCENT,
   TRIP_PROGRESS_FLOOR_PERCENT,
   TRIP_PROGRESS_NEAR_DESTINATION_METERS,
@@ -58,16 +58,12 @@ export function calculateTripProgressFromPositions(pickup: LatLng, dropoff: LatL
   });
 }
 
-/** The driver may finish the trip from this progress up. The comparison is inclusive and on the whole-percent value (as the database does). */
-export function isTripFinishable(progressPercent: number | null | undefined): boolean {
-  return typeof progressPercent === 'number' && Number.isFinite(progressPercent) && progressPercent >= TRIP_FINISH_MIN_PROGRESS_PERCENT;
-}
-
 /** The progress as the database holds it (get_trip_progress): the figure the driver's finish is checked against. */
 export interface ServerTripProgress {
   /** null: the database has no usable fix of the trip yet */
   progressPercent: number | null;
-  minFinishPercent: number;
+  /** the driver may end the trip from within this many metres of the destination */
+  finishRadiusM: number;
   canFinish: boolean;
 }
 
@@ -79,12 +75,12 @@ export interface ServerTripProgress {
 export async function fetchServerTripProgress(client: RpcCapableClient, bookingId: string): Promise<ServerTripProgress | null> {
   try {
     const { data, error } = await client.rpc('get_trip_progress', { p_booking_id: bookingId });
-    const row = data as { success?: boolean; progress_pct?: number | null; min_finish_pct?: number; can_finish?: boolean } | null;
+    const row = data as { success?: boolean; progress_pct?: number | null; finish_radius_m?: number; can_finish?: boolean } | null;
     if (error || !row || row.success === false) return null;
     const pct = row.progress_pct === null || row.progress_pct === undefined ? null : Number(row.progress_pct);
     return {
       progressPercent: pct !== null && Number.isFinite(pct) ? pct : null,
-      minFinishPercent: Number(row.min_finish_pct ?? TRIP_FINISH_MIN_PROGRESS_PERCENT),
+      finishRadiusM: Number(row.finish_radius_m ?? TRIP_FINISH_RADIUS_METERS),
       canFinish: Boolean(row.can_finish),
     };
   } catch {

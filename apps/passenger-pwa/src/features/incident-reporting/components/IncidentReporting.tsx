@@ -105,7 +105,7 @@ const FloatingSelect: React.FC<FloatingSelectProps> = ({ label, value, onChange,
             }}
           >
             {options.map((opt) => (
-              <MenuItem key={opt.value} value={opt.value} sx={{ fontSize: '13px', fontFamily: 'Poppins, sans-serif' }}>
+              <MenuItem key={opt.value} value={opt.value} sx={{ fontSize: '13px', fontFamily: 'Poppins, sans-serif', whiteSpace: 'normal' }}>
                 {opt.label}
               </MenuItem>
             ))}

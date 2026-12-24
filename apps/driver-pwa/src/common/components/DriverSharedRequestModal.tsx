@@ -19,6 +19,7 @@ import { useDriverSession } from '../../contexts/DriverSessionContext';
 import { useLanguage } from '../../utils/LanguageContext';
 import { SakayToast } from './SakayToast';
 import { BookingRequestDialog, type RequestStat } from './BookingRequestDialog';
+import { offerClosedReason, offerClosedText } from '../../utils/offerClosed';
 
 /** How often the app asks whether a shared-passenger request is waiting (the table is the database's: a driver cannot subscribe to it, so this is the poll) */
 const POLL_MS = 3000;
@@ -109,14 +110,21 @@ export const DriverSharedRequestModal: React.FC = () => {
     if (!matchId || settledIds.current.includes(matchId)) return;
     settledIds.current = [...settledIds.current.slice(-19), matchId];
   };
+  // what the card's countdown showed last, and the language, for the notice of a request that leaves without an answer
+  const secondsLeftRef = useRef(0);
+  const languageRef = useRef<'tl' | 'en'>('en');
+  languageRef.current = tl ? 'tl' : 'en';
   // the alert function is recreated by the session on every render: it is read through a ref, so the poll below is not restarted by it
   const alertRef = useRef(playIncomingAlert);
   alertRef.current = playIncomingAlert;
 
   const read = useCallback(async () => {
     const found = await fetchMySharedRequest(supabase);
+    if (found === undefined) return;      // the read failed: a card that is up stays (its countdown still ends it)
     if (!found) {
       if (currentId.current) {
+        // taken back while it was on the screen and not by the driver's own answer: say so
+        if (!settledIds.current.includes(currentId.current)) setToast(offerClosedText(offerClosedReason(secondsLeftRef.current), languageRef.current));
         currentId.current = null;
         setRequest(null);
       }
@@ -128,6 +136,7 @@ export const DriverSharedRequestModal: React.FC = () => {
     setRequest(found);
     setReceivedAt(monotonicNow());
     setNotice('');
+    setToast('');
     alertRef.current();
   }, []);
 
@@ -172,9 +181,11 @@ export const DriverSharedRequestModal: React.FC = () => {
   }, [quoteMatchId, quoteDistanceKm, quoteParty]);
 
   const secondsLeft = request ? Math.max(0, Math.round(request.secondsRemaining - (monotonicNow() - receivedAt) / 1000)) : 0;
+  if (request) secondsLeftRef.current = secondsLeft;
   useEffect(() => {
-    // at zero the request simply leaves this screen (the database closes it as a timeout: no strike)
+    // at zero the request leaves this screen with a notice (the database closes it as a timeout: no strike)
     if (request && secondsLeft <= 0) {
+      if (!settledIds.current.includes(request.matchId)) setToast(offerClosedText('expired', languageRef.current));
       settle(request.matchId);
       currentId.current = null;
       setRequest(null);
@@ -189,10 +200,14 @@ export const DriverSharedRequestModal: React.FC = () => {
     const result = await respondSharedRequest(supabase, request.matchId, accept);
     setBusy(false);
     if (!result.ok) {
-      setNotice(answerErrorText(result.code, result.error, tl));
+      const message = answerErrorText(result.code, result.error, tl);
       if (result.code && result.code !== 'NETWORK') {
+        // the request is gone: its card goes, so the reason is said outside it
+        setToast(message);
         currentId.current = null;
         setRequest(null);
+      } else {
+        setNotice(message);
       }
       return;
     }

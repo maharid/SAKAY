@@ -424,6 +424,25 @@ export function useDriverPresenceEngine(driverId: string | null, onSessionSupers
     return OK;
   }, [applyResult]);
 
+  /** The location notice's "Try again": read the position afresh and send it now, instead of waiting for the next heartbeat. */
+  const retryLocation = useCallback(async () => {
+    if (!driverId) return;
+    try {
+      const coords = await getCurrentDevicePosition();
+      fixRef.current = coords;
+      setFix(coords);
+    } catch {
+      // no position: the heartbeat below still says whether the server can be reached
+    }
+    const res = await sendHeartbeat(toFix(fixRef.current));
+    if (res.error_code === 'ERR_SESSION_SUPERSEDED') {
+      handleSuperseded();
+      return;
+    }
+    applyResult(res);
+    setLocationWatch((previous) => watchLocationAnswer(previous, res, fixRef.current?.accuracy ?? null));
+  }, [driverId, applyResult, handleSuperseded]);
+
   /** Called after the driver grants location in the app's own prompt. */
   const enableLocation = useCallback(() => {
     setLocationEnabled(true);
@@ -452,6 +471,7 @@ export function useDriverPresenceEngine(driverId: string | null, onSessionSupers
     enableLocation,
     locationReauthRequired,
     locationIssue: locationWatch.issue,
+    retryLocation,
     sessionMissing,
     offlineNotice,
     dismissOfflineNotice,

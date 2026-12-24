@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Typography,
   Button,
@@ -18,6 +18,8 @@ import { useLanguage } from '../../utils/LanguageContext';
 import { useDriverSession } from '../../contexts/DriverSessionContext';
 import { DISPATCH_DECLINE_REASONS, DRIVER_OFFER_TIMEOUT_SECONDS, TYPOGRAPHY_TOKENS, formatDistance, type DispatchDeclineReason } from '@sakay/shared';
 import { BookingRequestDialog, type RequestStat } from './BookingRequestDialog';
+import { SakayToast } from './SakayToast';
+import { offerClosedText } from '../../utils/offerClosed';
 
 // Rule 7.9: the reasons a driver may give for declining. The database accepts exactly these (the drift test checks the list).
 const DECLINE_LABELS: Record<DispatchDeclineReason, { tl: string; en: string }> = {
@@ -62,6 +64,9 @@ export const DriverIncomingRequestModal: React.FC = () => {
     offerInfo,
     handleDeclineRequest,
     refreshPresence,
+    offerClosed,
+    dismissOfferClosed,
+    setOfferAnswering,
   } = useDriverSession();
 
   const [accepting, setAccepting] = useState(false);
@@ -70,10 +75,20 @@ export const DriverIncomingRequestModal: React.FC = () => {
   const [declining, setDeclining] = useState(false);
   const [notice, setNotice] = useState<string>('');
 
+  // The reason list and the messages belong to one request: without this, a request that ran out while the list was open left the list
+  // open for the next one.
+  useEffect(() => {
+    setDeclineOpen(false);
+    setDeclineReason('');
+    if (currentAttemptId) setNotice('');
+  }, [currentAttemptId]);
+
   const handleAcceptRequest = async () => {
     if (!incomingRequest || !currentAttemptId || accepting) return;
     setAccepting(true);
     setNotice('');
+    setOfferAnswering(currentAttemptId);
+    let cardStays = true;
     try {
       // One atomic call: the database checks that the offer is this driver's, still open and not expired, that the booking is still free and
       // that the driver may take it, and assigns it. Two drivers can never both get it.
@@ -84,6 +99,7 @@ export const DriverIncomingRequestModal: React.FC = () => {
         const message = acceptErrorText(result?.error_code, result?.error || error?.message || 'The booking could not be accepted.', language as 'tl' | 'en');
         if (result?.error_code && result.error_code !== 'ERR_NOT_ONLINE') {
           // The offer is gone for good (ran out, taken, cancelled): say so and leave it.
+          cardStays = false;
           setIncomingRequest(null);
         }
         setNotice(message);
@@ -92,6 +108,7 @@ export const DriverIncomingRequestModal: React.FC = () => {
       }
 
       const activeId = result.booking_id || incomingRequest.booking_id;
+      cardStays = false;
       setIncomingRequest(null);
       // A booking is now open: the presence publisher switches to the 5 s trip interval (Rule 17.1).
       refreshPresence();
@@ -102,6 +119,7 @@ export const DriverIncomingRequestModal: React.FC = () => {
       console.warn('[DriverIncomingRequestModal] accept_booking_offer failed:', err);
       setNotice(language === 'tl' ? 'Hindi maabot ang server. Pakisubukang muli.' : 'The server could not be reached. Please try again.');
     } finally {
+      if (cardStays) setOfferAnswering(null);
       setAccepting(false);
     }
   };
@@ -120,7 +138,21 @@ export const DriverIncomingRequestModal: React.FC = () => {
     }
   };
 
-  if (!incomingRequest) return null;
+  // A request that is gone takes its card with it, so what happened is said outside the card
+  const goneMessage = incomingRequest ? '' : notice || (offerClosed ? offerClosedText(offerClosed, language as 'tl' | 'en') : '');
+  const goneToast = (
+    <SakayToast
+      message={goneMessage || null}
+      severity="warning"
+      autoHideDuration={6000}
+      onClose={() => {
+        setNotice('');
+        dismissOfferClosed();
+      }}
+    />
+  );
+
+  if (!incomingRequest) return goneToast;
 
   const etaMinutes = offerInfo?.etaSeconds != null ? Math.max(1, Math.ceil(offerInfo.etaSeconds / 60)) : null;
 
@@ -144,6 +176,7 @@ export const DriverIncomingRequestModal: React.FC = () => {
 
   return (
     <>
+      {goneToast}
       {/* The card is shared with the Additional Shared Passenger Request, so the two always look alike */}
       <BookingRequestDialog
         open={Boolean(incomingRequest) && !declineOpen}

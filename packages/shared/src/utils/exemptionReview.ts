@@ -7,7 +7,8 @@
  */
 
 export type ExemptionOutcome = 'FULL' | 'PARTIAL' | 'DENIED';
-import { violationTitle } from './violationLabels';
+import { violationExplanation, violationTitle } from './violationLabels';
+import { stripRuleReferences } from './notificationLocalization';
 
 export type AppealSubjectType = 'passenger' | 'driver';
 
@@ -47,9 +48,9 @@ export function decisionProblem(outcome: ExemptionOutcome | null, reason: string
   if (!outcome) return 'Choose the outcome of the review.';
   if (reason.trim().length < MIN_DECISION_REASON_LENGTH) return 'Write the reason for the decision: it is kept in the audit log and shown to the person.';
   if (outcome === 'PARTIAL') {
-    if (pointsActive < 2) return 'A strike of one point can only be waived in full or denied.';
+    if (pointsActive < 2) return 'A single strike can only be waived in full or denied.';
     if (pointsToWaive === null || !Number.isInteger(pointsToWaive) || pointsToWaive < 1 || pointsToWaive >= pointsActive) {
-      return `Choose how many points to waive: from 1 to ${pointsActive - 1}.`;
+      return `Choose how many strikes to remove: from 1 to ${pointsActive - 1}.`;
     }
   }
   return null;
@@ -63,8 +64,10 @@ export interface AppealRecord {
   subjectId: string;
   subjectName: string;
   strikeId: string;
-  /** "Late cancellation (Rule 12.2)" */
+  /** The plain name of the violation, e.g. "Cancelled after a driver was assigned" */
   violation: string;
+  /** What that violation means, in one plain sentence */
+  violationDetail: string;
   strikeStatus: string;
   pointsActive: number;
   pointsIssued: number;
@@ -86,6 +89,9 @@ export interface AppealRecord {
   decisionReason: string | null;
   pointsWaived: number | null;
 }
+
+/** A stored sentence without its rule references, including a bare "(25.5)". */
+export const withoutRuleNumbers = (text: string): string => stripRuleReferences(text).replace(/\s*\(\d{1,2}\.\d{1,2}(?:\s*[,/&-]\s*\d{1,2}\.\d{1,2})*\)/g, '');
 
 export const isPendingAppeal = (status: string): boolean => status === 'Pending TODA Review' || status === 'Pending LGU Review';
 
@@ -120,8 +126,9 @@ export function mapAppealRows(
       subjectId: String(r.subject_id),
       subjectName: nameOf.get(`${type}:${String(r.subject_id)}`) ?? 'Account no longer on record',
       strikeId: String(r.strike_id),
-      // the plain name every app uses (violationLabels), with the rule for the administrator
-      violation: strike ? `${violationTitle(String(strike.violation_code), described.get(String(strike.violation_code)) ?? String(strike.violation_code), 'en')}${strike.source_rule ? ` (${String(strike.source_rule)})` : ''}` : 'Strike',
+      // the plain name every app uses (violationLabels) and what it means: rule numbers say nothing to the person reading the screen
+      violation: strike ? violationTitle(String(strike.violation_code), described.get(String(strike.violation_code)) ?? String(strike.violation_code), 'en') : 'Strike',
+      violationDetail: strike ? violationExplanation(String(strike.violation_code), described.get(String(strike.violation_code))) : '',
       strikeStatus: strike ? String(strike.status) : '',
       pointsActive: strike ? Number(strike.points_active ?? 0) : 0,
       pointsIssued: strike ? Number(strike.points_issued ?? 0) : 0,
@@ -133,7 +140,7 @@ export function mapAppealRows(
       requestedAt: String(r.requested_at),
       decisionDueAt: due,
       overdue: isPendingAppeal(status) && due !== null && Date.parse(due) < nowMs,
-      escalationReason: r.escalation_reason ? String(r.escalation_reason) : null,
+      escalationReason: r.escalation_reason ? withoutRuleNumbers(String(r.escalation_reason)) : null,
       autoDenied: Boolean(r.auto_denied),
       decidedAt: r.decided_at ? String(r.decided_at) : null,
       decisionReason: r.decision_reason ? String(r.decision_reason) : null,

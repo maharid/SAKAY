@@ -31,6 +31,8 @@ import BookingCancelledDialog from '../../../common/components/BookingCancelledD
 import { useAssignedBookingClocks } from '../../../hooks/useAssignedBookingClocks';
 import EnRouteNotices from '../../trip-management/components/EnRouteNotices';
 import { DriverLocationNotice } from '../../../common/components/DriverPresenceNotices';
+import { RouteUnavailableNotice } from '../../../common/components/RouteUnavailableNotice';
+import { useDriverRouteInfo } from '../../../hooks/useDriverRouteInfo';
 import { arrivalZoneHint, arrivalZoneStatus } from '../../../utils/arrivalHint';
 import { usePickupZone } from '../../../hooks/usePickupZone';
 import { useSharedTrip } from '../../../hooks/useSharedTrip';
@@ -61,7 +63,8 @@ const toCoordinate = (value: unknown): number | null => {
 
 export const DriverNavigation: React.FC = () => {
   const { language } = useLanguage();
-  const { profile, setProfile, liveFix, locationIssue, refreshPresence } = useDriverSession();
+  const { profile, setProfile, liveFix, locationIssue, refreshPresence, retryLocation } = useDriverSession();
+  const routeInfo = useDriverRouteInfo();
   const profileRef = useRef(profile);
   profileRef.current = profile;
   const navigate = useNavigate();
@@ -239,6 +242,12 @@ export const DriverNavigation: React.FC = () => {
   const zone = usePickupZone(liveFix, pickup);
   const pickupDistanceKm = pickup ? calculateDistanceKm(driverLocation.lat, driverLocation.lng, pickup.lat, pickup.lng) : null;
   const etaMinutes = pickupDistanceKm !== null ? Math.max(1, Math.round((pickupDistanceKm / 20) * 60)) : null;
+  // The time and distance of the road that is drawn. Within 50 m the live straight line is truer than a road asked for some metres back.
+  const route = routeInfo.info?.stop === 'pickup' ? routeInfo.info : null;
+  const byRoad = route && pickupDistanceKm !== null && pickupDistanceKm > 0.05 ? route : null;
+  const shownMinutes = byRoad ? byRoad.durationMin : etaMinutes;
+  const shownKm = byRoad ? byRoad.distanceKm : pickupDistanceKm;
+  const timeIsEstimate = !route || route.estimated;
   const tl = language === 'tl';
   const passengerCount = booking?.passenger_count || 1;
   // The same facts the passenger's trip panel shows for this trip (pickup, destination, ride type, estimate, who), collapsed until asked for
@@ -294,6 +303,8 @@ export const DriverNavigation: React.FC = () => {
         insets={mapInsets}
         stageKey="to-pickup"
         closeUpWhileMoving
+        onRouteInfo={routeInfo.onRouteInfo}
+        routeRetry={routeInfo.retry}
       />
 
       {/* Map controls: the whole route to the pickup (top) and where I am (bottom). Each is an action, not a switch: it moves the camera once and never
@@ -359,12 +370,12 @@ export const DriverNavigation: React.FC = () => {
           </Typography>
         </Box>
         <Box sx={{ pl: 1.25, borderLeft: '1px solid rgba(255, 255, 255, 0.18)', textAlign: 'right', flexShrink: 0 }}>
-          {etaMinutes !== null && pickupDistanceKm !== null ? (
+          {shownMinutes !== null && shownKm !== null ? (
             <>
               <Typography sx={{ fontSize: '16px', fontWeight: 800, color: '#FFFFFF', lineHeight: 1.2, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                {etaMinutes} {tl ? 'min' : 'min'}
+                {timeIsEstimate ? '~' : ''}{shownMinutes} min
               </Typography>
-              <Typography sx={{ fontSize: '12px', color: '#CBD5E1', lineHeight: 1.3, whiteSpace: 'nowrap' }}>{formatDistance(pickupDistanceKm)}</Typography>
+              <Typography sx={{ fontSize: '12px', color: '#CBD5E1', lineHeight: 1.3, whiteSpace: 'nowrap' }}>{formatDistance(shownKm)}{byRoad && !byRoad.estimated ? (tl ? ' sa kalsada' : ' by road') : ''}</Typography>
             </>
           ) : (
             // no time or distance until the booking's own pickup is known
@@ -387,7 +398,8 @@ export const DriverNavigation: React.FC = () => {
         summary={
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             {/* Rule 17.4: the server is not getting this phone's position (no connection, or a position that is not good enough) */}
-            <DriverLocationNotice issue={locationIssue} />
+            <DriverLocationNotice issue={locationIssue} onRetry={retryLocation} onTrip />
+            {route?.estimated && <RouteUnavailableNotice language={tl ? 'tl' : 'en'} retrying={routeInfo.retrying} onRetry={routeInfo.tryAgain} />}
 
             <EnRouteNotices bookingId={bookingId} language={language} stallWarnedAt={clocks.stallWarnedAt} onMessage={setToastMessage} onCannotProceed={() => setCancelModalOpen(true)} />
 
@@ -431,7 +443,7 @@ export const DriverNavigation: React.FC = () => {
                 </Box>
 
                 <Box sx={{ display: 'flex', gap: 1, flexShrink: 0 }}>
-                  <IconButton aria-label={tl ? 'Tawagan ang pasahero' : 'Call passenger'} onClick={() => setCommModalOpen(true)} sx={{ width: 44, height: 44, backgroundColor: '#E6F4EA', color: '#166534', '&:hover': { backgroundColor: '#D1EBD7' } }}>
+                  <IconButton aria-label={tl ? 'Tawagan ang pasahero' : 'Call passenger'} disabled={!passengerPhone} onClick={() => { window.location.href = `tel:${passengerPhone}`; }} sx={{ width: 44, height: 44, backgroundColor: '#E6F4EA', color: '#166534', '&:hover': { backgroundColor: '#D1EBD7' } }}>
                     <PhoneIcon fontSize="small" />
                   </IconButton>
                   <IconButton aria-label={tl ? 'Magpadala ng mensahe sa pasahero' : 'Message passenger'} onClick={() => setCommModalOpen(true)} sx={{ width: 44, height: 44, backgroundColor: '#FFF1E6', color: '#FF6600', '&:hover': { backgroundColor: '#FFE6D2' } }}>

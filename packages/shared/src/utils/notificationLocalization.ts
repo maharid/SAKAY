@@ -282,6 +282,20 @@ function localizeSystemNotificationBase(
     }
   }
 
+  // 10b. Notices whose title the database stores in Tagalog only: the English view names them in English (the Tagalog view keeps them as written)
+  if (language === 'en') {
+    const englishTitle = TAGALOG_ONLY_TITLES[titleTrimmed];
+    // the LGU's copy of the accreditation reminder has an English title over a Tagalog sentence: the sentence decides too
+    const accreditation = tagalogAccreditationEnglish(msgTrimmed);
+    if (englishTitle || accreditation) {
+      return {
+        title: englishTitle ?? cleanBilingualText(rawTitle, 'en'),
+        message: accreditation ?? strikeIssuedEnglish(rawMessage) ?? cleanBilingualText(nameViolationsIn(rawMessage, 'en'), 'en'),
+        isSystemGenerated: true,
+      };
+    }
+  }
+
   // 11. Account Restrictions & Strikes
   if (
     type === 'ACCOUNT_RESTRICTION_NOTICE' ||
@@ -369,6 +383,21 @@ function localizeSystemNotificationBase(
     message: cleanedMessage,
     isSystemGenerated: hasBilingualArtifacts,
   };
+}
+
+const TAGALOG_ONLY_TITLES: Record<string, string> = {
+  'Babala: May Strike sa Iyong Account': 'Warning: A Strike Was Added to Your Account',
+  'May Bagong Strike sa Iyong Account': 'New Strike on Your Account',
+  'Resulta ng Iyong Exemption Request': 'Result of Your Exemption Request',
+  'Babala: Malapit nang Mapaso ang Akreditasyon ng TODA': 'Reminder: TODA Accreditation Expiring Soon',
+};
+
+/** The two Tagalog-only texts of the TODA accreditation reminder, in English. Null for any other text. */
+function tagalogAccreditationEnglish(message: string): string | null {
+  const long = /^Ang Certificate of Affiliation \/ Akreditasyon ng (.+?) ay mapapaso sa loob ng (\d+) araw\. Mag-renew sa LGU upang maiwasan ang suspension ng mga kaanib na drayber\.$/.exec(message);
+  if (long) return `The Certificate of Affiliation (accreditation) of ${long[1]} expires in ${long[2]} ${long[2] === '1' ? 'day' : 'days'}. Renew it with the LGU to avoid the suspension of its drivers.`;
+  const short = /^Ang akreditasyon para sa (.+?) ay mapapaso sa loob ng (\d+) araw\.$/.exec(message);
+  return short ? `The accreditation of ${short[1]} expires in ${short[2]} ${short[2] === '1' ? 'day' : 'days'}.` : null;
 }
 
 const TAGALOG_REGEX = /\b(ang|ng|sa|mga|na|ka|mo|ko|at|ay|iyo|inyo|inyong|drayber|pasahero|biyahe|hindi|dahil|para|isinumite|napagbigyan|mag-book|nagsisimula|nagsisimulang|gumagalaw|nakapagpatuloy|nakansela|inalis|suspensyon|paalala|abiso|ulat|kalsada|pumunta|pakisimulan|ikansela|huminto|daan|trapiko|sarado|manatiling|maingat|pagmamaneho|lisensya)\b/i;

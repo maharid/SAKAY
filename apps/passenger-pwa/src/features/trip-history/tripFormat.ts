@@ -1,3 +1,5 @@
+import { knownStopFor } from "@sakay/shared/src/utils/roadsideStop";
+
 import type { HistoryTrip } from "../../services/tripService";
 
 /**
@@ -41,9 +43,14 @@ export interface RebookPoint {
 
 /** The pickup and drop-off of THIS trip, as the new-trip screen reads them. Nothing is submitted: the passenger still confirms the booking and the fare is worked out again. */
 export function rebookPoints(trip: Pick<HistoryTrip, "pickup" | "pickupLat" | "pickupLng" | "dropoff" | "dropoffLat" | "dropoffLng">): { pickup: RebookPoint; dropoff: RebookPoint } {
+  // A trip booked at a place's centre (before places had roadside stops) is rebooked at the stop instead
+  const stopped = (address: string, lat: number, lng: number): RebookPoint => {
+    const known = knownStopFor("", lat, lng);
+    return known ? { address, lat: known.lat, lng: known.lng } : { address, lat, lng };
+  };
   return {
-    pickup: { address: trip.pickup, lat: trip.pickupLat, lng: trip.pickupLng },
-    dropoff: { address: trip.dropoff, lat: trip.dropoffLat, lng: trip.dropoffLng },
+    pickup: stopped(trip.pickup, trip.pickupLat, trip.pickupLng),
+    dropoff: stopped(trip.dropoff, trip.dropoffLat, trip.dropoffLng),
   };
 }
 

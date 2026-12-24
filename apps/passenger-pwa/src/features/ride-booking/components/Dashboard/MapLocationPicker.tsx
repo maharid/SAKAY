@@ -10,7 +10,7 @@ import LocationOnIcon from "@mui/icons-material/LocationOn";
 import MyLocationIcon from "@mui/icons-material/MyLocation";
 import CircularProgress from "@mui/material/CircularProgress";
 
-import { offRoadMessage, snapToRoad, type RoadSnap } from "@sakay/shared";
+import { isStillAtPlace, offRoadMessage, snapToRoad, stopAddress, type RoadSnap } from "@sakay/shared";
 import MapView from "../../../../common/components/MapView";
 import {
   reverseGeocodeCoordinates,
@@ -25,7 +25,9 @@ interface MapLocationPickerProps {
   open: boolean;
   onClose: () => void;
   initialCoords?: { lat: number; lng: number };
-  onConfirmLocation: (location: { address: string; lat: number; lng: number }) => void;
+  onConfirmLocation: (location: { address: string; lat: number; lng: number; street: string | null }) => void;
+  /** The searched place this pin is the stop for; `unsure` when the map shows no named street to suggest */
+  place?: { name: string; lat: number; lng: number; unsure: boolean };
   /** What the pin is for (only used to word the "outside Calapan City" notice); a saved place reads as a destination */
   end?: TripEnd;
 }
@@ -36,6 +38,7 @@ const MapLocationPicker: React.FC<MapLocationPickerProps> = ({
   initialCoords,
   onConfirmLocation,
   end = "destination",
+  place,
 }) => {
   const { language } = useLanguage();
   // SAKAY serves Calapan City only: a pin outside it cannot be confirmed (the booking would be refused anyway).
@@ -138,6 +141,24 @@ const MapLocationPicker: React.FC<MapLocationPickerProps> = ({
   const booked = snap?.status === "on_road" ? { lat: snap.lat, lng: snap.lng } : centerCoords;
   const outside = isOutsideServiceArea(serviceArea, booked.lat, booked.lng);
   const offRoad = snap?.status === "off_road";
+  const street = snap?.status === "on_road" ? snap.street ?? null : null;
+  // While the pin is still at the searched place, the place's name stays on it
+  const shownAddress = place && isStillAtPlace(place.lat, place.lng, booked.lat, booked.lng) ? stopAddress(place.name, street) : resolvedAddress;
+
+  // A pin is where the tricycle will stop, so the person is told to put it where one can.
+  const tl = language === "tl";
+  const spot = end === "pickup" ? (tl ? "Sakayan" : "Pickup spot") : tl ? "Babaan" : "Drop-off";
+  const guidance = !place
+    ? tl
+      ? "Ilagay ang pin sa tabi ng kalsadang mahihintuan ng traysikel, hindi sa loob ng gusali o bakuran."
+      : "Put the pin beside a street where a tricycle can stop, not inside a building or compound."
+    : place.unsure
+    ? tl
+      ? `Wala kaming tiyak na hintuan para sa ${place.name}. Ilipat ang pin sa tabi ng kalsadang mahihintuan ng traysikel.`
+      : `We couldn't find a sure roadside stop for ${place.name}. Move the pin beside a street where a tricycle can stop.`
+    : tl
+    ? `${spot} para sa ${place.name}. Igalaw ang mapa kung nasa ibang bahagi ang pasukan.`
+    : `${spot} for ${place.name}. Move the map if the entrance is on another side.`;
 
   const handleConfirm = () => {
     if (outside || offRoad) return;
@@ -148,6 +169,7 @@ const MapLocationPicker: React.FC<MapLocationPickerProps> = ({
       address: finalAddress,
       lat: booked.lat,
       lng: booked.lng,
+      street,
     });
     onClose();
   };
@@ -180,6 +202,8 @@ const MapLocationPicker: React.FC<MapLocationPickerProps> = ({
         <MapView
           userLocation={centerCoords}
           center={centerCoords}
+          // checking a searched place's stop: close enough to see the street and the buildings
+          zoom={place ? 17 : undefined}
           recenterTrigger={recenterTrigger}
           onCenterChange={(coords) => setCenterCoords(coords)}
           onMapClick={(coords) => setCenterCoords(coords)}
@@ -282,7 +306,7 @@ const MapLocationPicker: React.FC<MapLocationPickerProps> = ({
           aria-label={language === "tl" ? "Bumalik sa kasalukuyang lokasyon" : "Recenter map location"}
           sx={{
             position: "absolute",
-            bottom: "calc(var(--safe-area-bottom) + 140px)",
+            bottom: "calc(var(--safe-area-bottom) + 190px)",
             right: "16px",
             backgroundColor: "#FFFFFF",
             color: "#0F172A",
@@ -353,10 +377,14 @@ const MapLocationPicker: React.FC<MapLocationPickerProps> = ({
               >
                 {resolving
                   ? (language === "tl" ? "Inaalam ang eksaktong lokasyon..." : "Determining exact location...")
-                  : (resolvedAddress || (language === "tl" ? "Calapan City, Oriental Mindoro" : "Calapan City, Oriental Mindoro"))}
+                  : (shownAddress || "Calapan City, Oriental Mindoro")}
               </Typography>
             </Box>
           </Box>
+
+          <Typography sx={{ fontSize: "12px", color: place?.unsure ? "#9A3412" : "#475569", fontWeight: place ? 600 : 500, fontFamily: "Poppins, sans-serif", lineHeight: 1.45 }}>
+            {guidance}
+          </Typography>
 
           {outside && (
             <Typography

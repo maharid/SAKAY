@@ -147,6 +147,8 @@ describe('the driver\'s request', () => {
     assert.ok(await fetchMySharedRequest(c));
     assert.deepEqual(c.calls, [{ fn: 'get_my_shared_request', args: {} }]);
     assert.equal(await fetchMySharedRequest(fakeClient(null)), null);
+    const failing = { rpc: async () => ({ data: null, error: { message: 'offline' } }) };
+    assert.equal(await fetchMySharedRequest(failing), undefined);   // a failed read is not "there is no request"
   });
 });
 

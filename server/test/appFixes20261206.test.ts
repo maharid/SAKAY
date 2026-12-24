@@ -115,10 +115,11 @@ describe('S2 the moment between the Accept and the trip screen', () => {
 
 describe('S3 the trip screen does not guess a status', () => {
   const tm = src('apps', 'passenger-pwa', 'src', 'features', 'trip-monitoring', 'components', 'TripMonitoring.tsx');
-  it('"Trip Completed!" belongs to Arrived at Destination / Completed only; an unread or unknown status says it is loading', () => {
+  it('"Trip Completed!" belongs to Completed only (arriving is not finishing); an unread or unknown status says it is loading', () => {
     const pill = tm.slice(tm.indexOf('const statusPill'), tm.indexOf('const progressPoint') > 0 ? tm.indexOf('const progressPoint') : undefined);
-    assert.match(pill, /case 'Arrived at Destination':\s*case 'Completed':\s*return pill\(tl \? 'Nakumpleto na ang Biyahe!' : 'Trip Completed!'\)/);
-    assert.equal((pill.match(/Trip Completed!/g) ?? []).length, 1, 'said in exactly one case');
+    assert.match(pill, /case 'Arrived at Destination':\s*return pill\(passengerEndTitle\('Arrived at Destination', language,/);
+    assert.match(pill, /case 'Completed':\s*return pill\(passengerEndTitle\('Completed', language\)\)/);
+    assert.ok(!pill.includes("'Trip Completed!'"), 'the words come from the shared stage titles');
     assert.match(pill, /Loading the trip\.\.\./);
   });
 

@@ -205,6 +205,22 @@ export const TrackReportDetailPage: React.FC = () => {
             </Typography>
           </Box>
 
+          {/* Attached to the report by the system: the trip, who was on it, its route, and when the report was filed */}
+          {[
+            { label: language === "tl" ? "ID ng Biyahe" : "Trip ID", value: report.tripId },
+            { label: language === "tl" ? "Mga sangkot" : "People Involved", value: report.driver ? `${language === "tl" ? "Ikaw (pasahero)" : "You (passenger)"}\n${language === "tl" ? "Drayber" : "Driver"}: ${report.driver}` : undefined },
+            { label: language === "tl" ? "Isinumite noong" : "Filed On", value: report.filedAt },
+          ].map((field) =>
+            field.value ? (
+              <Box key={field.label}>
+                <Typography sx={{ fontSize: "12px", color: "#64748B", fontWeight: 700, }}>{field.label}</Typography>
+                <Typography sx={{ fontSize: "13px", fontWeight: 600, color: "#0F172A", fontFamily: "Poppins, sans-serif", mt: 0.25, whiteSpace: "pre-line" }}>
+                  {field.value}
+                </Typography>
+              </Box>
+            ) : null
+          )}
+
           <Box>
             <Typography sx={{ fontSize: "12px", color: "#64748B", fontWeight: 700, }}>
               {language === "tl" ? "Inirereklamong Biyahe & Petsa" : "Reported Trip & Date"}

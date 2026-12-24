@@ -311,8 +311,7 @@ export function parseMtopOrNumber(text: string): string {
  * 10. Authorized Route / Zone Parser
  */
 export function parseMtopAuthorizedRoute(text: string): string {
-  const fallback = 'City of Calapan, Oriental Mindoro';
-  if (!text) return fallback;
+  if (!text) return '';
   const normalized = normalizeMtopText(text);
 
   const match =
@@ -333,7 +332,7 @@ export function parseMtopAuthorizedRoute(text: string): string {
       return route;
     }
   }
-  return fallback;
+  return '';
 }
 
 /**
@@ -558,7 +557,8 @@ export async function parseMtopImage(
               yearModel: '',
               orNumber: '',
               expirationDate: g.expirationDate || '',
-              authorizedRoute: 'Calapan City Route',
+              // the city's route goes with a permit that was read; an unread picture gets no route
+              authorizedRoute: g.franchiseNumber || g.plateNumber ? 'Calapan City Route' : '',
               rawOcrText: JSON.stringify(g),
               scannedAt: new Date().toISOString(),
             },
@@ -690,7 +690,7 @@ export async function parseMtopImage(
     yearModel: yearModel || '',
     orNumber: '',
     expirationDate: expirationDate || '',
-    authorizedRoute: authorizedRoute || 'City of Calapan, Oriental Mindoro',
+    authorizedRoute: authorizedRoute || (franchiseNumber || plateNumber ? 'City of Calapan, Oriental Mindoro' : ''),
     rawOcrText: rawText,
     scannedAt: new Date().toISOString(),
   };

@@ -91,15 +91,21 @@ const DeactivationDialog: React.FC<DeactivationDialogProps> = ({ open, language,
               </Alert>
             )}
             {mayAppeal && (
-              <TextField
-                label={tl ? 'Bakit dapat ibalik ang inyong account?' : 'Why should your account be reactivated?'}
-                value={statement}
-                onChange={(e) => { setStatement(e.target.value); setError(null); }}
-                multiline
-                rows={4}
-                fullWidth
-                slotProps={{ htmlInput: { maxLength: 1500 } }}
-              />
+              <>
+                {/* the question is its own line: as a field label it was cut off on a phone */}
+                <Typography id="deactivation-appeal-question" sx={TEXT}>
+                  {tl ? 'Bakit dapat ibalik ang inyong account?' : 'Why should your account be reactivated?'}
+                </Typography>
+                <TextField
+                  label={tl ? 'Ang inyong apela' : 'Your appeal'}
+                  value={statement}
+                  onChange={(e) => { setStatement(e.target.value); setError(null); }}
+                  multiline
+                  rows={4}
+                  fullWidth
+                  slotProps={{ htmlInput: { maxLength: 1500, 'aria-describedby': 'deactivation-appeal-question' } }}
+                />
+              </>
             )}
             {error && <Alert severity="warning">{error}</Alert>}
           </Box>

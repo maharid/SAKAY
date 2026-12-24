@@ -27,7 +27,7 @@ import PassengerCancelModal from '../../../common/components/PassengerCancelModa
 import SakayToast from '../../../common/components/SakayToast';
 import { getBooking, cancelBooking, tryCancelBooking, updateBookingState } from '../../../services/bookingService';
 import type { BookingRecord } from '@sakay/shared';
-import {
+import { passengerEndTitle,
   formatShortBookingId,
   calculateDistanceKm,
   formatDistance,
@@ -841,7 +841,7 @@ export const TripMonitoring: React.FC = () => {
   const driverToDropoffKm = calculateDistanceKm(driverPos.lat, driverPos.lng, dropoffLat, dropoffLng);
 
   // The status pill: one line per status the database can give. Until its first answer (or for a status this screen does not know) it says the trip is
-  // loading; "Trip Completed!" is said only at the end of the ride (it used to be the catch-all, so it flashed while the booking was still loading).
+  // loading; "Trip Completed!" is said only once the trip has ended (it used to be the catch-all, so it flashed while the booking was still loading).
   const statusPill = ((): { label: string; color: string; loading: boolean } => {
     const tl = language === 'tl';
     const pill = (label: string, color = '#0F172A') => ({ label, color, loading: false });
@@ -866,9 +866,11 @@ export const TripMonitoring: React.FC = () => {
           return pill(tl ? 'Nandito na ang Tricycle sa Pickup Point!' : 'Tricycle has arrived at the pickup point!', '#1E8E3E');
         case 'Trip Ongoing':
           return pill(tl ? 'Bumibiyahe sa Destinasyon' : 'Traveling to destination');
+        // arriving is not finishing: "Trip Completed!" waits for the database to close the trip
         case 'Arrived at Destination':
+          return pill(passengerEndTitle('Arrived at Destination', language, Boolean(booking?.early_end_kind || endState?.earlyEnd)), '#1E8E3E');
         case 'Completed':
-          return pill(tl ? 'Nakumpleto na ang Biyahe!' : 'Trip Completed!');
+          return pill(passengerEndTitle('Completed', language));
         case 'Cancelled':
           return pill(tl ? 'Nakansela ang booking' : 'Booking cancelled', '#DC2626');
       }

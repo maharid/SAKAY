@@ -15,8 +15,11 @@ const RegistrationSuccess: React.FC = () => {
   // Retrieve state passed from VerifyOtp page
   const state = location.state as {
     name?: string;
+    passengerName?: string;
     role?: string;
   };
+  // Verify OTP, Terms and Privacy pass the name on as `passengerName`
+  const name = state?.name?.trim() || state?.passengerName?.trim();
 
   return (
     <Box
@@ -70,7 +73,7 @@ const RegistrationSuccess: React.FC = () => {
             {language === "tl" ? "Maligayang Pagbabalik," : "Welcome Back,"}
           </Box>
           <Box component="span" sx={{ display: "block", color: "#FF6600", mt: "2px" }}>
-            {(state?.name?.trim() || (language === "tl" ? "Pasahero" : "Passenger"))}!
+            {name || (language === "tl" ? "Pasahero" : "Passenger")}!
           </Box>
         </Typography>
         <Typography
@@ -95,7 +98,7 @@ const RegistrationSuccess: React.FC = () => {
           onClick={() => {
             navigate("/dashboard", {
               replace: true,
-              state: { userName: state?.name },
+              state: { userName: name },
             });
           }}
         >

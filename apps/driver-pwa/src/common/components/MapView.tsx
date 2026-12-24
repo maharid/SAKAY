@@ -28,6 +28,7 @@ import {
   setAttributionInset,
 } from "@sakay/shared";
 import { fetchOwnMarkerProfile } from "../../services/profileService";
+import type { DriverRouteInfo, RouteStop } from "../../utils/routeInfo";
 
 export type { CameraMode };
 
@@ -66,6 +67,10 @@ export interface MapViewProps {
   closeUpWhileMoving?: boolean;
   /** Told when the camera starts or stops following the driver, so a control can show that it is "on" */
   onCameraModeChange?: (mode: CameraMode) => void;
+  /** Told the travel time and distance of the road to the next stop, or that no routing server answered and they are only an estimate */
+  onRouteInfo?: (info: DriverRouteInfo) => void;
+  /** Raised by the screen's "Try again": the road is asked for again at once */
+  routeRetry?: number;
 }
 
 /** What a screen can ask the map to do (from its own buttons). Each returns false when it could not (no such position yet). */
@@ -108,6 +113,8 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
     userStale = false,
     closeUpWhileMoving = false,
     onCameraModeChange,
+    onRouteInfo,
+    routeRetry = 0,
   },
   ref
 ) {
@@ -119,6 +126,21 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
   const [roadCoords, setRoadCoords] = useState<[number, number][]>(routeCoordinates || []);
   const lastFetchRef = useRef<{ startLat: number; startLng: number; endLat: number; endLng: number } | null>(null);
   const lastFetchTimeRef = useRef<number>(0);
+  // Answers come back late: one is used only when it is about the stop still asked for and no newer one is on screen
+  const routeSeqRef = useRef(0);
+  const shownSeqRef = useRef(0);
+  const askedStopRef = useRef(""); // the stop the newest question was about
+  const drawnStopRef = useRef(""); // the stop the drawn line leads to
+  const retryRef = useRef(routeRetry);
+  const onRouteInfoRef = useRef(onRouteInfo);
+  onRouteInfoRef.current = onRouteInfo;
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const lastUserInputRef = useRef<number>(-Infinity); // no touch yet (0 would count the first 1.2 s after the page loaded as one)
   const onModeRef = useRef(onCameraModeChange);
   onModeRef.current = onCameraModeChange;
@@ -201,6 +223,8 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
     if (!mapContainerRef.current) return;
 
     if (mapInstanceRef.current) {
+      // Leaflet does not cancel a running zoom animation in remove(): its end would then read a pane that is gone
+      (mapInstanceRef.current as unknown as { _animatingZoom?: boolean })._animatingZoom = false;
       mapInstanceRef.current.remove();
       mapInstanceRef.current = null;
     }
@@ -315,6 +339,8 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
       markersLayerRef.current = null;
       routeLayersRef.current = null;
       if (mapInstanceRef.current) {
+        // Leaflet does not cancel a running zoom animation in remove(): its end would then read a pane that is gone
+        (mapInstanceRef.current as unknown as { _animatingZoom?: boolean })._animatingZoom = false;
         mapInstanceRef.current.remove();
         mapInstanceRef.current = null;
       }
@@ -418,8 +444,12 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
 
     if (startPoint && startPoint.lat !== 0 && endPoint && endPoint.lat !== 0) {
       const now = Date.now();
-      // Allow dynamic rerouting if driver moved > 35m or destination changed, throttled to 7s
-      if (lastFetchRef.current) {
+      const stop: RouteStop = dropoffLocation && dropoffLocation.lat !== 0 ? "destination" : "pickup";
+      const stopKey = `${stop}:${endPoint.lat.toFixed(5)},${endPoint.lng.toFixed(5)}`;
+      const askedAgain = retryRef.current !== routeRetry;
+      retryRef.current = routeRetry;
+      // Allow dynamic rerouting if driver moved > 35m or destination changed, throttled to 7s (never when the driver asked again)
+      if (!askedAgain && lastFetchRef.current) {
         const dEndLat = Math.abs(lastFetchRef.current.endLat - endPoint.lat);
         const dEndLng = Math.abs(lastFetchRef.current.endLng - endPoint.lng);
         const dStartLat = Math.abs(lastFetchRef.current.startLat - startPoint.lat);
@@ -434,7 +464,6 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
         }
       }
 
-      let isMounted = true;
       lastFetchTimeRef.current = now;
       lastFetchRef.current = {
         startLat: startPoint.lat,
@@ -442,21 +471,24 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
         endLat: endPoint.lat,
         endLng: endPoint.lng,
       };
+      askedStopRef.current = stopKey;
+      const seq = ++routeSeqRef.current;
 
-      getOSRMRoute(startPoint.lat, startPoint.lng, endPoint.lat, endPoint.lng)
-        .then((result) => {
-          if (isMounted && result.source === "osrm" && result.coordinates && result.coordinates.length >= 2) {
-            setRoadCoords(result.coordinates);
-          }
-        })
-        .catch((err) => {
-          console.warn("[Driver MapView] Road routing note:", err);
-        });
-
-      return () => {
-        isMounted = false;
-      };
+      // getOSRMRoute never rejects: when every routing server fails it answers with a straight-line estimate
+      void getOSRMRoute(startPoint.lat, startPoint.lng, endPoint.lat, endPoint.lng).then((result) => {
+        if (!mountedRef.current || askedStopRef.current !== stopKey || seq < shownSeqRef.current) return;
+        shownSeqRef.current = seq;
+        const onRoad = result.source === "osrm" && result.coordinates.length >= 2;
+        if (onRoad) {
+          drawnStopRef.current = stopKey;
+          setRoadCoords(result.coordinates);
+        } else if (drawnStopRef.current !== stopKey) {
+          setRoadCoords([]); // no line left leading to the stop before this one
+        }
+        onRouteInfoRef.current?.({ stop, durationMin: result.durationMin, distanceKm: result.distanceKm, estimated: !onRoad });
+      });
     } else {
+      askedStopRef.current = "";
       setRoadCoords([]);
       lastFetchRef.current = null;
     }
@@ -469,6 +501,7 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
     userLocation?.lat,
     userLocation?.lng,
     routeCoordinates,
+    routeRetry,
   ]);
 
   // The pins and the road route. The camera fits the whole trip into the VISIBLE area once per destination (and again when the stage changes).

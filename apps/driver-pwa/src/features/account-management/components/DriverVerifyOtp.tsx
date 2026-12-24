@@ -412,7 +412,8 @@ export const DriverVerifyOtp: React.FC = () => {
                     borderColor: '#FF6600',
                     boxShadow: '0 0 0 3px rgba(255, 102, 0, 0.12)',
                   },
-                  '& fieldset': { border: 'none' },
+                  // the box's own border and ring are the only ones (the shared input theme's focus border would add a second, inner one)
+                  '& .MuiOutlinedInput-notchedOutline, &:hover .MuiOutlinedInput-notchedOutline, &.Mui-focused .MuiOutlinedInput-notchedOutline': { border: 'none' },
                 },
               }}
             />

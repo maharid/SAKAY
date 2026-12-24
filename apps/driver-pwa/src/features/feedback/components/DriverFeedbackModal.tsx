@@ -53,6 +53,7 @@ export const DriverFeedbackModal: React.FC<DriverFeedbackModalProps> = ({
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [comment, setComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [alreadyRated, setAlreadyRated] = useState(false);
   const [thankYouOpen, setThankYouOpen] = useState(false);
   const [thankYouProgress, setThankYouProgress] = useState(100);
@@ -137,10 +138,7 @@ export const DriverFeedbackModal: React.FC<DriverFeedbackModalProps> = ({
   const handleSubmit = async () => {
     if (alreadyRated || !stars) return;
     setSubmitting(true);
-
-    // Real ids only: with either one missing the rating is kept on the device but nothing is sent to the database.
-    const activeDriverId = booking?.driver_id || localStorage.getItem('sakay_driver_id') || '';
-    const activePassengerId = booking?.passenger_id || '';
+    setSaveFailed(false);
 
     const record = {
       bookingId,
@@ -152,27 +150,40 @@ export const DriverFeedbackModal: React.FC<DriverFeedbackModalProps> = ({
     };
 
     try {
-      if (bookingId && activeDriverId && activePassengerId) {
-        // One rating per trip per rater: saving again is ignored (the database has the rule), never a second row
-        const { error: ratingError } = await supabase.from('rating').upsert(
-          [
-            {
-              booking_id: bookingId,
-              rater_id: activeDriverId,
-              ratee_id: activePassengerId,
-              rater_role: 'Driver',
-              stars,
-              tags: selectedTags,
-              comment: comment.trim(),
-              // the time is the server's (a rating's time is stamped by the database)
-            },
-          ],
-          { onConflict: 'booking_id,rater_role', ignoreDuplicates: true }
-        );
-        if (ratingError) console.warn('[DriverFeedbackModal] rating was not saved:', ratingError.message);
+      let driverId: string = booking?.driver_id || localStorage.getItem('sakay_driver_id') || '';
+      let passengerId: string = booking?.passenger_id || '';
+      // Trip History and the trip page hand over only the booking: who took part is read from the booking itself
+      if (bookingId && (!driverId || !passengerId)) {
+        const { data: trip, error: tripError } = await supabase.from('booking').select('driver_id, passenger_id').eq('booking_id', bookingId).maybeSingle();
+        if (tripError) throw tripError;
+        driverId = trip?.driver_id || driverId;
+        passengerId = trip?.passenger_id || passengerId;
       }
+      // a rating that cannot be sent is not thanked for either
+      if (!bookingId || !driverId || !passengerId) throw new Error('the trip has no driver or passenger on record');
+      // One rating per trip per rater: saving again is ignored (the database has the rule), never a second row
+      const { error: ratingError } = await supabase.from('rating').upsert(
+        [
+          {
+            booking_id: bookingId,
+            rater_id: driverId,
+            ratee_id: passengerId,
+            rater_role: 'Driver',
+            stars,
+            tags: selectedTags,
+            comment: comment.trim(),
+            // the time is the server's (a rating's time is stamped by the database)
+          },
+        ],
+        { onConflict: 'booking_id,rater_role', ignoreDuplicates: true }
+      );
+      // A rating the database refused is not shown as saved: the trip stays open to rate again
+      if (ratingError) throw ratingError;
     } catch (err) {
-      console.warn('[DriverFeedbackModal] DB insert note:', err);
+      console.warn('[DriverFeedbackModal] rating was not saved:', err);
+      setSaveFailed(true);
+      setSubmitting(false);
+      return;
     }
 
     try {
@@ -306,6 +317,12 @@ export const DriverFeedbackModal: React.FC<DriverFeedbackModalProps> = ({
               }}
             />
           </Box>
+
+          {saveFailed && (
+            <Typography role="alert" sx={{ mt: 1.5, fontSize: '12.5px', fontWeight: 600, fontFamily: 'Poppins, sans-serif', color: '#B91C1C' }}>
+              {language === 'tl' ? 'Hindi naisave ang rating. Pakisubukang muli.' : 'Your rating could not be saved. Please try again.'}
+            </Typography>
+          )}
         </DialogContent>
 
         <DialogActions sx={{ px: 2.5, pb: 2.5, pt: 1.5 }}>

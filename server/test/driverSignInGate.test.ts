@@ -64,7 +64,8 @@ describe('which driver screens are protected', () => {
     const shell = source('common/layouts/DriverMobileAppShell.tsx');
     assert.match(shell, /const mayRender = useSignedInGate\(currentPath\);/);
     assert.equal(shell.match(/<Outlet\b/g)?.length, 1);
-    assert.match(shell, /\{mayRender \? \(\s*<Outlet \/>/);
+    // (an applicant's screens are held back as well until the status is confirmed: see driverApplicantGate.test.ts)
+    assert.match(shell, /\{mayRender && mayShowVerifiedScreen \? \(\s*<Outlet \/>/);
     assert.ok(!shell.includes('GUARDED_PATHS') && !shell.includes('mustSignInAgain'));
   });
 });

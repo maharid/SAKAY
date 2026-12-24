@@ -360,6 +360,9 @@ export const TripDetailPage: React.FC = () => {
                         <>
                           <FareLine label={language === "tl" ? "Distansyang siningil" : "Distance billed"} amount={formatFareKm(fin.billed_distance_km)} />
 
+                          {/* A record without the split shows its total (above) and distance only: the two amounts are never worked out here */}
+                          {fin.components && fb.rule && (
+                          <>
                           <FareLine
                             label={
                               language === "tl"
@@ -389,6 +392,8 @@ export const TripDetailPage: React.FC = () => {
                             }
                             amount={money(fin.components.distance)}
                           />
+                          </>
+                          )}
                         </>
                       )}
 

@@ -43,10 +43,14 @@ export interface PickupZoneReading {
   metersToGo: number | null;
 }
 
+/**
+ * The same reading for any pin and radius: the pickup zone, and the 20 m around the destination from which a trip may be ended (public._driver_destination_distance_m).
+ */
 export function readPickupZone(
   fix: PickupZoneFix | null | undefined,
   pickup: { lat: number; lng: number },
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  radiusM: number = PICKUP_ZONE_RADIUS_METERS
 ): PickupZoneReading {
   if (!fix || !Number.isFinite(fix.latitude) || !Number.isFinite(fix.longitude) || !Number.isFinite(pickup.lat) || !Number.isFinite(pickup.lng)) {
     return { inZone: false, reason: 'no_fix', distanceM: null, metersToGo: null };
@@ -58,11 +62,11 @@ export function readPickupZone(
     return { inZone: false, reason: 'inaccurate', distanceM: null, metersToGo: null };
   }
   const distanceM = plainDistanceMeters(fix.latitude, fix.longitude, pickup.lat, pickup.lng);
-  const inZone = distanceM <= PICKUP_ZONE_RADIUS_METERS;
+  const inZone = distanceM <= radiusM;
   return {
     inZone,
     reason: inZone ? 'ok' : 'too_far',
     distanceM,
-    metersToGo: inZone ? 0 : Math.max(0, distanceM - PICKUP_ZONE_RADIUS_METERS),
+    metersToGo: inZone ? 0 : Math.max(0, distanceM - radiusM),
   };
 }

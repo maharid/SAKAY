@@ -13,6 +13,7 @@ import StarIcon from '@mui/icons-material/Star';
 import PageHeader from '../../../common/components/PageHeader';
 import { fetchDriverTrips } from '../../../services/driverApiService';
 import { useLanguage } from '../../../utils/LanguageContext';
+import { fareRecordState, paymentWords, ratedLabel, tripDayGroup } from '../../../utils/tripRecords';
 import { formatShortBookingId, activateWithKeyboard, formatPeso, LoadErrorState, TripListSkeleton } from '@sakay/shared';
 import { supabase } from '../../../services/supabaseClient';
 import { DriverFeedbackModal } from '../../feedback/components/DriverFeedbackModal';
@@ -31,6 +32,8 @@ export interface TripRecord {
   time: string;
   /** Completed and Paid: the fare was collected (Rule 18); a trip the passenger did not pay is completed but earns nothing */
   collected?: boolean;
+  paymentStatus?: string;
+  paymentReceived?: boolean;
 }
 
 export const DriverTripHistory: React.FC = () => {
@@ -77,6 +80,8 @@ export const DriverTripHistory: React.FC = () => {
           date: b.date || 'Recent',
           time: b.time || '',
           collected: Boolean(b.collected),
+          paymentStatus: b.paymentStatus,
+          paymentReceived: Boolean(b.paymentReceived),
         }));
         setTrips(mapped);
         const ids = mapped.map((t) => t.id).filter((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id));
@@ -111,14 +116,6 @@ export const DriverTripHistory: React.FC = () => {
   // Chronological Section Grouping
   const groupTripsChronologically = (tripsList: TripRecord[]) => {
     const now = new Date();
-    const todayStr = now.toDateString();
-
-    const yesterday = new Date(now);
-    yesterday.setDate(now.getDate() - 1);
-    const yesterdayStr = yesterday.toDateString();
-
-    const sevenDaysAgo = new Date(now);
-    sevenDaysAgo.setDate(now.getDate() - 7);
 
     const groups: {
       today: TripRecord[];
@@ -136,16 +133,10 @@ export const DriverTripHistory: React.FC = () => {
       let tripDate = trip.date ? new Date(trip.date) : now;
       if (isNaN(tripDate.getTime())) tripDate = now;
 
-      const tripDateStr = tripDate.toDateString();
-      if (tripDateStr === todayStr || trip.date.toLowerCase() === 'today' || trip.date.toLowerCase() === 'ngayong araw') {
-        groups.today.push(trip);
-      } else if (tripDateStr === yesterdayStr || trip.date.toLowerCase() === 'yesterday' || trip.date.toLowerCase() === 'kahapon') {
-        groups.yesterday.push(trip);
-      } else if (tripDate >= sevenDaysAgo) {
-        groups.thisWeek.push(trip);
-      } else {
-        groups.previous.push(trip);
-      }
+      const said = trip.date.toLowerCase();
+      if (said === 'today' || said === 'ngayong araw') groups.today.push(trip);
+      else if (said === 'yesterday' || said === 'kahapon') groups.yesterday.push(trip);
+      else groups[tripDayGroup(tripDate, now)].push(trip);
     });
 
     return groups;
@@ -153,7 +144,8 @@ export const DriverTripHistory: React.FC = () => {
 
   const grouped = groupTripsChronologically(trips);
 
-  const renderSection = (title: string, items: TripRecord[]) => {
+  // `dated`: under "Today" and "Yesterday" the heading says the day; older cards carry their own date
+  const renderSection = (title: string, items: TripRecord[], dated = false) => {
     if (!items || items.length === 0) return null;
 
     return (
@@ -214,7 +206,7 @@ export const DriverTripHistory: React.FC = () => {
                     }}
                   />
                   <Typography sx={{ fontSize: '12px', color: '#64748B', fontWeight: 500, fontFamily: 'Poppins, sans-serif' }}>
-                    {trip.time} {trip.distanceKm > 0 ? `• ${trip.distanceKm.toFixed(1)} km` : ''}
+                    {dated ? `${trip.date} • ` : ''}{trip.time} {trip.distanceKm > 0 ? `• ${trip.distanceKm.toFixed(1)} km` : ''}
                   </Typography>
                 </Box>
 
@@ -224,7 +216,7 @@ export const DriverTripHistory: React.FC = () => {
                   </Typography>
                   {trip.status === 'Completed' && !trip.collected && (
                     <Typography sx={{ fontSize: '12px', fontWeight: 700, color: '#B45309', lineHeight: 1.2, fontFamily: 'Poppins, sans-serif' }}>
-                      {language === 'tl' ? 'Hindi nakolekta' : 'Not collected'}
+                      {paymentWords(fareRecordState(trip) as 'not_collected', language === 'tl')}
                     </Typography>
                   )}
                 </Box>
@@ -272,7 +264,7 @@ export const DriverTripHistory: React.FC = () => {
                 ) : ratedStars !== null ? (
                   <Chip
                     icon={<StarIcon sx={{ fontSize: '14px !important', color: '#64748B !important' }} />}
-                    label={language === 'tl' ? 'Na-rate 5' : 'Rated 5'}
+                    label={ratedLabel(ratedStars, language === 'tl')}
                     size="small"
                     sx={{
                       flexShrink: 0,
@@ -360,8 +352,8 @@ export const DriverTripHistory: React.FC = () => {
           <>
             {renderSection(language === 'tl' ? 'Ngayong araw' : 'Today', grouped.today)}
             {renderSection(language === 'tl' ? 'Kahapon' : 'Yesterday', grouped.yesterday)}
-            {renderSection(language === 'tl' ? 'Mas maaga sa linggong ito' : 'Earlier this week', grouped.thisWeek)}
-            {renderSection(language === 'tl' ? 'Nakaraang mga biyahe' : 'Previous trips', grouped.previous)}
+            {renderSection(language === 'tl' ? 'Mas maaga sa linggong ito' : 'Earlier this week', grouped.thisWeek, true)}
+            {renderSection(language === 'tl' ? 'Nakaraang mga biyahe' : 'Previous trips', grouped.previous, true)}
           </>
         )}
       </Box>

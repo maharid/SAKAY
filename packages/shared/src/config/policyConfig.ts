@@ -110,11 +110,10 @@ export const DRIVER_CANCEL_TRAVEL_THRESHOLD_METERS = 50;
 export const COMPLETION_CONFIRM_TIMEOUT_SECONDS = 120;
 
 /**
- * Trip progress while the passenger is on board (a straight-line estimate toward the destination pin, see utils/tripProgress.ts). The driver
- * may finish the trip once it reaches this percent: the destination pin can sit inside an establishment the tricycle cannot enter, so waiting
- * for the last few metres kept a trip stuck at 95% [DB trip_finish_min_progress_pct]
+ * Rule 13.2: the driver may end the trip from within this many metres of the destination (or after the passenger's End Trip (Early) request). "Within" is read as the
+ * pickup zone is: the newest fix, fresh and accurate to PICKUP_ZONE_MAX_ACCURACY_METERS, by plain distance [DB trip_finish_radius_m]
  */
-export const TRIP_FINISH_MIN_PROGRESS_PERCENT = 90;
+export const TRIP_FINISH_RADIUS_METERS = 20;
 /** Within this many metres of the destination pin the progress reads its maximum [DB trip_progress_near_destination_m] */
 export const TRIP_PROGRESS_NEAR_DESTINATION_METERS = 80;
 /** While the trip is in progress the progress never reads more than this; 100% is only for a trip that has arrived [DB trip_progress_cap_pct] */
@@ -637,7 +636,7 @@ export const POLICY_CONSTANTS = {
     PASSENGER_CANCEL_GRACE_SECONDS,
     DRIVER_CANCEL_TRAVEL_THRESHOLD_METERS,
     COMPLETION_CONFIRM_TIMEOUT_SECONDS,
-    TRIP_FINISH_MIN_PROGRESS_PERCENT,
+    TRIP_FINISH_RADIUS_METERS,
     TRIP_PROGRESS_NEAR_DESTINATION_METERS,
     TRIP_PROGRESS_CAP_PERCENT,
     TRIP_PROGRESS_FLOOR_PERCENT,

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   Box,
   Typography,
@@ -12,7 +12,6 @@ import {
   Skeleton,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import TwoWheelerIcon from '@mui/icons-material/TwoWheeler';
 import GroupsIcon from '@mui/icons-material/Groups';
@@ -22,6 +21,7 @@ import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import PageHeader from '../../../common/components/PageHeader';
 import { fetchDriverTrips, fetchDriverEarningsSummary, type DriverEarningsSummary } from '../../../services/driverApiService';
 import { useLanguage } from '../../../utils/LanguageContext';
+import { fareRecordState, paymentWords } from '../../../utils/tripRecords';
 import { activateWithKeyboard, LoadErrorState, RouteTimeline, TripListSkeleton, formatPeso } from '@sakay/shared';
 
 interface TripItem {
@@ -40,26 +40,12 @@ interface TripItem {
   /** What the database says about the money: only Completed + Paid is collected (Rule 18) */
   paymentStatus?: string;
   collected?: boolean;
+  paymentReceived?: boolean;
 }
 
 export const DriverEarnings: React.FC = () => {
   const { language } = useLanguage();
   const navigate = useNavigate();
-  const location = useLocation();
-  const state = location.state as {
-    completedTrip?: {
-      bookingCode: string;
-      passengerName: string;
-      pickup: string;
-      dropoff: string;
-      fareAmount: number;
-      pairedPassenger?: string | null;
-      /** The fare was actually collected (the trip is Paid); anything else is not an earning */
-      collected?: boolean;
-    };
-  } | undefined;
-
-  const justCompleted = state?.completedTrip;
   const [trips, setTrips] = useState<TripItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [tripsFailed, setTripsFailed] = useState(false);
@@ -78,7 +64,7 @@ export const DriverEarnings: React.FC = () => {
     return () => {
       alive = false;
     };
-  }, [justCompleted]);
+  }, []);
 
   useEffect(() => {
     const driverId = localStorage.getItem('sakay_driver_id') || undefined;
@@ -86,7 +72,7 @@ export const DriverEarnings: React.FC = () => {
     setTripsFailed(false);
     fetchDriverTrips(driverId)
       .then((data) => {
-        let list: TripItem[] = (data || []).map((t: any) => ({
+        const list: TripItem[] = (data || []).map((t: any) => ({
           id: t.id,
           bookingCode: t.bookingCode || `BKG-${t.id.slice(0, 6)}`,
           passengerName: t.passengerName || t.passenger_name || (language === 'tl' ? 'Pasahero' : 'Passenger'),
@@ -101,27 +87,8 @@ export const DriverEarnings: React.FC = () => {
           createdAt: t.createdAt,
           paymentStatus: t.paymentStatus,
           collected: Boolean(t.collected),
+          paymentReceived: Boolean(t.paymentReceived),
         }));
-
-        if (justCompleted) {
-          const freshItem: TripItem = {
-            id: justCompleted.bookingCode,
-            bookingCode: justCompleted.bookingCode,
-            passengerName: justCompleted.passengerName,
-            pickupLocation: justCompleted.pickup,
-            dropoffLocation: justCompleted.dropoff,
-            fareAmount: justCompleted.fareAmount,
-            tripMode: justCompleted.pairedPassenger ? 'Shared Ride' : 'Solo Trip',
-            status: 'Completed',
-            date: 'Today',
-            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-            pairedPassenger: justCompleted.pairedPassenger,
-            createdAt: new Date().toISOString(),
-            paymentStatus: justCompleted.collected ? 'Paid' : 'Unpaid',
-            collected: Boolean(justCompleted.collected),
-          };
-          list = [freshItem, ...list.filter((x) => x.bookingCode !== justCompleted.bookingCode)];
-        }
 
         setTrips(list);
       })
@@ -130,7 +97,7 @@ export const DriverEarnings: React.FC = () => {
         setTripsFailed(true);
       })
       .finally(() => setIsLoading(false));
-  }, [justCompleted, tripsAttempt]);
+  }, [tripsAttempt]);
 
   // The trips listed here: the completed ones, each marked by what the database says about its payment
   const completedList = trips.filter((t) => t.status === 'Completed');
@@ -144,37 +111,6 @@ export const DriverEarnings: React.FC = () => {
       />
 
       <Box sx={{ p: '20px', display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-        {/* If just completed a trip, show the completed trip fare banner */}
-        {justCompleted && (
-          <Paper elevation={0} sx={{ p: 2.5, borderRadius: '20px', backgroundColor: '#E6F4EA', border: '1px solid #A7F3D0' }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: '#1E8E3E', mb: 1 }}>
-              <CheckCircleIcon />
-              <Typography sx={{ fontWeight: 700, fontSize: '15px' }}>
-                {justCompleted.collected === false
-                  ? (language === 'tl' ? 'Natapos ang biyahe. Hindi pa nabayaran ang pamasahe.' : 'Trip completed. The fare was not paid.')
-                  : (language === 'tl' ? 'Matagumpay na Nakumpleto ang Biyahe!' : 'Trip Successfully Completed!')}
-              </Typography>
-            </Box>
-            <Typography sx={{ fontSize: '13px', color: '#334155' }}>
-              Booking: <strong>{justCompleted.bookingCode}</strong> • {justCompleted.passengerName}
-            </Typography>
-            {justCompleted.pairedPassenger && (
-              <Typography sx={{ fontSize: '12px', color: '#1E8E3E', mt: 0.5, fontWeight: 700 }}>
-                ✓ Shared Carpool Paired: {justCompleted.pairedPassenger} (+₱15.00)
-              </Typography>
-            )}
-            <Divider sx={{ my: 1.5, borderColor: '#A7F3D0' }} />
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Typography sx={{ fontSize: '14px', fontWeight: 700, color: '#0F172A' }}>
-                {justCompleted.collected === false
-                  ? (language === 'tl' ? 'Hindi nakolekta:' : 'Not collected:')
-                  : (language === 'tl' ? 'Kabuuang Nakolekta (Gross):' : 'Total Collected (Gross):')}
-              </Typography>
-              <Typography sx={{ fontSize: '24px', fontWeight: 700, color: '#1E8E3E' }}>₱{justCompleted.fareAmount.toFixed(2)}</Typography>
-            </Box>
-          </Paper>
-        )}
-
         {/* The driver's COLLECTED earnings (Completed trips whose payment is Paid), by Philippine day, week (Monday to Sunday), month and overall: from the database */}
         <Paper elevation={0} sx={{ p: 2.5, borderRadius: '24px', background: 'linear-gradient(135deg, #1F1F1F 0%, #0A0A0A 100%)', color: '#FFFFFF', boxShadow: '0 12px 24px rgba(0,0,0,0.15)' }}>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
@@ -354,11 +290,7 @@ export const DriverEarnings: React.FC = () => {
                       </Typography>
                       {!trip.collected && (
                         <Typography sx={{ fontSize: '12px', fontWeight: 700, color: '#B45309', lineHeight: 1.2 }}>
-                          {trip.paymentStatus === 'Waived'
-                            ? (language === 'tl' ? 'Waived' : 'Waived')
-                            : trip.paymentStatus === 'Payment Disputed'
-                            ? (language === 'tl' ? 'Hindi nabayaran / sinusuri' : 'Unpaid / in review')
-                            : (language === 'tl' ? 'Hindi nabayaran' : 'Not collected')}
+                          {paymentWords(fareRecordState(trip) as 'not_collected', language === 'tl')}
                         </Typography>
                       )}
                     </Box>

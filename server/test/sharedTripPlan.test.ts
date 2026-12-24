@@ -7,6 +7,7 @@ import {
   buildSharedTrip,
   DEFAULT_STOP_ORDER,
   dropoffsReorderable,
+  hasPartner,
   withDropoffFirst,
   legPhaseOf,
   legRouteFor,
@@ -224,5 +225,19 @@ describe('2026-11-29: the nearer destination is dropped off first, whoever booke
   it('once a drop-off is reached or done, the order is no longer changed', () => {
     const trip = buildSharedTrip([leg('a', 'Ana', 'Arrived at Destination'), leg('b', 'Ben', 'Trip Ongoing')], plan('AP>BP>AD>BD'))!;
     assert.equal(dropoffsReorderable(trip), false);
+  });
+});
+
+describe('hasPartner: the driver stops being told a second passenger is being looked for', () => {
+  it('is true for both bookings of a pairing, also after one of them was dropped off', () => {
+    for (const status of ['In Transit', 'Trip Ongoing', 'Completed']) {
+      const trip = buildSharedTrip([leg('a', 'Ana', 'Trip Ongoing'), leg('b', 'Ben', status)], plan('AP>BP>AD>BD'))!;
+      assert.equal(hasPartner(trip, 'a'), true, status);
+    }
+  });
+
+  it('is false when the other booking was cancelled', () => {
+    const trip = buildSharedTrip([leg('a', 'Ana', 'Trip Ongoing'), leg('b', 'Ben', 'Cancelled')], plan('AP>BP>AD>BD'))!;
+    assert.equal(hasPartner(trip, 'a'), false);
   });
 });

@@ -58,6 +58,7 @@ import HomeHeader from "../Dashboard/HomeHeader";
 import PassengerNavigationDrawer from "../Dashboard/PassengerNavigationDrawer";
 import TulongDialog from "../Dashboard/TulongDialog";
 import NotificationsDialog from "../Dashboard/NotificationsDialog";
+import { usePassengerNotifications } from "../../hooks/usePassengerNotifications";
 import DriverSearchPanel, { type DriverSearchOutcome } from "../DriverSearch/DriverSearchPanel";
 import ChangePickupDialog from "../DriverSearch/ChangePickupDialog";
 import { useDispatchStatus } from "../../hooks/useDispatchStatus";
@@ -67,7 +68,6 @@ import { supabase } from "../../../../services/supabaseClient";
 import { describeRetryRefusal, retryDriverSearch } from "../../../../services/dispatchService";
 import { useLanguage } from "../../../../utils/LanguageContext";
 import {
-  DEFAULT_CALAPAN_CENTER,
   getCurrentDevicePosition,
   reverseGeocodeCoordinates,
   getOSRMRoute,
@@ -99,6 +99,7 @@ const NewTrip: React.FC = () => {
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const [tulongOpen, setTulongOpen] = useState<boolean>(false);
   const [notificationsOpen, setNotificationsOpen] = useState<boolean>(false);
+  const notificationFeed = usePassengerNotifications();
   const [recenterTrigger, setRecenterTrigger] = useState<number>(0);
   const [validationError, setValidationError] = useState<string>("");
   const [cancelModalOpen, setCancelModalOpen] = useState<boolean>(false);
@@ -142,6 +143,12 @@ const NewTrip: React.FC = () => {
     return Math.min(Math.max(Number.isFinite(stored) ? stored : 1, 1), shared ? SHARED_BOOKING_MAX_PASSENGERS : FARE_SEAT_CAPACITY);
   });
 
+  // The two values above are kept only for the way to the place search and back: a trip started later begins at Solo, 1 passenger
+  useEffect(() => {
+    sessionStorage.removeItem("trip_type");
+    sessionStorage.removeItem("trip_passengers");
+  }, []);
+
   // Pickup Location State
   const [pickup, setPickup] = useState<{ address: string; lat: number; lng: number; isCustom?: boolean }>(() => {
     const saved = sessionStorage.getItem("trip_pickup");
@@ -154,8 +161,10 @@ const NewTrip: React.FC = () => {
       } catch {}
     }
 
-    const gpsLat = navState?.coords?.lat || parseFloat(localStorage.getItem("user_lat") || "");
-    const gpsLng = navState?.coords?.lng || parseFloat(localStorage.getItem("user_lng") || "");
+    // A position kept from earlier is not this passenger's position once they have turned location off
+    const locationOff = localStorage.getItem("gps_permission") === "false";
+    const gpsLat = locationOff ? NaN : navState?.coords?.lat || parseFloat(localStorage.getItem("user_lat") || "");
+    const gpsLng = locationOff ? NaN : navState?.coords?.lng || parseFloat(localStorage.getItem("user_lng") || "");
 
     if (gpsLat && gpsLng && !isNaN(gpsLat) && !isNaN(gpsLng) && gpsLat !== 0) {
       return {
@@ -165,11 +174,8 @@ const NewTrip: React.FC = () => {
       };
     }
 
-    return {
-      address: language === "tl" ? "Kasalukuyang Lokasyon" : "Current Location",
-      lat: DEFAULT_CALAPAN_CENTER.latitude,
-      lng: DEFAULT_CALAPAN_CENTER.longitude,
-    };
+    // No position and no chosen place: there is no pickup yet. Nothing is filled in for the passenger, so nothing can be booked from a place they are not at.
+    return { address: "", lat: 0, lng: 0 };
   });
 
   // Dropoff Location State
@@ -240,7 +246,7 @@ const NewTrip: React.FC = () => {
 
   // Always query real device location on mount so passenger actual location is pinned
   useEffect(() => {
-    if (navState?.coords && navState.coords.lat !== 0) {
+    if (navState?.coords && navState.coords.lat !== 0 && localStorage.getItem("gps_permission") !== "false") {
       setPickup((prev) => {
         if (prev.isCustom) return prev;
         return {
@@ -408,6 +414,9 @@ const NewTrip: React.FC = () => {
   }, [driverAssigned, activeBooking?.booking_id, navigate]);
 
   const handleOpenSetPlace = (target: "pickup" | "dropoff") => {
+    // This screen is rebuilt on the way back: what was already chosen on it goes along
+    sessionStorage.setItem("trip_type", tripType);
+    sessionStorage.setItem("trip_passengers", String(passengers));
     navigate("/set-place", {
       state: {
         target,
@@ -631,6 +640,7 @@ const NewTrip: React.FC = () => {
         pickupLabel={{ title: "Pickup", address: pickup.address }}
         dropoffLabel={{ title: language === "tl" ? "Destinasyon" : "Destination", address: dropoff.address }}
         routeCoordinates={routeCoordinates}
+        drawRoute={!pickupOutside}
         recenterTrigger={recenterTrigger}
         insets={mapInsets}
         searchRadiusMeters={searchRadiusMeters}
@@ -642,6 +652,7 @@ const NewTrip: React.FC = () => {
       <HomeHeader
         onOpenDrawer={() => setDrawerOpen(true)}
         onOpenNotifications={() => setNotificationsOpen(true)}
+        hasUnread={notificationFeed.hasUnread}
         onOpenTulong={() => setTulongOpen(true)}
       />
 
@@ -995,6 +1006,13 @@ const NewTrip: React.FC = () => {
               {outsideEnd && (
                 <Alert severity="error" sx={{ borderRadius: "12px", py: 0.5, fontWeight: 600 }}>
                   {outsideServiceAreaMessage(language, outsideEnd)}
+                </Alert>
+              )}
+
+              {/* No pickup yet (location is off, or has not answered): say what Book is waiting for */}
+              {!pickup.lat && (
+                <Alert severity="info" sx={{ borderRadius: "12px", py: 0.5 }}>
+                  {language === "tl" ? "Pumili ng pickup location, o i-on ang iyong location, para makapag-book." : "Choose a pickup location, or turn on your location, to book a ride."}
                 </Alert>
               )}
 
@@ -1453,6 +1471,12 @@ const NewTrip: React.FC = () => {
       <NotificationsDialog
         open={notificationsOpen}
         onClose={() => setNotificationsOpen(false)}
+        notifications={notificationFeed.notifications}
+        loading={notificationFeed.loading}
+        failed={notificationFeed.failed}
+        onRetry={notificationFeed.retry}
+        onMarkAsRead={notificationFeed.markAsRead}
+        onMarkAllAsRead={notificationFeed.markAllAsRead}
       />
 
       {/* 11. Passenger Cancellation Modal matching PASSENGER CANCEL.png */}

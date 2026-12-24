@@ -1,6 +1,6 @@
-// Trip progress and the 90% finish boundary (packages/shared/src/utils/tripProgress.ts). The database enforces the same boundary with the
-// same formula (supabase/migrations/20261017000001, scripts/db-tests/batch6/trip-finish-progress.js); the golden distances below are the
-// ones that suite checks against the SQL, so the two implementations cannot drift apart.
+// Trip progress (packages/shared/src/utils/tripProgress.ts) and when a trip may be ended: within 20 m of the destination (Rule 13.2). The database enforces
+// the same two things (supabase/migrations/20261017000001 and 20261223000001, scripts/db-tests/batch6/trip-finish-progress.js); the golden distances below are
+// the ones that suite checks against the SQL, so the two implementations cannot drift apart.
 //   run:  cd server && npx tsx --test test/*.test.ts
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,11 +8,11 @@ import {
   calculateTripProgressFromPositions,
   calculateTripProgressPercent,
   fetchServerTripProgress,
-  isTripFinishable,
 } from '../../packages/shared/src/utils/tripProgress';
+import { readPickupZone } from '../../packages/shared/src/utils/pickupZone';
 import { calculateDistanceKm } from '../../packages/shared/src/utils/locationUtils';
 import {
-  TRIP_FINISH_MIN_PROGRESS_PERCENT,
+  TRIP_FINISH_RADIUS_METERS,
   TRIP_PROGRESS_CAP_PERCENT,
   TRIP_PROGRESS_FLOOR_PERCENT,
   TRIP_PROGRESS_NEAR_DESTINATION_METERS,
@@ -35,8 +35,8 @@ describe('the straight-line distance the progress is built on', () => {
 });
 
 describe('the policy numbers', () => {
-  it('finish from 90%, cap 95%, floor 5%, near the pin within 80 m', () => {
-    assert.equal(TRIP_FINISH_MIN_PROGRESS_PERCENT, 90);
+  it('finish within 20 m; the bar caps at 95%, floors at 5%, near the pin within 80 m', () => {
+    assert.equal(TRIP_FINISH_RADIUS_METERS, 20);
     assert.equal(TRIP_PROGRESS_CAP_PERCENT, 95);
     assert.equal(TRIP_PROGRESS_FLOOR_PERCENT, 5);
     assert.equal(TRIP_PROGRESS_NEAR_DESTINATION_METERS, 80);
@@ -87,32 +87,30 @@ describe('calculateTripProgressPercent', () => {
   });
 });
 
-describe('the 90% finish boundary', () => {
-  it('89% is not finishable; 90, 95 and 100 are', () => {
-    assert.equal(isTripFinishable(89), false);
-    assert.equal(isTripFinishable(90), true);
-    assert.equal(isTripFinishable(95), true);
-    assert.equal(isTripFinishable(100), true);
+// Rule 13.2: End Trip opens within 20 m of the destination, whatever share of the route has been covered
+describe('the 20 m finish boundary', () => {
+  const destination = { lat: 13.406706, lng: 121.176831 };
+  const northOf = (m: number, accuracy = 8) => ({ latitude: destination.lat + m / 111_195, longitude: destination.lng, accuracy });
+  const read = (fix: Parameters<typeof readPickupZone>[0]) => readPickupZone(fix, destination, Date.now(), TRIP_FINISH_RADIUS_METERS);
+
+  it('19 m away may end the trip, 21 m away may not', () => {
+    assert.equal(read(northOf(19)).inZone, true);
+    assert.equal(read(northOf(21)).inZone, false);
+    assert.equal(Math.round(read(northOf(21)).metersToGo ?? -1), 1);
   });
 
-  it('is inclusive and on the whole percent: 89.6 displayed as 90 is what the database compares', () => {
-    assert.equal(isTripFinishable(progressAtKm(0.34)), true); // 89.76 -> 90
-    assert.equal(isTripFinishable(progressAtKm(0.35)), false); // 89.46 -> 89
+  it('90% of a long route is not enough: hundreds of metres remain', () => {
+    assert.equal(read(northOf(400)).inZone, false);
   });
 
-  it('nothing, nothing readable and nothing valid are not finishable', () => {
-    for (const v of [null, undefined, NaN, Infinity * 0, 0, 5, -10]) assert.equal(isTripFinishable(v as number | null | undefined), false);
+  it('an unclear or missing fix unlocks nothing', () => {
+    assert.equal(read(northOf(5, 31)).reason, 'inaccurate');
+    assert.equal(read(null).reason, 'no_fix');
   });
 
-  it('end to end from positions: a driver 0.33 km short of the destination may finish, 0.36 km short may not', () => {
-    const pickup = { lat: 13.4115, lng: 121.1803 };
-    const dropoff = { lat: 13.4415, lng: 121.1803 };
-    const at = (km: number) => ({ lat: dropoff.lat - km / 110.574, lng: dropoff.lng });
-    assert.equal(calculateTripProgressFromPositions(pickup, dropoff, at(0.36)), 89);
-    assert.equal(calculateTripProgressFromPositions(pickup, dropoff, at(0.33)), 90);
-    assert.equal(isTripFinishable(calculateTripProgressFromPositions(pickup, dropoff, at(0.33))), true);
-    assert.equal(isTripFinishable(calculateTripProgressFromPositions(pickup, dropoff, at(0.36))), false);
-    assert.equal(calculateTripProgressFromPositions(pickup, dropoff, at(0.07)), 95);
+  it('the pickup zone is unchanged by the radius argument', () => {
+    assert.equal(readPickupZone(northOf(24), destination).inZone, true);
+    assert.equal(readPickupZone(northOf(26), destination).inZone, false);
   });
 });
 
@@ -125,13 +123,13 @@ describe('fetchServerTripProgress', () => {
   });
 
   it('reads what the database answers', async () => {
-    const got = await fetchServerTripProgress(client({ data: { success: true, progress_pct: 92, min_finish_pct: 90, can_finish: true } }), 'b1');
-    assert.deepEqual(got, { progressPercent: 92, minFinishPercent: 90, canFinish: true });
+    const got = await fetchServerTripProgress(client({ data: { success: true, progress_pct: 92, finish_radius_m: 20, can_finish: false } }), 'b1');
+    assert.deepEqual(got, { progressPercent: 92, finishRadiusM: 20, canFinish: false });
   });
 
   it('keeps "no position yet" as null rather than inventing a number', async () => {
-    const got = await fetchServerTripProgress(client({ data: { success: true, progress_pct: null, min_finish_pct: 90, can_finish: false } }), 'b1');
-    assert.deepEqual(got, { progressPercent: null, minFinishPercent: 90, canFinish: false });
+    const got = await fetchServerTripProgress(client({ data: { success: true, progress_pct: null, can_finish: false } }), 'b1');
+    assert.deepEqual(got, { progressPercent: null, finishRadiusM: 20, canFinish: false });
   });
 
   it('is null when the call fails, the booking is not the caller\'s, or the database does not have the function yet', async () => {

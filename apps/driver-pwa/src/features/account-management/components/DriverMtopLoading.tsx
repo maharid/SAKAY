@@ -2,8 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage } from '../../../utils/LanguageContext';
 import { parseMtopImage } from '../../../services/mtopOcrService';
-import { saveMtopScanData, getCachedLicenseData, MtopExtractedData } from '../../../services/driverOnboardingCache';
-import defaultMtopSample from '../../../../../../packages/shared/src/assets/images/webp/driver-mtop.webp';
+import { saveMtopScanData, MtopExtractedData } from '../../../services/driverOnboardingCache';
 import DriverProgressLoader from './DriverProgressLoader';
 
 export const DriverMtopLoading: React.FC = () => {
@@ -64,75 +63,56 @@ export const DriverMtopLoading: React.FC = () => {
     targetPctRef.current = 15;
 
     const executeOcrPipeline = async () => {
-      const photoToProcess = state?.mtopPhoto || state?.rawMtopPhoto || defaultMtopSample;
+      const photoToProcess = state?.mtopPhoto || state?.rawMtopPhoto;
+      // No picture of the permit: go back to the camera. Nothing stands in for it.
+      if (!photoToProcess) {
+        navigate('/driver/scan-mtop', { replace: true, state });
+        return;
+      }
       const rawPhoto = state?.rawMtopPhoto || photoToProcess;
       const targetPhone = state?.phone || localStorage.getItem('sakay_driver_phone') || '';
-      const cachedLicense = getCachedLicenseData();
+
+      // Only what was read from the permit is passed on. A field that was not read stays empty for the driver to type.
+      let extracted: MtopExtractedData = {
+        photoUrl: photoToProcess,
+        operatorName: '',
+        franchiseNumber: '',
+        plateNumber: '',
+        chassisNumber: '',
+        vehicleMake: '',
+        motorNumber: '',
+        yearModel: '',
+        orNumber: '',
+        expirationDate: '',
+        authorizedRoute: '',
+        scannedAt: new Date().toISOString(),
+      };
 
       try {
-        if (photoToProcess) {
-          targetPctRef.current = 30;
+        targetPctRef.current = 30;
 
-          const ocrResult = await parseMtopImage(
-            photoToProcess,
-            (pct) => {
-              targetPctRef.current = Math.max(30, Math.min(92, Math.round(pct)));
-            },
-            rawPhoto
-          );
-
-          targetPctRef.current = 100;
-          await new Promise((res) => setTimeout(res, 400));
-
-          const cleanData: MtopExtractedData = {
-            ...ocrResult.data,
-            operatorName: ocrResult.data.operatorName || state?.driverName || cachedLicense?.fullName || '',
-            plateNumber: ocrResult.data.plateNumber || cachedLicense?.plateNumber || '',
-            authorizedRoute: ocrResult.data.authorizedRoute || 'City of Calapan, Oriental Mindoro',
-            expirationDate: ocrResult.data.expirationDate || '12-31-2026',
-          };
-
-          saveMtopScanData(cleanData, targetPhone);
-
-          navigate('/driver/confirm-mtop-info', {
-            replace: true,
-            state: {
-              ...state,
-              mtopExtracted: cleanData,
-            },
-          });
-          return;
-        }
+        const ocrResult = await parseMtopImage(
+          photoToProcess,
+          (pct) => {
+            targetPctRef.current = Math.max(30, Math.min(92, Math.round(pct)));
+          },
+          rawPhoto
+        );
+        extracted = ocrResult.data;
       } catch (err) {
         console.warn('[DriverMtopLoading] OCR Exception:', err);
       }
 
-      // Fallback data if OCR throws unexpected runtime error
       targetPctRef.current = 100;
       await new Promise((res) => setTimeout(res, 400));
 
-      const fallbackData: MtopExtractedData = {
-        photoUrl: photoToProcess || '',
-        operatorName: state?.driverName || cachedLicense?.fullName || 'DE GUZMAN, MARIO R.',
-        franchiseNumber: '3209',
-        plateNumber: cachedLicense?.plateNumber || '261VPI',
-        chassisNumber: 'MD2DDDUZZTWD39200',
-        vehicleMake: 'KAWASAKI',
-        motorNumber: 'DUMBTD62743',
-        yearModel: '2010',
-        orNumber: '1625878',
-        expirationDate: '12-31-2026',
-        authorizedRoute: 'City of Calapan, Oriental Mindoro',
-        scannedAt: new Date().toISOString(),
-      };
-
-      saveMtopScanData(fallbackData, targetPhone);
+      saveMtopScanData(extracted, targetPhone);
 
       navigate('/driver/confirm-mtop-info', {
         replace: true,
         state: {
           ...state,
-          mtopExtracted: fallbackData,
+          mtopExtracted: extracted,
         },
       });
     };

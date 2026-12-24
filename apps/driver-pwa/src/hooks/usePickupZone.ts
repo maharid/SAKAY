@@ -10,7 +10,7 @@ import { readPickupZone, type PickupZoneFix, type PickupZoneReading } from '@sak
  * The device's own timestamp is NOT used: a phone standing still at the pickup may not report a new position for a while, but the heartbeat keeps publishing its last good one
  * every 5 s, and the database ages the fix from that publication. Judging the device time here would shut the button on a driver the database would accept.
  */
-export function usePickupZone(fix: PickupZoneFix | null | undefined, pickup: { lat: number; lng: number } | null): PickupZoneReading {
+export function usePickupZone(fix: PickupZoneFix | null | undefined, pickup: { lat: number; lng: number } | null, radiusM?: number): PickupZoneReading {
   const latitude = fix?.latitude;
   const longitude = fix?.longitude;
   const accuracy = fix?.accuracy;
@@ -18,6 +18,6 @@ export function usePickupZone(fix: PickupZoneFix | null | undefined, pickup: { l
   const pickupLng = pickup?.lng;
   return useMemo(() => {
     if (pickupLat === undefined || pickupLng === undefined) return { inZone: false, reason: 'no_fix', distanceM: null, metersToGo: null } as PickupZoneReading;
-    return readPickupZone(latitude === undefined || longitude === undefined ? null : { latitude, longitude, accuracy }, { lat: pickupLat, lng: pickupLng });
-  }, [latitude, longitude, accuracy, pickupLat, pickupLng]);
+    return readPickupZone(latitude === undefined || longitude === undefined ? null : { latitude, longitude, accuracy }, { lat: pickupLat, lng: pickupLng }, Date.now(), radiusM);
+  }, [latitude, longitude, accuracy, pickupLat, pickupLng, radiusM]);
 }

@@ -26,7 +26,7 @@ import { applyDriverTodaAffiliations, ensureDriverAuthSession, fetchAccreditedTo
 import type { TodaDirectoryEntry } from '../../../services/driverApiService';
 import type { DriverTodaApplicationInput } from '@sakay/shared';
 import { saveRegisteredNameParts } from '../../../services/driverOnboardingCache';
-import { activateWithKeyboard, extendTapArea } from '@sakay/shared';
+import { activateWithKeyboard, cleanMiddleNameInput, extendTapArea, middleNameMessage, middleNameProblem } from '@sakay/shared';
 
 export const formatMobileNumber = (value: string): string => {
   const digits = value.replace(/\D/g, '');
@@ -60,6 +60,7 @@ export const DriverRegister: React.FC = () => {
 
   const [firstName, setFirstName] = useState('');
   const [middleName, setMiddleName] = useState('');
+  const [middleTouched, setMiddleTouched] = useState(false);
   const [lastName, setLastName] = useState('');
   const [suffix, setSuffix] = useState('');
   const [phone, setPhone] = useState('');
@@ -172,6 +173,9 @@ export const DriverRegister: React.FC = () => {
     return matched ? matched.acronym : id;
   };
 
+  // the middle name is optional, but when it is given it is the complete name, never an initial
+  const middleProblem = middleNameProblem(middleName);
+
   const isAllRequiredFilled = Boolean(
     firstName.trim() &&
     lastName.trim() &&
@@ -187,7 +191,8 @@ export const DriverRegister: React.FC = () => {
     hasTodaSelection &&
     isValidPhone &&
     isPasswordValid &&
-    password === confirmPassword
+    password === confirmPassword &&
+    !middleProblem
   );
 
   const handleBack = () => {
@@ -380,7 +385,12 @@ export const DriverRegister: React.FC = () => {
             <RegisterInput
               label={language === 'tl' ? "Gitnang pangalan" : "Middle name"}
               value={middleName}
-              onChange={setMiddleName}
+              onChange={(val) => setMiddleName(cleanMiddleNameInput(val))}
+              onBlur={() => setMiddleTouched(true)}
+              autoComplete="additional-name"
+              shake={shakeTrigger > 0 && hasAttemptedSubmit && Boolean(middleProblem)}
+              error={(middleTouched || hasAttemptedSubmit) && Boolean(middleProblem)}
+              helperText={(middleTouched || hasAttemptedSubmit) && middleProblem ? middleNameMessage(middleProblem, language === 'tl' ? 'tl' : 'en') : ''}
             />
 
             <Box sx={{ display: 'flex', gap: 1.5 }}>
@@ -426,7 +436,8 @@ export const DriverRegister: React.FC = () => {
                   ? '0 0 0 3px rgba(255, 102, 0, 0.12)'
                   : 'none',
                 transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-                px: 2,
+                // no padding here: the select fills the whole box (its own padding is below), so the list that opens lines up with this box, not with a smaller one inside it
+                px: 0,
                 position: 'relative',
                 display: 'flex',
                 alignItems: 'center',
@@ -485,19 +496,32 @@ export const DriverRegister: React.FC = () => {
                 }}
                 IconComponent={ExpandMoreIcon}
                 fullWidth
+                MenuProps={{
+                  anchorOrigin: { vertical: 'bottom', horizontal: 'left' },
+                  transformOrigin: { vertical: 'top', horizontal: 'left' },
+                  slotProps: { paper: { sx: { mt: '6px', borderRadius: '14px', maxHeight: 300, border: '1px solid #E2E8F0', boxShadow: '0 12px 32px rgba(15, 23, 42, 0.14)' } } },
+                }}
                 sx={{
                   height: '100%',
                   pt: hasTodaSelection ? '16px' : 0,
+                  // This box is the only frame and the only focus ring of the field. The shared input theme gives every select its own white background, ring and
+                  // orange border when focused; inside this box they showed up as a second, smaller outline, so they are switched off here (the box above shows the focus).
+                  minHeight: 0,
+                  backgroundColor: 'transparent',
+                  boxShadow: 'none',
+                  '&.Mui-focused': { backgroundColor: 'transparent', boxShadow: 'none' },
+                  '& .MuiOutlinedInput-notchedOutline, &:hover .MuiOutlinedInput-notchedOutline, &.Mui-focused .MuiOutlinedInput-notchedOutline': { border: 'none' },
                   '& .MuiSelect-select': {
                     fontSize: '15px',
                     fontWeight: 600,
                     color: '#0F172A',
                     py: 0,
-                    px: 0,
+                    pl: 2,
+                    pr: '44px !important',
                     display: 'flex',
                     alignItems: 'center',
                   },
-                  '& fieldset': { border: 'none' },
+                  '& .MuiSelect-icon': { right: 14 },
                 }}
               >
                 {todaList.map((toda) => (

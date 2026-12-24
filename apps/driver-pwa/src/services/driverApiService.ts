@@ -13,7 +13,7 @@ import type { ApplyDriverTodaAffiliationsResponse, DriverTodaApplicationInput } 
 import { supabase } from './supabaseClient';
 import { getOnboardingCache } from './driverOnboardingCache';
 import type { FaultyDocType, LicenseExtractedData, MtopExtractedData } from './driverOnboardingCache';
-import { classifyApplication, selectImportantNotifications } from '@sakay/shared';
+import { classifyApplication, formatShortBookingId, selectImportantNotifications } from '@sakay/shared';
 import type { ApplicationReviewAffiliation } from '@sakay/shared';
 
 
@@ -334,13 +334,15 @@ export async function fetchDriverTrips(_driverId?: string) {
 
     return data.map((b: any) => {
       const p = parties.get(b.booking_id);
-      const fin = b.fare_breakdown?.final?.components;
+      // after an administrator's fare review the amount charged is actual_fare (the stored parts are the fare before the review)
+      const fin = b.fare_breakdown?.resolution ? null : b.fare_breakdown?.final?.components;
       const exactFare = fin
         ? Math.max(Number(b.fare_breakdown?.final?.minimum_fare) || 0, Number((fin.base + fin.distance).toFixed(2)))
         : Number(b.actual_fare ?? b.estimated_fare) || 0;
       return {
         id: b.booking_id,
-        bookingCode: `BKG-${b.booking_id.slice(0, 8).toUpperCase()}`,
+        // the same code the passenger sees for this booking
+        bookingCode: formatShortBookingId(b.booking_id),
         passengerName: p?.passenger_name || 'Passenger',
         passengerPhone: p?.passenger_phone || '',
         pickupLocation: b.pickup_address || b.pickup_location_address || 'Calapan City',
@@ -359,6 +361,7 @@ export async function fetchDriverTrips(_driverId?: string) {
         // (Payment Disputed / Unpaid) is a completed trip with NO earning, and a cancelled or unfinished trip earns nothing.
         paymentStatus: (b.payment_status ?? 'Unpaid') as string,
         collected: b.booking_status === 'Completed' && b.payment_status === 'Paid',
+        paymentReceived: Boolean(b.payment_received_at),
         date: b.created_at ? new Date(b.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '',
         time: b.created_at ? new Date(b.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '',
         rating: 5,
@@ -494,6 +497,8 @@ export async function fetchDriverNotifications(): Promise<any[]> {
       message: a.message || a.content || '',
       category: a.category || (a.urgency === 'Urgent' ? 'Dispatch Alert' : 'TODA Announcement'),
       type: a.urgency === 'Urgent' ? 'alert' : 'announcement',
+      // an announcement with no TODA is the LGU's
+      issuer: a.toda_id ? 'TODA' : 'LGU',
       // what the announcement is about: its icon follows it
       eventType: (a.event_type as string | null) || undefined,
       sentAt: (a.created_at as string | null) || null,

@@ -25,6 +25,8 @@ export interface RoadSnap {
   lng: number;
   /** metres from the asked point to the nearest road, null when unknown */
   distanceM: number | null;
+  /** the road's name, when the map has one */
+  street?: string;
 }
 
 export interface RoadSnapOptions {
@@ -42,13 +44,14 @@ const cache = new Map<string, RoadSnap>();
 const keyOf = (lat: number, lng: number, maxM: number): string => `${lat.toFixed(5)},${lng.toFixed(5)},${maxM}`;
 
 /** What one /nearest answer says, or null when it is not a usable answer. */
-export function readNearest(body: unknown): { lat: number; lng: number; distanceM: number } | null {
-  const waypoint = (body as { code?: string; waypoints?: Array<{ location?: unknown; distance?: unknown }> } | null)?.waypoints?.[0];
+export function readNearest(body: unknown): { lat: number; lng: number; distanceM: number; street?: string } | null {
+  const waypoint = (body as { code?: string; waypoints?: Array<{ location?: unknown; name?: unknown; distance?: unknown }> } | null)?.waypoints?.[0];
   if ((body as { code?: string } | null)?.code !== 'Ok' || !waypoint) return null;
   const loc = waypoint.location;
   const distance = Number(waypoint.distance);
   if (!Array.isArray(loc) || loc.length < 2 || !Number.isFinite(Number(loc[0])) || !Number.isFinite(Number(loc[1])) || !Number.isFinite(distance) || distance < 0) return null;
-  return { lng: Number(loc[0]), lat: Number(loc[1]), distanceM: distance };
+  const street = String(waypoint.name ?? '').trim();
+  return { lng: Number(loc[0]), lat: Number(loc[1]), distanceM: distance, ...(street ? { street } : {}) };
 }
 
 export async function snapToRoad(lat: number, lng: number, opts: RoadSnapOptions = {}): Promise<RoadSnap> {
@@ -74,7 +77,7 @@ export async function snapToRoad(lat: number, lng: number, opts: RoadSnapOptions
       const near = readNearest(await res.json());
       if (!near) continue;
       const result: RoadSnap = near.distanceM <= maxM
-        ? { status: 'on_road', lat: near.lat, lng: near.lng, distanceM: Math.round(near.distanceM) }
+        ? { status: 'on_road', lat: near.lat, lng: near.lng, distanceM: Math.round(near.distanceM), ...(near.street ? { street: near.street } : {}) }
         : { status: 'off_road', lat, lng, distanceM: Math.round(near.distanceM) };
       if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value as string);
       cache.set(key, result);

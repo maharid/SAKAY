@@ -26,6 +26,8 @@ export interface NotificationItem {
   createdAt?: string;
   isRead?: boolean;
   category?: 'trips' | 'advisories' | 'all';
+  /** Who published an announcement: a TODA, or the LGU when it belongs to no TODA */
+  issuer?: 'TODA' | 'LGU';
   /** What an announcement is about (announcement.event_type): its icon follows it */
   eventType?: string;
   /** The kind of system notice (the strike notices take the driver to his strikes and the way to appeal them) */
@@ -36,7 +38,7 @@ export interface NotificationItem {
 
 /** Who a notice is from: the TODA or LGU administrator for an announcement or a reminder they sent, SAKAY for everything the system wrote */
 function senderOf(item: NotificationItem): string {
-  if (!item.notificationType) return 'TODA Administrator';
+  if (!item.notificationType) return item.issuer === 'LGU' ? 'LGU Administrator' : 'TODA Administrator';
   if (item.notificationType === 'TODA_REMINDER') return 'TODA Administrator';
   if (item.notificationType === 'LGU_RENEWAL_REMINDER') return 'LGU Administrator';
   return 'SAKAY';
@@ -97,6 +99,7 @@ export const DriverNotifications: React.FC = () => {
               notificationType: d.notificationType,
               subjectId: d.subjectId,
               eventType: d.eventType,
+              issuer: d.issuer,
               category: notificationCategory(d.notificationType),
             };
           });

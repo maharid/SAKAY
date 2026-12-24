@@ -20,7 +20,7 @@ import { fetchDriverNotifications } from '../../services/driverApiService';
 import { DriverSessionProvider } from '../../contexts/DriverSessionContext';
 import { ConnectionLostBanner, forgetSignedInPerson, startPoller } from '@sakay/shared';
 import { useSignedInGate } from '../../hooks/useSignedInGate';
-import { needsSignedInDriver } from '../../utils/signedInRoutes';
+import { isApplicantStatus, needsSignedInDriver, needsVerifiedDriver } from '../../utils/signedInRoutes';
 import { DriverIncomingRequestModal } from '../components/DriverIncomingRequestModal';
 import { DriverSharedRequestModal } from '../components/DriverSharedRequestModal';
 import DriverPresenceNotices from '../components/DriverPresenceNotices';
@@ -46,6 +46,19 @@ export const DriverMobileAppShell: React.FC = () => {
   // A screen for signed-in drivers is rendered only once there is a sign-in to rely on; with none, the gate goes to the sign-in page.
   const mayRender = useSignedInGate(currentPath);
 
+  // An applicant (not verified yet) has the Application Status screen and nothing else of the driver app. The screen is held back until the
+  // database has confirmed the status when this phone does not already know the driver is Verified (the profile saved at sign-in).
+  const [checkedVerifiedPath, setCheckedVerifiedPath] = React.useState<string | null>(null);
+  const knownVerified = React.useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem('sakay_driver_profile') || '{}')?.accountStatus === 'Verified';
+    } catch {
+      return false;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentPath]);
+  const mayShowVerifiedScreen = !needsVerifiedDriver(currentPath) || knownVerified || checkedVerifiedPath === currentPath;
+
   // Signs this device out because the account logged in on another device (Rule 29.1). Used by the check below
   // (on navigation) and by the presence engine, whose database calls are refused for a superseded device.
   const invalidateLocalSession = React.useCallback(async () => {
@@ -69,13 +82,20 @@ export const DriverMobileAppShell: React.FC = () => {
       const localToken = localStorage.getItem('sakay_driver_session_token');
       const { data: dbProfile } = await supabase
         .from('driver')
-        .select('session_id')
+        .select('session_id, account_status')
         .eq('auth_user_id', sess.session.user.id)
         .maybeSingle();
 
       // If DB has a session_id and it doesn't match the local one → another device logged in
       if (dbProfile?.session_id && dbProfile.session_id !== localToken) {
         await invalidateLocalSession();
+        return;
+      }
+
+      // An applicant is sent back to Application Status from every screen of a verified driver (the database refuses what they could do there anyway)
+      if (needsVerifiedDriver(currentPath)) {
+        if (isApplicantStatus(dbProfile?.account_status)) navigate('/driver/status', { replace: true });
+        else setCheckedVerifiedPath(currentPath);
       }
     };
 
@@ -215,7 +235,7 @@ export const DriverMobileAppShell: React.FC = () => {
 
           {/* Main Content Area */}
           <Box sx={{ flex: 1, position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-            {mayRender ? (
+            {mayRender && mayShowVerifiedScreen ? (
               <Outlet />
             ) : (
               <Box role="status" aria-label={language === 'tl' ? 'Sinusuri ang pag-login' : 'Checking your sign-in'} sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -225,7 +245,7 @@ export const DriverMobileAppShell: React.FC = () => {
           </Box>
 
           {/* Persistent Bottom Tab Navigation Bar */}
-          {showBottomNav && mayRender && (
+          {showBottomNav && mayRender && mayShowVerifiedScreen && (
             <Paper
               elevation={8}
               sx={{

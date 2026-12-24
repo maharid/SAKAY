@@ -134,8 +134,9 @@ export const fetchTripHistory = async (): Promise<HistoryTrip[]> => {
     return bookings.map((b: any) => {
       const createdDate = new Date(b.created_at);
       const isToday = new Date().toDateString() === createdDate.toDateString();
-      // The final fare once the trip arrived (written by the database), otherwise the estimate
-      const fin = b.fare_breakdown?.final?.components;
+      // The final fare once the trip arrived (written by the database), otherwise the estimate. After an administrator's review (fare_breakdown.resolution) the amount
+      // charged is actual_fare: the parts stored with the trip still add up to the fare BEFORE the review.
+      const fin = b.fare_breakdown?.resolution ? null : b.fare_breakdown?.final?.components;
       const exactFare = fin
         ? Math.max(Number(b.fare_breakdown?.final?.minimum_fare) || 0, Number((fin.base + fin.distance).toFixed(2)))
         : Number(b.actual_fare ?? b.estimated_fare) || 0;
