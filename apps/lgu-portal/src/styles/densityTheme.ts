@@ -81,6 +81,16 @@ export const createDensityTheme = (outerTheme: Theme): Theme =>
       },
       MuiFormHelperText: { styleOverrides: { root: { fontSize: FONT.caption, marginTop: '3px', marginLeft: '2px', lineHeight: 1.4 } } },
       MuiMenuItem: { styleOverrides: { root: { fontSize: FONT.body, minHeight: 32, paddingTop: 6, paddingBottom: 6 } } },
+      // a dropdown opens under its field (not over it) and scrolls inside a limited height
+      MuiSelect: {
+        defaultProps: {
+          MenuProps: {
+            anchorOrigin: { vertical: 'bottom', horizontal: 'left' },
+            transformOrigin: { vertical: 'top', horizontal: 'left' },
+            slotProps: { paper: { sx: { maxHeight: 300, mt: '4px' } } },
+          },
+        },
+      },
       MuiButton: {
         styleOverrides: {
           root: { fontSize: FONT.body },

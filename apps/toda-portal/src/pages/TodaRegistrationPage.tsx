@@ -956,7 +956,8 @@ export const TodaRegistrationPage: React.FC = () => {
                             padding: 0,
                           },
                         },
-                        '& .MuiOutlinedInput-notchedOutline': { border: 'none' },
+                        // the box above is the field's one frame and focus ring: the portal theme's own focus border would draw a second one inside it
+                        '& .MuiOutlinedInput-notchedOutline, &:hover .MuiOutlinedInput-notchedOutline, &.Mui-focused .MuiOutlinedInput-notchedOutline': { border: 'none' },
                         '& .MuiInputBase-input': { pt: '20px !important', pb: '6px !important' },
                       }}
                     />

@@ -7,6 +7,10 @@ import { PAGE_TEXT, dangerButtonSx, primaryButtonSx, secondaryButtonSx } from '.
 export interface MacConfirmDialogOption {
   value: string;
   label: string;
+  /** a short fact shown at the end of the row (what the choice costs) */
+  tag?: string;
+  /** a sentence explaining the choice, shown under the field once it is chosen */
+  detail?: string;
 }
 
 interface MacConfirmDialogProps {
@@ -122,14 +126,36 @@ export const MacConfirmDialog: React.FC<MacConfirmDialogProps> = ({
               size="small"
               value={option}
               onChange={(e) => setOption(e.target.value)}
+              slotProps={{
+                select: {
+                  renderValue: (value) => {
+                    const chosen = options.find((o) => o.value === value);
+                    return chosen ? `${chosen.label}${chosen.tag ? ` (${chosen.tag})` : ''}` : '';
+                  },
+                  // the list stays as wide as its field, opens under it and scrolls, so the dialog and the page remain readable
+                  MenuProps: {
+                    anchorOrigin: { vertical: 'bottom', horizontal: 'left' },
+                    transformOrigin: { vertical: 'top', horizontal: 'left' },
+                    slotProps: { paper: { sx: { maxHeight: 264, maxWidth: 'min(382px, calc(100vw - 32px))', mt: '4px' } } },
+                  },
+                },
+              }}
               sx={{ '& .MuiOutlinedInput-root': { borderRadius: '9px', fontSize: FONT.body, backgroundColor: '#FAFAFC' } }}
             >
               {options.map((o) => (
-                <MenuItem key={o.value} value={o.value} sx={{ fontSize: FONT.body, whiteSpace: 'normal' }}>
-                  {o.label}
+                <MenuItem key={o.value} value={o.value} sx={{ fontSize: FONT.body, whiteSpace: 'normal', display: 'flex', justifyContent: 'space-between', gap: 1.2 }}>
+                  <span>{o.label}</span>
+                  {o.tag && (
+                    <Box component="span" sx={{ flexShrink: 0, fontSize: FONT.small, color: PAGE_TEXT.secondary }}>{o.tag}</Box>
+                  )}
                 </MenuItem>
               ))}
             </TextField>
+            {options.find((o) => o.value === option)?.detail && (
+              <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.secondary, lineHeight: 1.45, mt: 0.8 }}>
+                <strong>What this means:</strong> {options.find((o) => o.value === option)?.detail}
+              </Typography>
+            )}
           </Box>
         )}
 

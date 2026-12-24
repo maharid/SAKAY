@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { violationExplanation, violationTitle } from '@sakay/shared/utils/violationLabels';
 
 import type { StrikeItem } from '../mockData/adminData';
 import {
@@ -31,8 +32,8 @@ function toViolationOptions(catalog: ViolationCatalogItem[]): MacConfirmDialogOp
             : v.min_points === v.max_points
               ? `${v.default_points} strike${v.default_points === 1 ? '' : 's'}`
               : `${v.min_points}-${v.max_points} strikes`;
-    return { value: v.violation_code, label: `${v.description} (${v.source_rule}) — ${points}` };
-  });
+    return { value: v.violation_code, label: violationTitle(v.violation_code, v.description, 'en'), tag: points, detail: violationExplanation(v.violation_code, v.description) };
+  }).sort((a, b) => a.label.localeCompare(b.label));
 }
 
 /**

@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { Alert, Box, Button, FormControlLabel, MenuItem, Radio, RadioGroup, TextField, Typography } from '@mui/material';
-import { APPEAL_CAUSE_LABELS, EvidenceLinks, decisionProblem, isPendingAppeal } from '@sakay/shared';
+import { APPEAL_CAUSE_LABELS, decisionProblem, isPendingAppeal } from '@sakay/shared';
 import type { AppealRecord, ExemptionOutcome } from '@sakay/shared';
 
+import { EvidenceThumbnails } from './EvidenceThumbnails';
 import { MacCenterModal } from './MacCenterModal';
 import { MacConfirmDialog } from './MacConfirmDialog';
 import { StatusBadge } from '../common/StatusBadge';
@@ -16,6 +17,17 @@ const stamp = (iso: string | null): string =>
   iso ? new Date(iso).toLocaleString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '-';
 
 const COUNTED = new Set(['ACTIVE', 'PROVISIONAL', 'PARTIALLY_WAIVED']);
+
+/** The strike's state in words an administrator reads, instead of the database's code. */
+const STRIKE_STATE: Record<string, string> = {
+  PROVISIONAL: 'not final yet: the time to explain is still running',
+  PARTIALLY_WAIVED: 'partly removed on appeal',
+  WAIVED: 'removed on appeal',
+  VOIDED: 'removed: issued by mistake',
+  AUTO_WAIVED: 'removed by the system',
+  OBSERVED: 'recorded only',
+};
+const strikeWord = (n: number) => (n === 1 ? 'strike' : 'strikes');
 
 interface AppealDetailModalProps {
   open: boolean;
@@ -93,7 +105,7 @@ export const AppealDetailModal: React.FC<AppealDetailModalProps> = ({ open, onCl
       setError(message);
       return;
     }
-    await onChanged(`The strike of ${appeal.subjectName} was voided.`);
+    await onChanged(`The strike of ${appeal.subjectName} was removed.`);
     onClose();
   };
 
@@ -107,7 +119,7 @@ export const AppealDetailModal: React.FC<AppealDetailModalProps> = ({ open, onCl
         title={`Strike appeal: ${appeal.subjectName}`}
         subtitle={`${appeal.subjectType === 'passenger' ? 'Passenger' : 'Driver'} · requested ${stamp(appeal.requestedAt)}`}
         badge={<StatusBadge status={appeal.status} />}
-        maxWidth={576}
+        maxWidth={640}
         extraActions={
           pending && COUNTED.has(appeal.strikeStatus) && appeal.assignedRole === 'lgu_admin' ? (
             <Button
@@ -116,7 +128,7 @@ export const AppealDetailModal: React.FC<AppealDetailModalProps> = ({ open, onCl
               disabled={busy}
               sx={{ textTransform: 'none', fontSize: FONT.body, fontWeight: 600, mr: 'auto', color: PAGE_TEXT.danger }}
             >
-              Void this strike (issued in error)
+              Remove strike (issued by mistake)
             </Button>
           ) : undefined
         }
@@ -136,15 +148,20 @@ export const AppealDetailModal: React.FC<AppealDetailModalProps> = ({ open, onCl
           </DetailSection>
         )}
 
-        <DetailSection title="The strike">
+        <DetailSection title="The strike being appealed">
           <DetailGrid>
-            <DetailField label="Strike">{appeal.violation}</DetailField>
-            <DetailField label="Points">{appeal.pointsActive} active of {appeal.pointsIssued} issued{appeal.strikeStatus && appeal.strikeStatus !== 'ACTIVE' ? ` (${appeal.strikeStatus.toLowerCase().replace(/_/g, ' ')})` : ''}</DetailField>
+            <DetailField label="Violation">{appeal.violation}</DetailField>
+            <DetailField label="Strikes still counting">{appeal.pointsActive} of {appeal.pointsIssued}{STRIKE_STATE[appeal.strikeStatus] ? ` (${STRIKE_STATE[appeal.strikeStatus]})` : ''}</DetailField>
             <DetailField label="Cause given">{APPEAL_CAUSE_LABELS[appeal.causeCode] ?? appeal.causeCode}</DetailField>
             <DetailField label={pending ? 'Decision due (3 business days)' : 'Decided'}>
               {pending ? `${stamp(appeal.decisionDueAt)}${appeal.overdue ? ' - OVERDUE' : ''}` : stamp(appeal.decidedAt)}
             </DetailField>
           </DetailGrid>
+          {appeal.violationDetail && (
+            <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.secondary, lineHeight: 1.5, mt: '8px' }}>
+              <strong>What this means:</strong> {appeal.violationDetail}
+            </Typography>
+          )}
         </DetailSection>
 
         <DetailSection title="What happened (in the person's words)">
@@ -154,8 +171,8 @@ export const AppealDetailModal: React.FC<AppealDetailModalProps> = ({ open, onCl
         </DetailSection>
 
         {appeal.evidenceUrls.length > 0 && (
-          <DetailSection title="Evidence">
-            <EvidenceLinks paths={appeal.evidenceUrls} sign={signLguCaseEvidence} label="Photos sent with the appeal" />
+          <DetailSection title={appeal.evidenceUrls.length === 1 ? 'Photo sent with the appeal' : 'Photos sent with the appeal'}>
+            <EvidenceThumbnails paths={appeal.evidenceUrls} sign={signLguCaseEvidence} sentBy={appeal.subjectName} />
           </DetailSection>
         )}
 
@@ -167,10 +184,10 @@ export const AppealDetailModal: React.FC<AppealDetailModalProps> = ({ open, onCl
 
         {!pending && (
           <Alert severity={appeal.status === 'Denied' ? 'error' : 'success'} sx={{ borderRadius: '10px', mb: '20px' }}>
-            <strong>{appeal.status}</strong>
-            {appeal.pointsWaived !== null && appeal.status !== 'Denied' ? ` (${appeal.pointsWaived} ${appeal.pointsWaived === 1 ? 'strike' : 'strikes'} removed)` : ''}
+            <strong>Decision: {appeal.status === 'Denied' ? 'Denied, the strike stays' : appeal.status}</strong>
+            {appeal.pointsWaived !== null && appeal.status !== 'Denied' ? ` (${appeal.pointsWaived} ${strikeWord(appeal.pointsWaived)} removed)` : ''}
             {appeal.autoDenied ? ' - denied by the system: the same cause was used three times in 30 days' : ''}
-            {appeal.decisionReason ? `: ${appeal.decisionReason}` : ''}
+            {appeal.decisionReason ? `. Reason given: ${appeal.decisionReason}` : ''}
           </Alert>
         )}
 
@@ -184,12 +201,12 @@ export const AppealDetailModal: React.FC<AppealDetailModalProps> = ({ open, onCl
           <DetailSection title="Your decision">
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <RadioGroup value={outcome ?? ''} onChange={(e) => setOutcome(e.target.value as ExemptionOutcome)}>
-                <FormControlLabel value="FULL" control={<Radio size="small" />} label={radioLabel('Full waiver: the strike is removed entirely')} />
-                <FormControlLabel value="PARTIAL" disabled={!canPartial} control={<Radio size="small" />} label={radioLabel(`Partial waiver: some of the points are removed${canPartial ? '' : ' (a one-point strike cannot be split)'}`)} />
-                <FormControlLabel value="DENIED" control={<Radio size="small" />} label={radioLabel('Denied: the strike stands')} />
+                <FormControlLabel value="FULL" control={<Radio size="small" />} label={radioLabel('Full waiver: remove the whole strike')} />
+                <FormControlLabel value="PARTIAL" disabled={!canPartial} control={<Radio size="small" />} label={radioLabel(`Partial waiver: remove some of the strikes it added${canPartial ? '' : ' (a single strike cannot be split)'}`)} />
+                <FormControlLabel value="DENIED" control={<Radio size="small" />} label={radioLabel('Denied: the strike stays')} />
               </RadioGroup>
               {outcome === 'PARTIAL' && (
-                <TextField select size="small" label="Points to remove" value={points} onChange={(e) => setPoints(Number(e.target.value))} sx={{ maxWidth: 220 }}>
+                <TextField select size="small" label="Strikes to remove" value={points} onChange={(e) => setPoints(Number(e.target.value))} sx={{ maxWidth: 220 }}>
                   {Array.from({ length: Math.max(0, appeal.pointsActive - 1) }, (_, i) => i + 1).map((n) => (
                     <MenuItem key={n} value={n}>{n} of {appeal.pointsActive}</MenuItem>
                   ))}
@@ -217,9 +234,9 @@ export const AppealDetailModal: React.FC<AppealDetailModalProps> = ({ open, onCl
       <MacConfirmDialog
         open={voiding}
         onClose={() => setVoiding(false)}
-        title="Void this strike?"
-        message="A voided strike is removed from the person's record as if it had never been issued, and any open appeal of it is closed. Use this only for a strike that should never have been issued. For a real strike with a good reason, decide the appeal instead."
-        confirmLabel="Void strike"
+        title="Remove this strike?"
+        message="The strike is removed from the person's record as if it had never been issued, and any open appeal of it is closed. Use this only for a strike that should never have been issued. For a real strike with a good reason, decide the appeal instead."
+        confirmLabel="Remove strike"
         confirmVariant="danger"
         requireReason
         reasonPlaceholder="Why was this strike issued in error?"

@@ -18,6 +18,17 @@ interface StrikeHistoryProps {
 
 const day = (time: number) => new Date(time).toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' });
 
+/** Whether a strike still counts, in words. */
+function stateLabel(item: StrikeItem, faded: boolean, windowDays: number): string {
+  if (item.status === 'Expired') return faded ? 'No longer counted' : 'Not counting';
+  if (item.status === 'Active (Rolling 90d)') return `Counts (last ${windowDays} days)`;
+  if (item.status === 'Provisional (Exemption Window Open)') return 'Not final yet';
+  if (item.status === 'Partly Waived on Appeal') return 'Partly removed on appeal';
+  if (item.status === 'Waived on Appeal') return 'Removed on appeal';
+  if (item.status === 'Removed (Issued in Error)') return 'Removed: issued by mistake';
+  return 'Recorded only';
+}
+
 const groupTitleSx = { fontSize: FONT.small, fontWeight: 700, color: PAGE_TEXT.primary, mt: '14px', mb: '6px' } as const;
 
 /**
@@ -39,13 +50,14 @@ export const StrikeHistory: React.FC<StrikeHistoryProps> = ({ items, windowDays,
           <FlagTag label={`+${item.strikesApplied} strike${item.strikesApplied === 1 ? '' : 's'}`} tone={faded ? 'neutral' : 'danger'} />
           <Typography sx={{ fontSize: FONT.body, fontWeight: 600, color: PAGE_TEXT.primary }}>{item.reason}</Typography>
         </Box>
-        {item.note && <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.primary, overflowWrap: 'anywhere' }}>{item.note}</Typography>}
+        {item.explanation && <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.secondary, lineHeight: 1.45 }}>{item.explanation}</Typography>}
+        {item.note && <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.primary, overflowWrap: 'anywhere' }}><strong>Note:</strong> {item.note}</Typography>}
         <Typography sx={{ fontSize: FONT.small, color: PAGE_TEXT.secondary }}>
           {item.date} · Issued by {item.issuedBy}
         </Typography>
       </Box>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-        <FlagTag label={faded && item.status === 'Expired' ? 'No longer counted' : item.status === 'Active (Rolling 90d)' ? 'Counted' : item.status} tone={faded ? 'neutral' : 'warning'} />
+        <FlagTag label={stateLabel(item, faded, windowDays)} tone={faded ? 'neutral' : 'warning'} />
         {item.voidable && !closed && <VoidStrikeButton strikeId={item.id} onDone={onVoided} />}
       </Box>
     </Box>

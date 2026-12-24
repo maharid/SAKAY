@@ -24,7 +24,8 @@ import type { IncidentOutcome } from '@sakay/shared';
 import type { CaseEvidenceFile } from '@sakay/shared';
 import { supabase } from './supabaseClient';
 import { formatManilaDateTime } from '@sakay/shared/utils/restrictionUtils';
-import { violationTitle } from '@sakay/shared/utils/violationLabels';
+import { violationExplanation, violationTitle } from '@sakay/shared/utils/violationLabels';
+import { withoutRuleNumbers } from '@sakay/shared/utils/exemptionReview';
 import { SIGNED_URL_TTL, apiPostJson, batchStorageSigner, classifyApplication, formatShortBookingId, signIncidentEvidence } from '@sakay/shared';
 import {
   TODA_INCIDENT_REPORT_FLAG_THRESHOLD,
@@ -1720,7 +1721,7 @@ export interface ViolationCatalogItem {
 
 async function callPolicyRpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.rpc(fn, args);
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(messageForLanguage(error.message, 'en') || error.message);
   return data as T;
 }
 
@@ -1767,17 +1768,20 @@ export async function fetchStrikeHistory(
     const counted = ['ACTIVE', 'PROVISIONAL', 'PARTIALLY_WAIVED'].includes(s.status) && s.points_active > 0;
     let status: StrikeItem['status'];
     if (s.status === 'PROVISIONAL') status = 'Provisional (Exemption Window Open)';
-    else if (s.status === 'WAIVED' || s.status === 'PARTIALLY_WAIVED' || s.status === 'VOIDED') status = 'Waived on Appeal';
+    else if (s.status === 'WAIVED') status = 'Waived on Appeal';
+    else if (s.status === 'PARTIALLY_WAIVED') status = 'Partly Waived on Appeal';
+    else if (s.status === 'VOIDED') status = 'Removed (Issued in Error)';
     else if (s.status === 'AUTO_WAIVED' || s.status === 'OBSERVED') status = 'Not Counted (Waived / Exempt)';
     else status = counted && s.in_window ? 'Active (Rolling 90d)' : 'Expired';
     return {
       id: s.strike_id,
       date: new Date(s.issued_at).toLocaleDateString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: '2-digit', year: 'numeric' }),
-      reason: `${violationTitle(s.violation_code, s.description, 'en')} (${s.source_rule})`,
+      reason: violationTitle(s.violation_code, s.description, 'en'),
+      explanation: violationExplanation(s.violation_code, s.description),
       strikesApplied: s.points_active > 0 ? s.points_active : s.points_issued,
       status,
       issuedBy: roleLabels[s.issued_by_role] || 'SAKAY System',
-      note: s.reason || undefined,
+      note: s.reason ? withoutRuleNumbers(String(s.reason)) : undefined,
       inWindow: Boolean(s.in_window),
       voidable: counted && Boolean(s.in_window),
     };
@@ -2094,13 +2098,13 @@ export const signLguCaseEvidence = (paths: string[]): Promise<CaseEvidenceFile[]
 
 export async function decideAppeal(requestId: string, outcome: ExemptionOutcome, reason: string, pointsToWaive?: number | null): Promise<string | null> {
   const { error } = await supabase.rpc('decide_exemption', decideExemptionArgs(requestId, outcome, reason, pointsToWaive));
-  return error ? adminActionMessage(error.message, 'The decision could not be recorded.') : null;
+  return error ? messageForLanguage(adminActionMessage(error.message, 'The decision could not be recorded.'), 'en') : null;
 }
 
 /** The one way to remove a strike that should never have been issued. Null when it was voided, otherwise the database's sentence. */
 export async function voidStrike(strikeId: string, reason: string): Promise<string | null> {
   const { error } = await supabase.rpc('admin_void_strike', voidStrikeArgs(strikeId, reason));
-  return error ? adminActionMessage(error.message, 'The strike could not be voided.') : null;
+  return error ? messageForLanguage(adminActionMessage(error.message, 'The strike could not be voided.'), 'en') : null;
 }
 
 /** Rule 22.2: closes an account for good, after the whole history was reviewed. Null when it was closed, otherwise the database's sentence. */

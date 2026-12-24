@@ -262,7 +262,7 @@ export const ReviewFlagsPanel: React.FC<ReviewFlagsPanelProps> = ({ limit, seeMo
         </SakayDialogTitle>
         <DialogContent>
           <Typography sx={{ fontSize: FONT.body, color: PAGE_TEXT.secondary, mb: 1.6 }}>
-            Provide resolution notes for {selectedFlag ? subjectLine(selectedFlag) : ''} ({selectedFlag?.source_rule}).
+            Provide resolution notes for {selectedFlag ? subjectLine(selectedFlag) : ''}.
           </Typography>
           {describeFlagDetails(selectedFlag).length > 0 && (
             <Box sx={{ mb: 1.6, p: 1.2, borderRadius: '8px', backgroundColor: '#F8FAFC', border: '1px solid #E2E8F0' }}>

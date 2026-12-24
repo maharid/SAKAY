@@ -25,7 +25,7 @@ export const VoidStrikeButton: React.FC<VoidStrikeButtonProps> = ({ strikeId, on
     setOpen(false);
     if (!reason) return;
     const problem = await voidStrike(strikeId, reason);
-    await onDone(problem ?? 'The strike was voided. The reason is in the audit log.', problem ? 'error' : 'success');
+    await onDone(problem ?? 'The strike was removed. The reason is in the audit log.', problem ? 'error' : 'success');
   };
 
   return (
@@ -37,14 +37,14 @@ export const VoidStrikeButton: React.FC<VoidStrikeButtonProps> = ({ strikeId, on
         onClick={() => setOpen(true)}
         sx={{ textTransform: 'none', fontSize: FONT.small, fontWeight: 600, minWidth: 0, px: 0.8, flexShrink: 0 }}
       >
-        Void
+        Remove
       </Button>
       <MacConfirmDialog
         open={open}
         onClose={() => setOpen(false)}
-        title="Void this strike?"
-        message="A voided strike is removed from the record as if it had never been issued, and an open appeal of it is closed. Use this only for a strike that should never have been issued. A real strike with a good reason is decided as an appeal."
-        confirmLabel="Void strike"
+        title="Remove this strike?"
+        message="The strike is removed from the record as if it had never been issued, and an open appeal of it is closed. Use this only for a strike that should never have been issued. A real strike with a good reason is decided as an appeal."
+        confirmLabel="Remove strike"
         confirmVariant="danger"
         requireReason
         minReasonLength={5}

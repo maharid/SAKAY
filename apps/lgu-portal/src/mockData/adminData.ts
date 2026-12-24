@@ -134,7 +134,11 @@ export interface StrikeItem {
     | 'Provisional (Exemption Window Open)'
     | 'Expired'
     | 'Waived on Appeal'
+    | 'Partly Waived on Appeal'
+    | 'Removed (Issued in Error)'
     | 'Not Counted (Waived / Exempt)';
+  /** what this kind of violation means, in one plain sentence */
+  explanation?: string;
   issuedBy: string;
   /** what the administrator (or the system) wrote when recording it */
   note?: string;
