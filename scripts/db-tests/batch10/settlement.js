@@ -109,6 +109,7 @@ const { setup, ID, DRIVERS, check, summary } = require('../b10fixtures');
   check('(precondition) the server pointed a third Shared booking at the pairing of two others', lo.shared_trip_match_id === t.m.match_id && lo.is_shared_trip === true);
   await internal(`UPDATE booking SET booking_status = 'Trip Ongoing', trip_started_at = clock_timestamp(), driver_id = '${ID.D2}' WHERE booking_id = '${loner.booking_id}'`);
   await s.track([loner.booking_id], 'D2', 0, 30);
+  await s.reachDestination(loner.booking_id);
   const endedLone = await s.attempt(() => s.driverSets('D2', loner.booking_id, 'Arrived at Destination'));
   const bl = await s.bk(loner.booking_id);
   check('...its fare is NOT a matched fare: the pairing lists two other bookings, so it is billed as an unmatched Solo trip', endedLone.ok && finalOf(bl) && finalOf(bl).basis === 'unmatched_solo' && finalOf(bl).shared_leg === undefined, finalOf(bl) && finalOf(bl).basis);

@@ -101,11 +101,19 @@ async function setup(until = null) {
     await prepareDriverStep(uid, bookingId, status);
     return as(uid, (tx) => tx.query(`UPDATE public.booking SET booking_status = $2 WHERE booking_id = $1 RETURNING *`, [bookingId, status])).then((r) => r.rows[0]);
   };
-  // Since 20261017000001 the database lets the driver arrive only once the trip's recorded fixes reach 90% progress. A real trip has them (the
-  // heartbeat logs each published fix), so before the driver arrives this gives the trip one published fix AT the destination - unless the test
-  // already recorded a track that gets there. Its accuracy (90 m) is worse than the 50 m the fare track accepts, so the fare suites that mean
-  // "no usable GPS track" still mean it, and better than the 100 m a heartbeat needs to publish, so the finish gate counts it.
+  // The database lets the driver end a trip only from within 20 m of the destination, read from his live position (20261223000001). A real driver there
+  // has a fresh, accurate one (the heartbeat), so before the arrival this puts it AT the destination. The trip's log also gets one published fix there
+  // (for the progress figure), unless the test already recorded a track that gets there. That fix's accuracy (90 m) is worse than the 50 m the fare
+  // track accepts, so the fare suites that mean "no usable GPS track" still mean it.
+  // where the driver stood before, so that a suite's own placing of its drivers holds after the trip has ended
+  const stood = new Map();
   const arrivalFix = async (bookingId) => {
+    const was = await one(`SELECT d.driver_id, d.current_latitude AS lat, d.current_longitude AS lng, d.last_location_update::text AS at, d.last_location_accuracy_m AS acc
+      FROM public.driver d JOIN public.booking b ON b.driver_id = d.driver_id WHERE b.booking_id = $1`, [bookingId]);
+    if (was) stood.set(bookingId, was);
+    await base.internal(`UPDATE public.driver d SET current_latitude = b.dropoff_latitude, current_longitude = b.dropoff_longitude,
+        last_location_update = clock_timestamp(), last_location_accuracy_m = 10
+      FROM public.booking b WHERE b.booking_id = '${bookingId}' AND d.driver_id = b.driver_id`);
     const have = (await one(`SELECT public._trip_progress_pct($1::uuid) AS p`, [bookingId])).p;
     if (have !== null && have >= 90) return;
     await db.query(
@@ -122,7 +130,17 @@ async function setup(until = null) {
       for (let i = Math.max(from, 0) + 1; i < to; i++) await writeStatus(uid, bookingId, STEPS[i]);
     }
     if (status === 'Arrived at Destination') await arrivalFix(bookingId);
-    return writeStatus(uid, bookingId, status);
+    const row = await writeStatus(uid, bookingId, status);
+    await leaveDestination(bookingId);
+    return row;
+  };
+  const leaveDestination = async (bookingId) => {
+    const was = stood.get(bookingId);
+    if (!was) return;
+    stood.delete(bookingId);
+    const v = (x) => (x === null ? 'NULL' : `'${x}'`);
+    await base.internal(`UPDATE public.driver SET current_latitude = ${v(was.lat)}, current_longitude = ${v(was.lng)}, last_location_update = ${v(was.at)},
+        last_location_accuracy_m = ${v(was.acc)} WHERE driver_id = '${was.driver_id}'`);
   };
 
   // A straight track along the meridian: n fixes, `stepDeg` apart, 5 s apart, from PICKUP northwards.
@@ -135,7 +153,7 @@ async function setup(until = null) {
       [bookingId, driverId, PICKUP.lat, stepDeg, PICKUP.lng, lngDeg, accuracy, startAt, n, skip]
     );
 
-  return { ...base, q, one, anon, num, fare, allocate, quote, book, getBooking, assign, setStatus, prepareDriverStep, arrivalFix, logTrack, PICKUP, DROPOFF, ID, attempt, check, summary, asUser };
+  return { ...base, q, one, anon, num, fare, allocate, quote, book, getBooking, assign, setStatus, prepareDriverStep, arrivalFix, leaveDestination, logTrack, PICKUP, DROPOFF, ID, attempt, check, summary, asUser };
 }
 
 module.exports = { setup, ID, attempt, check, summary, asUser, PICKUP, DROPOFF };

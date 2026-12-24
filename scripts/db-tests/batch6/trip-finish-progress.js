@@ -1,7 +1,7 @@
-// The driver may finish a trip at 90% progress, and the DATABASE enforces it (migration 20261017000001).
-//   - progress is the apps' straight-line figure (packages/shared/src/utils/tripProgress.ts), from the fixes logged while the passenger is on board
-//   - the boundary is inclusive and on the whole percent: 89 is refused, 90 is accepted, 95 is accepted, an arrived trip reads 100
-//   - a driver cannot finish a trip the database has no position for; a position far away reads the floor
+// The driver may end a trip from within 20 m of the destination, and the DATABASE enforces it (Rule 13.2, migration 20261223000001).
+//   - the reading is the pickup zone's: the newest fix, at most 45 s old and accurate to 30 m, by plain distance
+//   - 21 m is refused, 19 m is accepted; a vague or old fix unlocks nothing; 90% of the route covered is not enough
+//   - the progress bar (get_trip_progress, the apps' straight-line figure) is unchanged: an arrived trip reads 100, a position far away the floor
 //   - repeating the finish does nothing: the fare is locked once, nothing is settled twice
 //   - the LGU administrator and trusted server code are not changed by this gate; since Batch 9 neither is a driver whose passenger has asked to end the trip early
 //     (the passenger's own "we have arrived" no longer exists: End Trip (Early) is a request)
@@ -62,31 +62,41 @@ const KM_PER_DEG_LAT = 110.574;
   const TOTAL_KM = 3.32; // the pickup and the destination of these bookings
 
   // ------------------------------------------------------------------------------------------------------------------------------
-  console.log('\nS2 the numbers and the boundary: 89% is refused, 90% is accepted');
+  console.log('\nS2 the boundary: End Trip opens within 20 m of the destination (Rule 13.2)');
   let b = await boardedTrip();
   check('the trip is ongoing and the database has no fix of it yet: no progress is invented', (await progressOf(b)) === null);
-  const noFix = await driverSets('D1', b.booking_id, 'Arrived at Destination');
-  check('the driver cannot finish a trip whose position the database does not know', !noFix.ok && /ERR_TRIP_POSITION_UNKNOWN/.test(noFix.error), noFix);
+  const refused = (r, code) => !r.ok && new RegExp(code).test(r.error);
+  const atPickup = await driverSets('D1', b.booking_id, 'Arrived at Destination');
+  check('a driver still near the pickup cannot end the trip', refused(atPickup, 'ERR_TRIP_NOT_FAR_ENOUGH'), atPickup);
+
+  await publishAt(0.33);                       // 90% of the route, 330 m short: this used to be enough
+  const short = await driverSets('D1', b.booking_id, 'Arrived at Destination');
+  check('90% of the route covered is not enough any more, and the message says how far away he is and what is needed',
+    refused(short, 'ERR_TRIP_NOT_FAR_ENOUGH') && /20 m/.test(short.error) && /33\d m away/.test(short.error), short);
   check('...and the booking is untouched (still Trip Ongoing, the fare not locked)', (await s.booking(b.booking_id)).booking_status === 'Trip Ongoing' && (await s.booking(b.booking_id)).fare_locked_at === null);
 
-  await publishAt(0.36);                       // (3.32 - 0.36) / 3.32 = 89.2%
-  check('a fix 0.36 km from the destination reads 89%', (await progressOf(b)) === 89, await progressOf(b));
-  const r89 = await driverSets('D1', b.booking_id, 'Arrived at Destination');
-  check('at 89% the driver cannot finish (the database says how far the trip is and what is needed)',
-    !r89.ok && /ERR_TRIP_NOT_FAR_ENOUGH/.test(r89.error) && /89%/.test(r89.error) && /90%/.test(r89.error), r89);
-  check('...and the booking is untouched (still Trip Ongoing, the fare not locked)', (await s.booking(b.booking_id)).booking_status === 'Trip Ongoing' && (await s.booking(b.booking_id)).fare_locked_at === null);
-  check('get_trip_progress agrees for the driver and the passenger: 89%, not finishable', await (async () => {
+  await publishAt(0.021);
+  const at21 = await driverSets('D1', b.booking_id, 'Arrived at Destination');
+  check('21 m away is refused', refused(at21, 'ERR_TRIP_NOT_FAR_ENOUGH'), at21);
+  check('get_trip_progress agrees for the driver and the passenger: not yet', await (async () => {
     const d = await readAs(DRIVERS.D1.uid, b.booking_id);
     const p = await readAs(s.PAX.P1.uid, b.booking_id);
-    return d.progress_pct === 89 && d.min_finish_pct === 90 && d.can_finish === false && p.progress_pct === 89 && p.can_finish === false && d.phase === 'ongoing';
+    return d.finish_radius_m === 20 && d.can_finish === false && p.can_finish === false && d.phase === 'ongoing' && d.progress_pct === 95;
   })());
 
-  await publishAt(0.33);                       // (3.32 - 0.33) / 3.32 = 90.06%
-  check('a fix 0.33 km from the destination reads 90%', (await progressOf(b)) === 90, await progressOf(b));
-  check('get_trip_progress says the driver may finish', (await readAs(DRIVERS.D1.uid, b.booking_id)).can_finish === true);
-  const r90 = await driverSets('D1', b.booking_id, 'Arrived at Destination');
-  check('at exactly 90% the driver can finish; the final fare is locked by the database in the same update',
-    r90.ok && r90.value.rows[0].booking_status === 'Arrived at Destination' && r90.value.rows[0].fare_locked_at !== null && r90.value.rows[0].actual_fare !== null, r90.ok ? r90.value.rows[0] : r90.error);
+  await publishAt(0.005, 31);                  // 5 m away, but the phone says it may be wrong by 31 m
+  const vague = await driverSets('D1', b.booking_id, 'Arrived at Destination');
+  check('a fix less accurate than 30 m unlocks nothing', refused(vague, 'ERR_TRIP_POSITION_UNKNOWN'), vague);
+  await publishAt(0.005);
+  await internal(`UPDATE driver SET last_location_update = now() - interval '60 seconds' WHERE driver_id='${ID.D1}'`);
+  const stale = await driverSets('D1', b.booking_id, 'Arrived at Destination');
+  check('nor does a fix older than 45 s', refused(stale, 'ERR_TRIP_POSITION_UNKNOWN'), stale);
+
+  await publishAt(0.019);                      // 19 m
+  check('within 20 m get_trip_progress says the driver may finish', (await readAs(DRIVERS.D1.uid, b.booking_id)).can_finish === true);
+  const r19 = await driverSets('D1', b.booking_id, 'Arrived at Destination');
+  check('19 m away the driver can finish; the final fare is locked by the database in the same update',
+    r19.ok && r19.value.rows[0].booking_status === 'Arrived at Destination' && r19.value.rows[0].fare_locked_at !== null && r19.value.rows[0].actual_fare !== null, r19.ok ? r19.value.rows[0] : r19.error);
   check('an arrived trip reads 100% for both screens', (await readAs(DRIVERS.D1.uid, b.booking_id)).progress_pct === 100 && (await readAs(s.PAX.P1.uid, b.booking_id)).progress_pct === 100);
 
   // ------------------------------------------------------------------------------------------------------------------------------
@@ -117,32 +127,29 @@ const KM_PER_DEG_LAT = 110.574;
   await endTrip(b);
 
   // ------------------------------------------------------------------------------------------------------------------------------
-  console.log('\nS4 95% (within the near-destination distance) and the floor');
+  console.log('\nS4 the passenger who asks to end the trip');
   b = await boardedTrip();
-  await publishAt(20);                         // 20 km away: far past the pickup, the floor
-  check('a position far from the destination reads the floor (5%), not a negative figure', (await progressOf(b)) === 5, await progressOf(b));
-  const far = await driverSets('D1', b.booking_id, 'Arrived at Destination');
-  check('and the driver cannot finish from there', !far.ok && /ERR_TRIP_NOT_FAR_ENOUGH/.test(far.error) && /5%/.test(far.error), far);
-  await publishAt(0.07);                       // inside 80 m of the pin
-  check('within 80 m of the pin the progress reads its maximum while the trip is on: 95% (100% is only for an arrived trip)', (await progressOf(b)) === 95, await progressOf(b));
-  const r95 = await driverSets('D1', b.booking_id, 'Arrived at Destination');
-  check('at 95% the driver can finish', r95.ok && r95.value.rows[0].fare_locked_at !== null, r95);
+  await publishAt(0.01);
+  const there = await s.rpcAs(s.PAX.P1.uid, 'public.passenger_request_early_end($1,$2,$3)', [b.booking_id, 'changed_plans', null]);
+  check('within 20 m there is nothing to request: the passenger is told the trip is at its destination', there.success && there.at_gate === true, there);
+  await endTrip(b);
+  b = await boardedTrip();
+  await publishAt(0.1);
+  const away = await s.rpcAs(s.PAX.P1.uid, 'public.passenger_request_early_end($1,$2,$3)', [b.booking_id, 'walk_rest', null]);
+  check('100 m away it is a request to the driver', away.success && !away.at_gate && away.kind === 'PERSONAL', away);
+  check('...which unlocks End Trip from there (Rule 13.2)', (await driverSets('D1', b.booking_id, 'Arrived at Destination')).ok);
   await endTrip(b);
 
   // ------------------------------------------------------------------------------------------------------------------------------
-  console.log('\nS5 the progress the trip has reached is kept; fixes the heartbeat would not publish do not count');
+  console.log('\nS5 the progress bar keeps the best figure the trip has reached; fixes the heartbeat would not publish do not count');
   b = await boardedTrip();
+  await publishAt(20);                         // far past the pickup, the floor
+  check('a position far from the destination reads the floor (5%), not a negative figure', (await progressOf(b)) === 5, await progressOf(b));
   await publishAt(0.2);                        // 93.98 -> 94%
   await publishAt(1.5);                        // the tricycle drives off to park elsewhere: 54.8 -> 55%
   check('the best progress is kept when the position later moves away (the screens show it the same way)', (await progressOf(b)) === 94, await progressOf(b));
   const bad = await publishAt(0.05, 120);      // a fix worse than 100 m accuracy is not published and not logged (Batch 4)
   check('a fix worse than 100 m is not published, so it cannot raise the progress', bad.location_accepted === false && (await progressOf(b)) === 94, bad);
-  await internal(`DELETE FROM gps_log WHERE booking_id='${b.booking_id}'`);
-  await internal(`INSERT INTO gps_log (booking_id, driver_id, latitude, longitude, accuracy, recorded_at)
-                  VALUES ('${b.booking_id}', '${ID.D1}', ${DROPOFF.lat}, ${DROPOFF.lng}, 150, now())`);
-  check('a fix with accuracy over 100 m is never trusted for the finish, even if one were somehow in the log', (await progressOf(b)) === null, await progressOf(b));
-  const noTrust = await driverSets('D1', b.booking_id, 'Arrived at Destination');
-  check('so the driver cannot finish on it', !noTrust.ok && /ERR_TRIP_POSITION_UNKNOWN/.test(noTrust.error), noTrust);
   await endTrip(b);
 
   // ------------------------------------------------------------------------------------------------------------------------------

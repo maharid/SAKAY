@@ -21,7 +21,9 @@ const { setup, ID, DRIVERS, attempt, check, summary } = require('../b6fixtures')
   const driverSets = async (key, bookingId, set) => {
     const target = /booking_status='([^']+)'/.exec(set);
     if (target) await s.prepareDriverStep(DRIVERS[key].uid, bookingId, target[1]);
-    return attempt(() => as(DRIVERS[key].uid, (tx) => tx.query(`UPDATE public.booking SET ${set} WHERE booking_id=$1 RETURNING *`, [bookingId])));
+    const r = await attempt(() => as(DRIVERS[key].uid, (tx) => tx.query(`UPDATE public.booking SET ${set} WHERE booking_id=$1 RETURNING *`, [bookingId])));
+    if (r.ok && target?.[1] === 'Arrived at Destination') await s.leaveDestination(bookingId);
+    return r;
   };
 
   console.log('S1 the driver goes Online near the pickup');

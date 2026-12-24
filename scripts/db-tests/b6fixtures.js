@@ -92,7 +92,9 @@ async function setup(until = null) {
   // he is given what a driver at the pickup has (see prepareDriverStep in b5fixtures.js); `extra` is more SQL for the SET list.
   const driverSets = async (key, bookingId, status, extra = '') => {
     await t.prepareDriverStep(DRIVERS[key].uid, bookingId, status);
-    return attempt(() => as(DRIVERS[key].uid, (tx) => tx.query(`UPDATE booking SET booking_status=$2${extra} WHERE booking_id=$1 RETURNING *`, [bookingId, status])));
+    const r = await attempt(() => as(DRIVERS[key].uid, (tx) => tx.query(`UPDATE booking SET booking_status=$2${extra} WHERE booking_id=$1 RETURNING *`, [bookingId, status])));
+    if (r.ok && status === 'Arrived at Destination') await t.leaveDestination(bookingId);
+    return r;
   };
   const cancelAs = (uid, bookingId, reason = 'Changed my mind') =>
     as(uid, (tx) => tx.query(`UPDATE booking SET booking_status='Cancelled', cancellation_reason=$2, cancelled_by='passenger' WHERE booking_id=$1 RETURNING *`, [bookingId, reason]));

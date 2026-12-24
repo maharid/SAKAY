@@ -110,7 +110,7 @@ function loadTs(file) {
   };
   let rows = review.mapAppealRows(await asLguRows());
   check('one waiting appeal: the passenger, her strike, the cause, her words', rows.length === 1 && rows[0].subjectType === 'passenger' && rows[0].subjectName === 'Pax One' && rows[0].status === 'Pending LGU Review' && rows[0].assignedRole === 'lgu_admin' && rows[0].causeCode === 'NETWORK_OUTAGE' && /signal/.test(rows[0].justification), rows);
-  check('...the violation reads "description (rule)", with the points', /Rule/.test(rows[0].violation) && rows[0].pointsActive === 1 && rows[0].overdue === false, rows[0]);
+  check('...the violation reads as a plain name (no rule number) with its meaning, and the points', !/Rule|PI-/.test(rows[0].violation) && rows[0].violation.length > 0 && rows[0].violationDetail.length > 0 && rows[0].pointsActive === 1 && rows[0].overdue === false, rows[0]);
   await db.query(`UPDATE exemption_request SET decision_due_at = now() - interval '1 hour' WHERE status = 'Pending LGU Review'`);
   rows = review.mapAppealRows(await asLguRows());
   check('past its due date and still waiting it is OVERDUE', rows[0].overdue === true, rows[0]);
