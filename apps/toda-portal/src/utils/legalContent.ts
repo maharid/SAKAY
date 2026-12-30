@@ -53,7 +53,7 @@ const PRIVACY_POLICY_EN: LegalDocument = {
         {
           id: 'B',
           title: 'B. Verification Documents',
-          desc: "Photos of your Driver's License (front and back), Franchise/MTOP permit, and tricycle with its Body No. Your license is read by Tesseract text-recognition software that runs on your own phone. Your MTOP photo is sent through SAKAY's server to Google's Gemini API to be read; if that does not work, it is read on your phone. You check and correct the details before you submit them.",
+          desc: "Photos of your Driver's License (front and back), Franchise/MTOP permit, and tricycle with its Body No. Your license and your MTOP permit are read by Tesseract text-recognition software that runs on your own phone; neither photo is sent to Google Gemini or any other outside reading service. The photos are uploaded to SAKAY's private storage as part of your registration. You check and correct the details before you submit them.",
         },
         {
           id: 'C',

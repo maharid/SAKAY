@@ -48,7 +48,7 @@ export const DriverPrivacyPolicy: React.FC = () => {
     {
       id: 'B',
       title: 'B. Mga Dokumento para sa Beripikasyon',
-      desc: "Larawan ng Driver's License (harap at likod), Franchise/MTOP permit, at traysikel kasama ang Body No. Binabasa ang iyong lisensya ng Tesseract, isang text-recognition software na tumatakbo sa sarili mong phone. Ang larawan ng iyong MTOP ay ipinapadala sa pamamagitan ng server ng SAKAY sa Gemini API ng Google upang mabasa; kung hindi ito gumana, sa phone mo ito binabasa. Sinusuri at itinatama mo ang mga detalye bago mo ipasa.",
+      desc: "Larawan ng Driver's License (harap at likod), Franchise/MTOP permit, at traysikel kasama ang Body No. Binabasa ang iyong lisensya at MTOP permit ng Tesseract, isang text-recognition software na tumatakbo sa sarili mong phone; walang larawan sa mga ito ang ipinapadala sa Google Gemini o sa anumang panlabas na serbisyo sa pagbasa. Ina-upload ang mga larawan sa pribadong storage ng SAKAY bilang bahagi ng iyong rehistrasyon. Sinusuri at itinatama mo ang mga detalye bago mo ipasa.",
     },
     {
       id: 'C',
@@ -76,7 +76,7 @@ export const DriverPrivacyPolicy: React.FC = () => {
     {
       id: 'B',
       title: 'B. Verification Documents',
-      desc: "Photos of your Driver's License (front and back), Franchise/MTOP permit, and tricycle with its Body No. Your license is read by Tesseract text-recognition software that runs on your own phone. Your MTOP photo is sent through SAKAY's server to Google's Gemini API to be read; if that does not work, it is read on your phone. You check and correct the details before you submit them.",
+      desc: "Photos of your Driver's License (front and back), Franchise/MTOP permit, and tricycle with its Body No. Your license and your MTOP permit are read by Tesseract text-recognition software that runs on your own phone; neither photo is sent to Google Gemini or any other outside reading service. The photos are uploaded to SAKAY's private storage as part of your registration. You check and correct the details before you submit them.",
     },
     {
       id: 'C',
@@ -487,8 +487,8 @@ export const DriverPrivacyPolicy: React.FC = () => {
         >
           <Typography sx={{ fontSize: '12px', color: '#475569', lineHeight: 1.5, mb: 1.25, textAlign: 'center' }}>
             {isTagalog
-              ? 'Sa pagpindot ng Sumasang-ayon Ako, kinukumpirma mong nabasa mo ang patakarang ito at pumapayag kang iproseso ng SAKAY ang iyong personal na impormasyon at mga larawan ng dokumento ayon sa nakasaad, kasama ang pagpapadala ng larawan ng iyong MTOP sa Gemini API ng Google.'
-              : "By tapping I Agree, you confirm that you have read this policy and you consent to SAKAY processing your personal information and document photos as it describes, including sending your MTOP photo to Google's Gemini API."}
+              ? 'Sa pagpindot ng Sumasang-ayon Ako, kinukumpirma mong nabasa mo ang patakarang ito at pumapayag kang iproseso ng SAKAY ang iyong personal na impormasyon at mga larawan ng dokumento ayon sa nakasaad.'
+              : "By tapping I Agree, you confirm that you have read this policy and you consent to SAKAY processing your personal information and document photos as it describes."}
           </Typography>
           <PrimaryButton
             onClick={async () => {

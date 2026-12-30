@@ -86,7 +86,7 @@ const TS_ONLY = ['RATING_MIN_COUNT_TO_DISPLAY', 'PRIVACY_NOTICE_VERSION', 'AUDIT
       check(`${role}/${lang}: items F, G, H, I exist (purposes, retention, recipients, rights)`, items.map((i) => i.id).join('') === 'FGHI' && items.every((i) => i.title && i.desc.length > 60), items.map((i) => i.id));
       check(`${role}/${lang}: the retention item prints ${cfg.RETENTION_GPS_LOG_DAYS} days of GPS, ${cfg.RETENTION_SESSION_DAYS} days of sessions, ${cfg.RETENTION_CLOSED_RECORDS_YEARS} years after closure`,
         ret.desc.includes(String(cfg.RETENTION_GPS_LOG_DAYS)) && ret.desc.includes(String(cfg.RETENTION_SESSION_DAYS)) && ret.desc.includes(String(cfg.RETENTION_CLOSED_RECORDS_YEARS)) && /OTP/.test(ret.desc), ret.desc.slice(0, 120));
-      if (role === 'driver') check('driver: the notice names the OCR provider and the retention of the document photos (30 days, 30 days, 12 months)', items.find((i) => i.id === 'H').desc.includes('Google') && ret.desc.includes(String(cfg.RETENTION_DOC_SUPERSEDED_DAYS)) && ret.desc.includes(String(cfg.RETENTION_DOC_CLOSED_MONTHS)));
+      if (role === 'driver') check('driver: the notice says whether Google Gemini gets the photos, and names the retention of the document photos (30 days, 30 days, 12 months)', /Google Gemini/.test(items.find((i) => i.id === 'H').desc) && ret.desc.includes(String(cfg.RETENTION_DOC_SUPERSEDED_DAYS)) && ret.desc.includes(String(cfg.RETENTION_DOC_CLOSED_MONTHS)));
       else check('passenger: no mention of a provider or document photos that the passenger never meets', !items.find((i) => i.id === 'H').desc.includes('Google') && !/larawan ng dokumento|Document photos/.test(ret.desc));
     }
   }

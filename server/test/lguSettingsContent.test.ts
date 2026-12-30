@@ -105,8 +105,9 @@ describe('LGU Legal & Privacy', () => {
     // section 4 of the driver's policy, said about "a driver" instead of "your"
     assert.ok(DRIVER_PRIVACY.includes('Your TODA Administrator and the LGU Administrators can see your application, documents and records. The passenger of your trip sees your name, photo, mobile number, TODA, body (franchise) number and plate. The people who maintain SAKAY can access the stored data for technical support. We never sell your data to third parties.'));
     assert.ok(privacy.includes("The passenger of a trip sees the driver's name, photo, mobile number, TODA, body (franchise) number and plate. SAKAY never sells personal data to third parties."));
-    // the licence is read on the driver's phone; only the MTOP photo goes to Gemini
-    assert.ok(privacy.includes("A driver's license photo is read by Tesseract software on the driver's own phone. The MTOP photo is sent to Google's Gemini API"));
+    // the licence and the MTOP permit are read on the driver's phone; no photo goes to an outside reading service
+    assert.ok(privacy.includes("A driver's license and MTOP permit are read by Tesseract software on the driver's own phone; the photos are not sent to Google Gemini"));
+    for (const text of [privacy, sharedEnglish.map((i) => i.desc).join(' '), DRIVER_PRIVACY]) assert.ok(!/MTOP photo is sent|sending your MTOP|only the MTOP photo/i.test(text), 'no notice says a photo goes to Google');
     for (const line of ['SAKAY strictly implements official fare rates set by the Calapan City LGU', 'Deactivations require formal administrative review from your TODA Board and LGU Transport Board.', 'SAKAY, your TODA, or the LGU may update these terms periodically.']) {
       assert.ok(DRIVER_TERMS.includes(line), `the Driver App's terms have: ${line}`);
     }

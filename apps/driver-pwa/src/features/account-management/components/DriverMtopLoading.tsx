@@ -5,6 +5,8 @@ import { parseMtopImage } from '../../../services/mtopOcrService';
 import { saveMtopScanData, MtopExtractedData } from '../../../services/driverOnboardingCache';
 import DriverProgressLoader from './DriverProgressLoader';
 
+const SCAN_TIME_LIMIT_MS = 90_000;
+
 export const DriverMtopLoading: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -91,13 +93,17 @@ export const DriverMtopLoading: React.FC = () => {
       try {
         targetPctRef.current = 30;
 
-        const ocrResult = await parseMtopImage(
-          photoToProcess,
-          (pct) => {
-            targetPctRef.current = Math.max(30, Math.min(92, Math.round(pct)));
-          },
-          rawPhoto
-        );
+        // The reader is downloaded on first use. On a connection where that never finishes, the driver is not left waiting: the fields stay empty to be typed.
+        const ocrResult = await Promise.race([
+          parseMtopImage(
+            photoToProcess,
+            (pct) => {
+              targetPctRef.current = Math.max(30, Math.min(92, Math.round(pct)));
+            },
+            rawPhoto
+          ),
+          new Promise<never>((_, reject) => setTimeout(() => reject(new Error('MTOP reading took too long')), SCAN_TIME_LIMIT_MS)),
+        ]);
         extracted = ocrResult.data;
       } catch (err) {
         console.warn('[DriverMtopLoading] OCR Exception:', err);

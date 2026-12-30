@@ -104,9 +104,6 @@ export function checkServerEnv(env: NodeJS.ProcessEnv = process.env): EnvReport 
   for (const name of ['SMS_GATEWAY_DEVICE_ID', 'SMS_GATEWAY_SIM_NUMBER']) {
     if (!isSet(env, name)) missingFeature.push({ name, effect: 'SMS gateway uses its default device / SIM' });
   }
-  if (!isSet(env, 'GEMINI_API_KEY') && !isSet(env, 'GOOGLE_API_KEY')) {
-    missingFeature.push({ name: 'GEMINI_API_KEY', effect: 'document OCR scans fail' });
-  }
   const secret = env.SCHEDULER_SECRET ?? '';
   if (secret.length < MIN_SCHEDULER_SECRET_LENGTH) {
     missingFeature.push({

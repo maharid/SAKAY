@@ -77,7 +77,7 @@ export const buildPrivacyPolicy = (f: RetentionFigures): LegalDocument => ({
       title: '3. Who receives it',
       intro:
         "A driver's application, documents and records can be seen by the driver's TODA Administrator and the LGU Administrators. The passenger of a trip sees the driver's name, photo, mobile number, TODA, body (franchise) number and plate. SAKAY never sells personal data to third parties.",
-      note: "A driver's license photo is read by Tesseract software on the driver's own phone. The MTOP photo is sent to Google's Gemini API to be read, with reading on the phone if that does not work. Supabase (database and file storage), Cloudflare and Render (hosting), map services and an SMS provider also serve SAKAY.",
+      note: "A driver's license and MTOP permit are read by Tesseract software on the driver's own phone; the photos are not sent to Google Gemini or any other outside reading service. They are uploaded to SAKAY's private storage as part of registration. Supabase (database and file storage), Cloudflare and Render (hosting), map services and an SMS provider also serve SAKAY.",
     },
     {
       // item G of the shared notice, with the figures of packages/shared/src/config/policyConfig.ts

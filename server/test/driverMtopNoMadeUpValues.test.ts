@@ -46,8 +46,8 @@ describe('an unread MTOP stays empty', () => {
     const reader = source('services/mtopOcrService.ts');
     const routeParser = reader.slice(reader.indexOf('export function parseMtopAuthorizedRoute'), reader.indexOf('export function parseMtopTableLine'));
     assert.doesNotMatch(routeParser, /'City of Calapan/);
-    assert.match(reader, /authorizedRoute: g\.franchiseNumber \|\| g\.plateNumber \? 'Calapan City Route' : '',/);
-    assert.match(reader, /authorizedRoute: authorizedRoute \|\| \(franchiseNumber \|\| plateNumber \? 'City of Calapan, Oriental Mindoro' : ''\),/);
+    assert.doesNotMatch(reader, /'Calapan City Route'|'City of Calapan, Oriental Mindoro'/);
+    assert.match(reader, /authorizedRoute: authorizedRoute \|\| '',/);
     assert.match(reader, /expirationDate: expirationDate \|\| '',/);
   });
 });

@@ -41,7 +41,7 @@ describe('default deny', () => {
 
   for (const [method, path] of [
     ['GET', '/api/admin/todas/applications'], ['GET', '/api/admin/dashboard/stats'], ['GET', '/api/admin/drivers'], ['GET', '/api/admin/passengers'],
-    ['POST', '/api/communication/send-sms'], ['POST', '/api/ocr/mtop'], ['POST', '/api/auth/send-otp'], ['POST', '/api/auth/verify-otp'],
+    ['POST', '/api/communication/send-sms'], ['POST', '/api/auth/send-otp'], ['POST', '/api/auth/verify-otp'],
     ['GET', '/api/admin/todas/' + T1 + '/roster'], ['POST', '/api/admin/todas/' + T1 + '/roster'],
     ['GET', '/api/toda/profile'], ['GET', '/api/does-not-exist'], ['DELETE', '/api/admin/announcements/' + uuid(7)],
     ['POST', '/api/admin/notify/driver'], ['POST', '/api/toda-admin/notify/driver'],
@@ -92,15 +92,8 @@ describe('role gates', () => {
     // the TODA administrator passes the gate; this request has no valid driver id, so the route itself answers 400
     assert.equal((await call(`${srv.url}/api/toda-admin/notify/driver`, { token: tok.toda1, body: { kind: 'endorsed' } })).status, 400);
   });
-  it('OCR: only drivers', async () => {
-    for (const t of [tok.pax, tok.none, tok.toda1]) assert.equal((await call(`${srv.url}/api/ocr/mtop`, { token: t, body: { imageBase64: 'AAAA' } })).status, 403);
-  });
-  it('OCR: a driver reaches the handler, which validates the image before spending any money', async () => {
-    const r = await call(`${srv.url}/api/ocr/mtop`, { token: tok.drv, body: { imageBase64: 'not base64 at all !!!' } });
-    assert.equal(r.status, 400);
-    const r2 = await call(`${srv.url}/api/ocr/mtop`, { token: tok.drv, body: { imageBase64: 'AAAA', mimeType: 'application/x-msdownload' } });
-    assert.equal(r2.status, 400);
-    assert.match(r2.json.error, /Unsupported image type/);
+  it('there is no server OCR: no document photo can be posted to this server, whoever asks', async () => {
+    for (const path of ['/api/ocr/mtop', '/api/ocr/license']) assert.equal((await call(`${srv.url}${path}`, { token: tok.drv, body: { imageBase64: 'AAAA' } })).status, 404);
   });
 
   it('roster: the administrator of ANOTHER TODA is refused, the LGU and the TODA\'s own administrator pass the gate', async () => {
@@ -127,14 +120,6 @@ describe('body limits are enforced after sign-in', () => {
   });
   it('a signed-in caller cannot post more than 100 kB to an ordinary route', async () => {
     const r = await call(`${srv.url}/api/auth/send-otp`, { token: tok.pax, rawBody: JSON.stringify({ x: 'a'.repeat(200_000) }) });
-    assert.equal(r.status, 413);
-  });
-  it('the OCR path takes a photo-sized body (several hundred kB)', async () => {
-    const r = await call(`${srv.url}/api/ocr/mtop`, { token: tok.drv, rawBody: JSON.stringify({ imageBase64: 'A'.repeat(600_000) }) });
-    assert.notEqual(r.status, 413);
-  });
-  it('but not more than 12 MB', async () => {
-    const r = await call(`${srv.url}/api/ocr/mtop`, { token: tok.drv, rawBody: JSON.stringify({ imageBase64: 'A'.repeat(13_000_000) }) });
     assert.equal(r.status, 413);
   });
   it('malformed JSON is a 400 with no stack trace', async () => {

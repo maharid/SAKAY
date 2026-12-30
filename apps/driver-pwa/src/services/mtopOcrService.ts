@@ -1,6 +1,4 @@
 import { createWorker } from 'tesseract.js';
-import { apiFetch } from '@sakay/shared';
-import { supabase } from './supabaseClient';
 import type { MtopExtractedData } from './driverOnboardingCache';
 import { cropRoiCanvas } from './imageEnhancementService';
 import { formatDateToMmDdYyyy } from './licenseOcrService';
@@ -16,7 +14,6 @@ export interface MtopOcrExtractionResult {
   missingFields: string[];
 }
 
-/**
 /**
  * Normalizes text lines to recover wrapped or broken words from OCR scans
  */
@@ -83,29 +80,16 @@ export function parseMtopFranchiseNumber(text: string): string {
   if (!text) return '';
   const normalized = normalizeMtopText(text);
 
-  // Priority 1: Direct 4-digit or 3-6 digit number labeled or adjacent to Franchise / Permit
-  const franMatch =
-    normalized.match(/(?:Fr[a-z]*nchise|OPERATORS?\s*PERMIT)[^\d\n]*(\d{3,6})\b/i) ||
-    normalized.match(/\bFr[a-z]*nchise\s*(?:No\.?|Ro\.?|#)?[:\s]*([A-Z0-9-]{3,15})/i) ||
-    normalized.match(/\b(?:MTOP|Permit|Case)\s*(?:No\.?|#)?[:\s]*([A-Z0-9-]{3,15})/i) ||
-    normalized.match(/\b(?:Franchise|Franchise\s*No\.?|Franchise\s*#)\s*[:.-]?\s*(\d{3,6})\b/i);
-
-  if (franMatch) {
-    const candidate = franMatch[1].trim();
-    if (!/^(AND|THE|REGULATORY|BOARD|PERMIT|SECTION|REGISTRATION)$/i.test(candidate)) {
-      return candidate;
-    }
+  // Only a number printed next to its label. A lone number somewhere on the page may be anything, so it is left for the driver.
+  const patterns = [
+    /\bFr[a-z]*nchise\s*(?:No\.?|Ro\.?|Number|#)\s*[:.-]?\s*([A-Z0-9-]{3,15})/i,
+    /\b(?:MTOP|Permit|Case)\s*(?:No\.?|Number|#)\s*[:.-]?\s*([A-Z0-9-]{3,15})/i,
+    /\b(?:Fr[a-z]*nchise|OPERATOR'?S?\s*PERMIT)\s*[:.#-]\s*([A-Z0-9-]{3,15})/i,
+  ];
+  for (const pattern of patterns) {
+    const candidate = normalized.match(pattern)?.[1]?.trim();
+    if (candidate && /\d{3}/.test(candidate)) return candidate;
   }
-
-  // Priority 2: 4-digit number at the right side of the permit line
-  const header4Digit = normalized.match(/(?:OPERATORS?\s*PERMIT|TFRB)[^\n]*?\b(\d{4})\b/i);
-  if (header4Digit) {
-    return header4Digit[1];
-  }
-
-  // Priority 3: Year-code franchise (e.g. 2025-0891)
-  const yearCodeMatch = normalized.match(/\b(202[0-9]-\d{3,6})\b/);
-  if (yearCodeMatch) return yearCodeMatch[1];
 
   return '';
 }
@@ -215,33 +199,15 @@ export function parseMtopPlateNumber(text: string): string {
   if (!text) return '';
   const normalized = normalizeMtopText(text);
 
-  // 1. Format: 3 digits + 3 letters (e.g. 261VPI)
-  const d3L3 = normalized.match(/\b(\d{3}\s*[A-Z]{3})\b/);
-  if (d3L3) return d3L3[1].replace(/\s+/g, '').toUpperCase();
+  // 1. A plate printed next to its label
+  const labelled = normalized.match(/(?:PLATE\s*(?:NO\.?|NUMBER|#)|MV\s*FILE\s*NO\.?)\s*[:.-]?\s*(\d{3}\s?[A-Z]{3}|[A-Z]{2,3}\s?\d{3,4}|\d{4}\s?[A-Z]{2})\b/i);
+  if (labelled) return labelled[1].replace(/\s+/g, ' ').toUpperCase();
 
-  // 2. Format: 2-3 letters + 3-4 digits (e.g. ABC 123 or AB 1234)
-  const l23D34 = normalized.match(/\b([A-Z]{2,3}\s*\d{3,4})\b/);
-  if (l23D34) {
-    const p = l23D34[1].replace(/\s+/g, ' ').toUpperCase();
-    if (!/^(PHP|NO|OR)\s*\d+/i.test(p)) {
-      return p;
-    }
-  }
-
-  // 3. Format: 4 digits + 2 letters (e.g. 1234AB)
-  const d4L2 = normalized.match(/\b(\d{4}\s*[A-Z]{2})\b/);
-  if (d4L2) return d4L2[1].replace(/\s+/g, '').toUpperCase();
-
-  // 4. Labeled plate number on single line
-  const labelMatch = normalized.match(/(?:PLATE\s*NO\.?|MV\s*FILE\s*NO\.?)[:\s]+([A-Z0-9\s-]{4,10})/i);
-  if (labelMatch) {
-    const candidate = labelMatch[1].trim().toUpperCase();
-    if (candidate.length >= 4 && !/^(NUMBER|MAKE|MOTOR|CHASSIS)$/i.test(candidate)) {
-      return candidate;
-    }
-  }
-
-  return '';
+  // 2. Otherwise only when the page holds exactly one thing shaped like a plate (a month and a year are not one)
+  const shaped = (normalized.match(/\b(\d{3}[A-Z]{3}|\d{4}[A-Z]{2}|[A-Z]{3}\s?\d{3,4})\b/g) || [])
+    .filter((p) => !/^(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC|PHP|LTO|NOS|SEC|ORD)\s?\d/i.test(p));
+  const distinct = [...new Set(shaped.map((p) => p.replace(/\s+/g, ' ')))];
+  return distinct.length === 1 ? distinct[0] : '';
 }
 
 /**
@@ -250,42 +216,21 @@ export function parseMtopPlateNumber(text: string): string {
 export function parseMtopExpiration(text: string): string {
   if (!text) return '';
   const normalized = normalizeMtopText(text);
+  const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 
-  const textMonthMatch =
-    normalized.match(/(?:Valid\s*only\s*from[^\n]+?(?:to|fo|until)|Valid\s*until|Valid\s*to)[^\w]*([A-Za-z]+\s+\d{1,2},?\s*\d{4})/i) ||
-    normalized.match(/to\s+([A-Za-z]+\s+\d{1,2},?\s+\d{4})/i) ||
-    normalized.match(/\b(December\s+31,?\s+\d{4})\b/i) ||
-    normalized.match(/(?:Expiration|Expiry|Valid\s+until|Valid\s+to)[:\s]*([A-Za-z]+\s+\d{1,2},?\s+\d{4})/i) ||
-    normalized.match(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},?\s+\d{4}\b/i);
-
-  if (textMonthMatch) {
-    const rawDateStr = textMonthMatch[1] || textMonthMatch[0];
-    const mMatch = rawDateStr.match(/([A-Za-z]+)\s+(\d{1,2}),?\s*(\d{4})/);
-    if (mMatch) {
-      const monthMap: Record<string, string> = {
-        january: '01', february: '02', march: '03', april: '04', may: '05', june: '06',
-        july: '07', august: '08', september: '09', october: '10', november: '11', december: '12',
-      };
-      const mm = monthMap[mMatch[1].toLowerCase()] || '12';
-      const dd = mMatch[2].padStart(2, '0');
-      const yyyy = mMatch[3];
-      return `${mm}-${dd}-${yyyy}`;
-    }
+  // Only a date the permit itself calls its end of validity. Other dates (issue, application, receipt) are never taken for it.
+  const written =
+    normalized.match(/Valid\s*(?:only\s*)?from[^\n]+?\b(?:to|fo|until)\b\W*([A-Za-z]+)\s+(\d{1,2}),?\s*(\d{4})/i) ||
+    normalized.match(/(?:Valid(?:ity)?\s*(?:until|to|up\s*to)|Expiration(?:\s*Date)?|Expiry(?:\s*Date)?|Expires(?:\s*on)?)\W*([A-Za-z]+)\s+(\d{1,2}),?\s*(\d{4})/i);
+  if (written) {
+    const month = months.indexOf(written[1].toLowerCase()) + 1;
+    const day = Number(written[2]);
+    // a month that was not read properly is not guessed
+    return month && day >= 1 && day <= 31 ? `${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}-${written[3]}` : '';
   }
 
-  const allDates = normalized.match(/(\d{4}[-/.]\d{2}[-/.]\d{2})|(\d{2}[-/.]\d{2}[-/.]\d{4})/g) || [];
-  for (const rawDate of allDates) {
-    const formatted = formatDateToMmDdYyyy(rawDate);
-    if (formatted) {
-      const parts = formatted.split('-');
-      const year = parseInt(parts[2], 10);
-      if (year >= 2023 && year <= 2040) {
-        return formatted;
-      }
-    }
-  }
-
-  return '';
+  const numeric = normalized.match(/(?:Valid(?:ity)?\s*(?:until|to|up\s*to)|Expiration(?:\s*Date)?|Expiry(?:\s*Date)?|Expires(?:\s*on)?)\W*(\d{4}[-/.]\d{2}[-/.]\d{2}|\d{2}[-/.]\d{2}[-/.]\d{4})/i);
+  return numeric ? formatDateToMmDdYyyy(numeric[1]) || '' : '';
 }
 
 /**
@@ -502,6 +447,44 @@ export function extractAllMtopFields(text: string): Partial<MtopExtractedData> {
   };
 }
 
+/** Below this the reader itself is unsure of a word (0-100) */
+export const MTOP_MIN_WORD_CONFIDENCE = 70;
+
+export interface ReadWord {
+  text: string;
+  confidence: number;
+}
+
+const bare = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+/**
+ * Keeps a value only when every part of it was read with confidence; anything else is left empty for the driver to type. For the expiry date the day and the
+ * year are checked (the month is written as a word on the permit and only a correctly spelled one is accepted).
+ */
+export function keepSureFields(fields: Partial<MtopExtractedData>, words: ReadWord[]): Partial<MtopExtractedData> {
+  const sure = words.filter((w) => w.confidence >= MTOP_MIN_WORD_CONFIDENCE).map((w) => bare(w.text));
+  const wasRead = (part: string) => sure.some((w) => w.includes(part));
+  const allRead = (value: string) => value.split(/[\s,.-]+/).map(bare).filter(Boolean).every(wasRead);
+  const [, day = '', year = ''] = (fields.expirationDate || '').split('-');
+  const kept = (value: string | undefined) => (value && allRead(value) ? value : '');
+  return {
+    ...fields,
+    operatorName: kept(fields.operatorName),
+    franchiseNumber: kept(fields.franchiseNumber),
+    plateNumber: kept(fields.plateNumber),
+    yearModel: kept(fields.yearModel),
+    authorizedRoute: kept(fields.authorizedRoute),
+    expirationDate: year && wasRead(year) && wasRead(String(Number(day))) ? fields.expirationDate : '',
+  };
+}
+
+/** One reading of the page: the fields found in it, limited to what was read with confidence */
+async function readFields(worker: any, canvas: HTMLCanvasElement): Promise<Partial<MtopExtractedData>> {
+  const { data } = await worker.recognize(canvas, {}, { text: true, blocks: true });
+  const words: ReadWord[] = (data.blocks || []).flatMap((b: any) => b.paragraphs.flatMap((p: any) => p.lines.flatMap((l: any) => l.words)));
+  return keepSureFields(extractAllMtopFields(normalizeMtopText(data.text)), words);
+}
+
 /**
  * Executes high-precision OCR extraction on captured MTOP permit image
  */
@@ -511,7 +494,6 @@ export async function parseMtopImage(
   rawImageDataUrl?: string
 ): Promise<MtopOcrExtractionResult> {
   let worker: any = null;
-  let rawText = '';
 
   let operatorName = '';
   let franchiseNumber = '';
@@ -525,54 +507,7 @@ export async function parseMtopImage(
   let authorizedRoute = '';
 
   try {
-    // Priority 1: High-accuracy server-side Gemini Vision OCR
-    try {
-      onProgress?.(15, 'Scanning with Gemini Vision AI...');
-      const payloadImage = rawImageDataUrl || imageDataUrl;
-      const response = await apiFetch(supabase, '/api/ocr/mtop', {
-        method: 'POST',
-        body: JSON.stringify({ imageBase64: payloadImage }),
-        timeoutMs: 45000,
-      });
-
-      if (response.ok) {
-        const json = await response.json();
-        if (json.success && json.data) {
-          onProgress?.(100, 'Permit analysis complete');
-          const g = json.data;
-          const missingFields: string[] = [];
-          if (!g.operatorName) missingFields.push('Operator Name');
-          if (!g.franchiseNumber) missingFields.push('Franchise Number');
-          if (!g.plateNumber) missingFields.push('Plate Number');
-
-          return {
-            data: {
-              photoUrl: rawImageDataUrl || imageDataUrl,
-              operatorName: g.operatorName || '',
-              franchiseNumber: g.franchiseNumber || '',
-              plateNumber: g.plateNumber || '',
-              chassisNumber: '',   // not extracted, not kept (Batch 12, Rule 28.1)
-              vehicleMake: '',
-              motorNumber: '',
-              yearModel: '',
-              orNumber: '',
-              expirationDate: g.expirationDate || '',
-              // the city's route goes with a permit that was read; an unread picture gets no route
-              authorizedRoute: g.franchiseNumber || g.plateNumber ? 'Calapan City Route' : '',
-              rawOcrText: JSON.stringify(g),
-              scannedAt: new Date().toISOString(),
-            },
-            isSuccessful: Boolean(g.operatorName || g.franchiseNumber || g.plateNumber),
-            confidenceScore: 0.95,
-            missingFields,
-          };
-        }
-      }
-    } catch (geminiErr) {
-      console.warn('[parseMtopImage] Gemini OCR fallback to local worker:', geminiErr);
-    }
-
-    onProgress?.(25, 'Initializing local OCR fallback...');
+    onProgress?.(25, 'Preparing the on-phone reader');
     worker = await createWorker('eng');
 
     // Helper to render image onto high-DPI canvas
@@ -605,11 +540,8 @@ export async function parseMtopImage(
       tessedit_pageseg_mode: '3' as any,
       tessedit_char_whitelist: '',
     });
-    const psm3Res = await worker.recognize(primaryCanvas);
-    const psm3Txt = normalizeMtopText(psm3Res.data.text);
-    rawText += `\n--- FULL PASS (PSM 3) ---\n${psm3Txt}\n`;
 
-    const extracted = extractAllMtopFields(psm3Txt);
+    const extracted = await readFields(worker, primaryCanvas);
     if (extracted.operatorName) operatorName = extracted.operatorName;
     if (extracted.franchiseNumber) franchiseNumber = extracted.franchiseNumber;
     if (extracted.plateNumber) plateNumber = extracted.plateNumber;
@@ -627,11 +559,8 @@ export async function parseMtopImage(
       onProgress?.(65, 'Analyzing Full Document Frame');
       try {
         const rawCanvas = await createScaledCanvas(rawImageDataUrl);
-        const rawRes = await worker.recognize(rawCanvas);
-        const rawTxt = normalizeMtopText(rawRes.data.text);
-        rawText += `\n--- RAW FULL PASS (PSM 3) ---\n${rawTxt}\n`;
 
-        const rawExtracted = extractAllMtopFields(rawTxt);
+        const rawExtracted = await readFields(worker, rawCanvas);
         if (!operatorName && rawExtracted.operatorName) operatorName = rawExtracted.operatorName;
         if (!franchiseNumber && rawExtracted.franchiseNumber) franchiseNumber = rawExtracted.franchiseNumber;
         if (!plateNumber && rawExtracted.plateNumber) plateNumber = rawExtracted.plateNumber;
@@ -653,11 +582,8 @@ export async function parseMtopImage(
         tessedit_pageseg_mode: '11' as any,
         tessedit_char_whitelist: '',
       });
-      const psm11Res = await worker.recognize(primaryCanvas);
-      const psm11Txt = normalizeMtopText(psm11Res.data.text);
-      rawText += `\n--- SPARSE PASS (PSM 11) ---\n${psm11Txt}\n`;
 
-      const psm11Extracted = extractAllMtopFields(psm11Txt);
+      const psm11Extracted = await readFields(worker, primaryCanvas);
       if (!operatorName && psm11Extracted.operatorName) operatorName = psm11Extracted.operatorName;
       if (!franchiseNumber && psm11Extracted.franchiseNumber) franchiseNumber = psm11Extracted.franchiseNumber;
       if (!plateNumber && psm11Extracted.plateNumber) plateNumber = psm11Extracted.plateNumber;
@@ -690,8 +616,7 @@ export async function parseMtopImage(
     yearModel: yearModel || '',
     orNumber: '',
     expirationDate: expirationDate || '',
-    authorizedRoute: authorizedRoute || (franchiseNumber || plateNumber ? 'City of Calapan, Oriental Mindoro' : ''),
-    rawOcrText: rawText,
+    authorizedRoute: authorizedRoute || '',   // only what the permit says; the driver types it otherwise
     scannedAt: new Date().toISOString(),
   };
 

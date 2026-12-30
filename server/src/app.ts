@@ -4,7 +4,7 @@ import { supabase as defaultSupabase } from './config/supabase.js';
 
 import { createAuth, type Auth } from './middleware/auth.js';
 import { LIMITS, limiter } from './middleware/rateLimits.js';
-import { OCR_BODY_LIMIT, buildCors, formBody, isProduction, jsonBody, requestLogger, securityHeaders } from './middleware/security.js';
+import { buildCors, formBody, isProduction, jsonBody, requestLogger, securityHeaders } from './middleware/security.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 
 // Administrative & TODA routes
@@ -19,7 +19,6 @@ import authRoutes from './routes/authRoutes.js';
 import passwordResetRoutes from './routes/passwordResetRoutes.js';
 import { createShareRouter } from './routes/shareRoutes.js';
 import communicationRoutes from './routes/communicationRoutes.js';
-import ocrRoutes from './routes/ocrRoutes.js';
 import schedulerRoutes from './routes/schedulerRoutes.js';
 import rosterRoutes from './routes/rosterRoutes.js';
 import driverNotifyRoutes, { todaDriverNotifyRouter } from './routes/driverNotifyRoutes.js';
@@ -88,7 +87,6 @@ export function createApp(deps: AppDeps = {}): express.Express {
   app.use('/api', limiter({ name: 'user', perUser: true, windowMs: 60_000, limit: LIMITS.userPerMinute }));
 
   // 5
-  app.use('/api/ocr', jsonBody(OCR_BODY_LIMIT));
   app.use(jsonBody());
   app.use(formBody());
 
@@ -98,7 +96,6 @@ export function createApp(deps: AppDeps = {}): express.Express {
   app.use('/api/auth', auth.attachActor, authRoutes);
 
   app.use('/api/communication', auth.requireRole('driver'), limiter({ name: 'sms', perUser: true, ...LIMITS.sms, message: 'You have sent too many messages. Please try again later.' }), communicationRoutes);
-  app.use('/api/ocr', auth.requireRole('driver'), limiter({ name: 'ocr', perUser: true, ...LIMITS.ocr, message: 'Too many scans. Please try again later.' }), ocrRoutes);
 
   // The roster belongs to a TODA: its own administrator or the LGU (the router checks that :todaId is THEIR TODA). Mounted before the LGU gate.
   app.use('/api/admin/todas/:todaId/roster', auth.requireRole('lgu', 'toda'), limiter({ name: 'roster', perUser: true, ...LIMITS.roster }), rosterRoutes);

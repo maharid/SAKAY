@@ -49,9 +49,8 @@ export function securityHeaders(): RequestHandler {
   return helmet();
 }
 
-/** Default JSON body limit; large bodies (document photos for OCR) get their own parser on their own path. */
+/** JSON body limit. No route takes a photo: document images are read on the driver's phone and uploaded to storage directly. */
 export const DEFAULT_BODY_LIMIT = '100kb';
-export const OCR_BODY_LIMIT = '12mb';
 
 export const jsonBody = (limit: string = DEFAULT_BODY_LIMIT): RequestHandler => express.json({ limit });
 export const formBody = (limit: string = DEFAULT_BODY_LIMIT): RequestHandler => express.urlencoded({ limit, extended: true });

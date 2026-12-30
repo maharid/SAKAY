@@ -52,7 +52,6 @@ export const LIMITS = {
   // the driver's picture on a Share Live Trip page (no sign-in): one request per page view, so this is far above what a person needs
   sharePhoto: { windowMs: MINUTE, limit: 60 },
   sms: { windowMs: HOUR, limit: 10 },
-  ocr: { windowMs: HOUR, limit: 10 },
   roster: { windowMs: HOUR, limit: 30 },
   adminSms: { windowMs: HOUR, limit: 200 },   // LGU outcome messages to drivers
 } as const;

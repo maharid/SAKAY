@@ -190,7 +190,7 @@ async function checkServer(server) {
   else bad(`/api/health answered HTTP ${health.status} ${health.text.slice(0, 80)}`);
   const protectedRoutes = [
     ['GET', '/api/admin/dashboard/stats'], ['GET', '/api/admin/drivers'], ['GET', '/api/admin/todas/applications'], ['POST', '/api/communication/send-sms'],
-    ['POST', '/api/ocr/mtop'], ['POST', '/api/auth/send-otp'], ['POST', '/api/auth/verify-otp'],
+    ['POST', '/api/auth/send-otp'], ['POST', '/api/auth/verify-otp'],
     ['POST', '/api/admin/notify/driver'], ['POST', '/api/toda-admin/notify/driver'], ['GET', '/api/toda/profile'], ['GET', '/api/nothing-here'],
   ];
   const open = [];

@@ -16,7 +16,7 @@ export const PRIVACY_POLICY_TL: LegalDocument = {
         {
           id: 'B',
           title: 'B. Mga Dokumento para sa Beripikasyon',
-          desc: "Larawan ng Driver's License (harap at likod), Franchise/MTOP permit, at traysikel kasama ang Body No. Binabasa ang iyong lisensya ng Tesseract, isang text-recognition software na tumatakbo sa sarili mong phone. Ang larawan ng iyong MTOP ay ipinapadala sa pamamagitan ng server ng SAKAY sa Gemini API ng Google upang mabasa; kung hindi ito gumana, sa phone mo ito binabasa. Sinusuri at itinatama mo ang mga detalye bago mo ipasa.",
+          desc: "Larawan ng Driver's License (harap at likod), Franchise/MTOP permit, at traysikel kasama ang Body No. Binabasa ang iyong lisensya at MTOP permit ng Tesseract, isang text-recognition software na tumatakbo sa sarili mong phone; walang larawan sa mga ito ang ipinapadala sa Google Gemini o sa anumang panlabas na serbisyo sa pagbasa. Ina-upload ang mga larawan sa pribadong storage ng SAKAY bilang bahagi ng iyong rehistrasyon. Sinusuri at itinatama mo ang mga detalye bago mo ipasa.",
         },
         {
           id: 'C',

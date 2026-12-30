@@ -49,20 +49,13 @@ const rel = (p) => path.relative(ROOT, p).replace(/\\/g, '/');
   check('no app source holds the service-role key', grep(appFiles, /service_role|SERVICE_ROLE/gi).length === 0);
 
   console.log('\nS2 data minimization: the OCR asks for, and the apps keep, only what the verification needs (Rule 28.1)');
-  const gemini = text.get(path.join(ROOT, 'server', 'src', 'services', 'geminiOcrService.ts'));
-  const prompts = [...gemini.matchAll(/const prompt = `([\s\S]*?)`;/g)].map((m) => m[1]);
-  check('the one Gemini prompt (MTOP) asks for the approved fields only, and no licence is sent to Gemini', prompts.length === 1
-    && /operatorName/.test(prompts[0]) && /franchiseNumber/.test(prompts[0]) && /plateNumber/.test(prompts[0]) && /expirationDate/.test(prompts[0])
-    && !/License/.test(gemini), prompts.map((p) => p.slice(0, 60)));
-  const keysAsked = prompts.flatMap((p) => [...p.matchAll(/^\s*"([A-Za-z]+)":/gm)].map((m) => m[1]));
-  check('...and it does not name the address, the nationality, the engine, the chassis or the make as a key to return', keysAsked.length === 4 && !keysAsked.some((k) => /address|nationality|engine|chassis|make|motor/i.test(k)), keysAsked);
-  const interfaces = [...gemini.matchAll(/export interface MtopParsedData \{([\s\S]*?)\}/g)].map((m) => m[1]).join('\n');
-  check('the parsed-data types hold no address, nationality, engine, chassis or make', !/address|nationality|engine|chassis|vehicleMake|motorNumber/i.test(interfaces), interfaces);
+  check('no code of the server or the apps calls an outside OCR service: there is no Gemini package, key or endpoint',
+    grep([...clientFiles, ...serverFiles], /@google\/genai|GEMINI_API_KEY|generativelanguage|\/api\/ocr/g).length === 0, grep([...clientFiles, ...serverFiles], /@google\/genai|GEMINI_API_KEY|generativelanguage|\/api\/ocr/g));
   const driverWrites = grep(appFiles.filter((f) => f.includes('driver-pwa')), /(?:residential_address|ocr_address|submitted_address|submitted_chassis_number|submitted_motor_number|submitted_make|chassis_number|motor_number)\s*:/g);
   check('the Driver app no longer writes the address, chassis, motor or make columns', driverWrites.length === 0, driverWrites);
   const mtopOcr = text.get(path.join(ROOT, 'apps', 'driver-pwa', 'src', 'services', 'mtopOcrService.ts'));
   const parsedBlock = mtopOcr.slice(mtopOcr.indexOf('const parsedData: MtopExtractedData'), mtopOcr.indexOf('const missingFields: string[] = [];', mtopOcr.indexOf('const parsedData: MtopExtractedData')));
-  check('the on-device fallback keeps no chassis number, make, motor number or OR number either, and does not ask the driver for a chassis number', /chassisNumber: ''/.test(parsedBlock) && /vehicleMake: ''/.test(parsedBlock) && /motorNumber: ''/.test(parsedBlock) && /orNumber: ''/.test(parsedBlock) && !/Chassis Number'\)/.test(mtopOcr));
+  check('the on-device reader keeps no chassis number, make, motor number or OR number either, and does not ask the driver for a chassis number', /chassisNumber: ''/.test(parsedBlock) && /vehicleMake: ''/.test(parsedBlock) && /motorNumber: ''/.test(parsedBlock) && /orNumber: ''/.test(parsedBlock) && !/Chassis Number'\)/.test(mtopOcr));
 
   console.log('\nS3 every call the clients and the server make exists in the database, with exactly the parameters they send');
   const s = await setup();

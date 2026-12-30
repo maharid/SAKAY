@@ -222,6 +222,8 @@ export const DriverConfirmMtopInfo: React.FC = () => {
   };
 
   const [formData, setFormData] = useState<MtopExtractedData>(initial);
+  // how many of the details a permit always carries were not read when this screen opened
+  const [unreadCount] = useState(() => [initial.operatorName, initial.franchiseNumber, initial.plateNumber, initial.expirationDate].filter((v) => !v?.trim()).length);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
@@ -458,6 +460,23 @@ export const DriverConfirmMtopInfo: React.FC = () => {
             ? (isTagalog ? "Pakisuri at i-update ang impormasyon ng iyong MTOP." : "Please review and update your MTOP permit details.")
             : (isTagalog ? "Pakisuri kung tama ang lahat ng detalye mula sa MTOP bago magpatuloy." : "Please review and verify that all details from the MTOP are correct.")}
         </Typography>
+
+        {!isEditMode && unreadCount > 0 && (
+          <Alert
+            severity="warning"
+            sx={{ mb: 2.5, borderRadius: '12px' }}
+          >
+            {unreadCount === 4
+              ? (isTagalog ? 'Hindi namin nabasa ang iyong permit. I-type ang mga detalye mula sa iyong permit, o kunan itong muli.' : 'We could not read your permit. Type the details from your permit, or take the photo again.')
+              : (isTagalog ? 'May mga detalyeng hindi namin nabasa. Punan ang mga blangkong kahon at suriin ang iba pa.' : 'Some details could not be read. Fill in the empty boxes and check the others.')}
+            <Button
+              onClick={() => navigate('/driver/scan-mtop', { state })}
+              sx={{ display: 'block', mt: 0.75, p: 0, minHeight: 32, fontWeight: 700, textTransform: 'none', color: '#9A3412' }}
+            >
+              {isTagalog ? 'Kunan muli ang larawan' : 'Take the photo again'}
+            </Button>
+          </Alert>
+        )}
 
         {submitError && (
           <Alert severity="error" sx={{ mb: 2.5, borderRadius: '12px' }}>
