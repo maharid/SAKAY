@@ -41,7 +41,7 @@ export interface LegalDocument {
 
 const PRIVACY_POLICY_EN: LegalDocument = {
   title: 'Privacy Policy',
-  lastUpdated: 'Last updated: July 2026',
+  lastUpdated: 'Last updated: December 30, 2026',
   intro: 'Your privacy matters to us. This policy explains what information SAKAY collects from you as a driver, how it is used, stored, and protected.',
   sections: [
     {
@@ -53,7 +53,7 @@ const PRIVACY_POLICY_EN: LegalDocument = {
         {
           id: 'B',
           title: 'B. Verification Documents',
-          desc: "Photos of your Professional Driver's License, Franchise/MTOP, and vehicle unit with sidecar body number, analyzed via OCR.",
+          desc: "Photos of your Driver's License (front and back), Franchise/MTOP permit, and tricycle with its Body No. Your license is read by Tesseract text-recognition software that runs on your own phone. Your MTOP photo is sent through SAKAY's server to Google's Gemini API to be read; if that does not work, it is read on your phone. You check and correct the details before you submit them.",
         },
         {
           id: 'C',
@@ -100,11 +100,11 @@ const PRIVACY_POLICY_EN: LegalDocument = {
     {
       title: '4. Sharing Your Information',
       intro:
-        'Accessible exclusively to your TODA Administrator, LGU Administrator, and the assigned commuter (limited to name, photo, and franchise number during active trips). We never sell your data to third parties.',
+        'Your TODA Administrator and the LGU Administrators can see your application, documents and records. The passenger of your trip sees your name, photo, mobile number, TODA, body (franchise) number and plate. The people who maintain SAKAY can access the stored data for technical support. We never sell your data to third parties.',
     },
     {
       title: '5. Data Storage and Deletion',
-      intro: 'Uploaded license and registration document images are stored encrypted and permanently deleted once the regulatory verification window concludes.',
+      intro: "Your details and photos are kept in SAKAY's database and private file storage on Supabase, a cloud service. While you are registering, a copy of your photos and the details read from them is also kept in the app's storage on your phone until you finish registration or clear the app's data. Item G says when records and photos are due for deletion; item I says how to ask for earlier deletion.",
     },
     {
       title: '6. Your Rights',
@@ -117,7 +117,7 @@ const PRIVACY_POLICY_EN: LegalDocument = {
     },
     {
       title: '7. Data Security',
-      intro: 'We utilize encrypted storage, SSL transport security, and multi-factor administrative access controls to safeguard all driver records.',
+      intro: 'Stored document photos are private: they are opened through temporary signed links that only you, the Administrator of your TODA and the LGU Administrators can create. The app connects to SAKAY over HTTPS.',
     },
     {
       title: '8. Contact',

@@ -74,14 +74,14 @@ describe('POST /api/ocr/* through the application', () => {
   after(async () => { await srv.close(); });
 
   it('a text file that claims to be a JPEG is refused with 400 before any paid call', async () => {
-    const r = await call(`${srv.url}/api/ocr/license`, { token: driverToken, body: { imageBase64: Buffer.from('this is not a picture at all, it is text').toString('base64'), mimeType: 'image/jpeg' } });
+    const r = await call(`${srv.url}/api/ocr/mtop`, { token: driverToken, body: { imageBase64: Buffer.from('this is not a picture at all, it is text').toString('base64'), mimeType: 'image/jpeg' } });
     assert.equal(r.status, 400);
     assert.match(r.json.error, /not a JPEG, PNG or WebP/);
   });
 
   it('a real image gets past the check (here the vision service is not configured, so the answer is its own 400, not the file check)', async () => {
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array(64).fill(7)]).toString('base64');
-    const r = await call(`${srv.url}/api/ocr/license`, { token: driverToken, body: { imageBase64: png, mimeType: 'image/jpeg' } });
+    const r = await call(`${srv.url}/api/ocr/mtop`, { token: driverToken, body: { imageBase64: png, mimeType: 'image/jpeg' } });
     assert.ok(!/not a JPEG, PNG or WebP/.test(r.json?.error ?? ''), `the file check refused a real PNG: ${JSON.stringify(r.json)}`);
     assert.notEqual(r.status, 401);
     assert.notEqual(r.status, 403);

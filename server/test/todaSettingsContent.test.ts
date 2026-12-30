@@ -142,12 +142,12 @@ describe('titles and date', () => {
   it('use the Driver App texts in both languages', () => {
     assert.ok(LANGUAGE_SOURCE.includes(`privacyTitle: "${PRIVACY_POLICY.en.title}"`));
     assert.ok(LANGUAGE_SOURCE.includes(`termsTitle: "${TERMS_OF_SERVICE.en.title}"`));
-    assert.ok(LANGUAGE_SOURCE.includes(`lastUpdatedTerms: "${PRIVACY_POLICY.en.lastUpdated}"`));
+    assert.ok(LANGUAGE_SOURCE.includes(`lastUpdatedPrivacy: "${PRIVACY_POLICY.en.lastUpdated}"`));
+    assert.ok(LANGUAGE_SOURCE.includes(`lastUpdatedTerms: "${TERMS_OF_SERVICE.en.lastUpdated}"`));
     assert.ok(LANGUAGE_SOURCE.includes(`privacyTitle: "${PRIVACY_POLICY.tl.title}"`));
     assert.ok(LANGUAGE_SOURCE.includes(`termsTitle: "${TERMS_OF_SERVICE.tl.title}"`));
-    assert.ok(LANGUAGE_SOURCE.includes(`lastUpdatedTerms: "${PRIVACY_POLICY.tl.lastUpdated}"`));
-    assert.equal(TERMS_OF_SERVICE.en.lastUpdated, PRIVACY_POLICY.en.lastUpdated);
-    assert.equal(TERMS_OF_SERVICE.tl.lastUpdated, PRIVACY_POLICY.tl.lastUpdated);
+    assert.ok(LANGUAGE_SOURCE.includes(`lastUpdatedPrivacy: "${PRIVACY_POLICY.tl.lastUpdated}"`));
+    assert.ok(LANGUAGE_SOURCE.includes(`lastUpdatedTerms: "${TERMS_OF_SERVICE.tl.lastUpdated}"`));
   });
 
   it('list the expandable items A to E of the privacy policy in the Driver App order, in both languages', () => {

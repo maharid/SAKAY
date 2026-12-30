@@ -59,7 +59,7 @@ export function privacyNoticeExtraItems(role: PrivacyNoticeRole, language: Priva
           `Mga GPS location ng biyahe: ${RETENTION_GPS_LOG_DAYS} araw pagkatapos maitala; mas matagal lamang kung ang biyahe ay bahagi ng bukas na reklamo, hindi pagkakaunawaan o imbestigasyon, hanggang maisara ang kaso. ` +
           `Mga tala ng session at koneksyon: ${RETENTION_SESSION_DAYS} araw. Ang mga OTP code ay hindi kailanman iniimbak. ` +
           (driver
-            ? `Mga larawan ng dokumento: buburahin ${RETENTION_DOC_SUPERSEDED_DAYS} araw pagkatapos mapalitan, ${RETENTION_DOC_REJECTED_DAYS} araw pagkatapos tanggihan ang aplikasyon, at ${RETENTION_DOC_CLOSED_MONTHS} buwan pagkatapos isara ang account (mas matagal lamang habang bukas ang kaso). `
+            ? `Mga larawan ng dokumento: nakatakdang burahin ${RETENTION_DOC_SUPERSEDED_DAYS} araw pagkatapos mapalitan, ${RETENTION_DOC_REJECTED_DAYS} araw pagkatapos tanggihan ang aplikasyon, at ${RETENTION_DOC_CLOSED_MONTHS} buwan pagkatapos isara ang account (mas matagal lamang habang bukas ang kaso). Ang iyong profile picture ay nananatili sa account mo at hindi kasama sa iskedyul na ito. `
             : '') +
           `Mga tala ng strike, suspensyon, deactivation at exemption: habang aktibo ang account at ${RETENTION_CLOSED_RECORDS_YEARS} taon pagkatapos itong isara; pagkatapos nito ay aalisin ang iyong pangalan at iba pang pagkakakilanlan. Ang mga tala ng aksyon ng mga administrator ay iniingatan ayon sa itatakda ng Data Protection Officer.`,
       }
@@ -70,7 +70,7 @@ export function privacyNoticeExtraItems(role: PrivacyNoticeRole, language: Priva
           `GPS locations of trips: ${RETENTION_GPS_LOG_DAYS} days after they are recorded; longer only if the trip is part of an open complaint, dispute or investigation, until the case is closed. ` +
           `Session and connection records: ${RETENTION_SESSION_DAYS} days. One-time codes (OTP) are never stored. ` +
           (driver
-            ? `Document photos: deleted ${RETENTION_DOC_SUPERSEDED_DAYS} days after they are replaced, ${RETENTION_DOC_REJECTED_DAYS} days after an application is rejected, and ${RETENTION_DOC_CLOSED_MONTHS} months after an account is closed (longer only while a case is open). `
+            ? `Document photos: due for deletion ${RETENTION_DOC_SUPERSEDED_DAYS} days after they are replaced, ${RETENTION_DOC_REJECTED_DAYS} days after an application is rejected, and ${RETENTION_DOC_CLOSED_MONTHS} months after an account is closed (longer only while a case is open). Your profile picture stays with your account and is not part of this schedule. `
             : '') +
           `Strike, suspension, deactivation and exemption records: while the account is active and for ${RETENTION_CLOSED_RECORDS_YEARS} years after it is closed, after which your name and other identifiers are removed. The records of administrators' actions are kept as the Data Protection Officer decides.`,
       };
@@ -80,14 +80,14 @@ export function privacyNoticeExtraItems(role: PrivacyNoticeRole, language: Priva
         id: 'H',
         title: 'H. Sino ang tumatanggap nito',
         desc: driver
-          ? 'Ang TODA Administrator ng TODA na inaplayan mo at ang mga LGU Administrator (para sa beripikasyon, reklamo at strike); ang pasahero ng biyahe mo ay nakakakita ng pangalan, larawan at plaka mo. Ang larawan ng iyong lisensya at MTOP ay binabasa ng serbisyong OCR (Google Gemini API) para mapunan ang form; ang mga kinakailangang detalye lamang (numero ng lisensya, buong pangalan, petsa ng pagkapaso, DL codes, petsa ng kapanganakan; prangkisa, pangalan ng operator, plaka, petsa ng pagkapaso) ang iniimbak. Ang SMS provider ay nagpapadala ng mga mensahe.'
+          ? 'Ang TODA Administrator ng TODA na inaplayan mo at ang mga LGU Administrator (para sa beripikasyon, reklamo at strike). Ang pasahero ng biyahe mo ay nakakakita ng pangalan, larawan, numero ng mobile, TODA, body (franchise) number at plaka mo; ang taong binahagian ng pasahero ng live na biyahe ay nakakakita ng ilan sa mga detalye mo, kasama ang numero ng mobile. Mga kompanyang nagseserbisyo sa SAKAY: Supabase (database at file storage), Cloudflare at Render (pinatatakbo ang app at server), mga serbisyo ng mapa (tumatanggap ang OpenStreetMap at OSRM ng mga punto o address sa mapa), at isang SMS provider para sa mga code at mensahe. Google (Gemini API): larawan ng MTOP lamang ang ipinapadala, hindi ang larawan ng lisensya. Pinangangasiwaan ito ng Google ayon sa sarili nitong Gemini API terms; sa libreng tier ng Google, pinapayagan ng mga tuntuning iyon na gamitin ng Google ang ipinadala upang pahusayin ang mga produkto nito at ipasuri ito sa mga tao. Ang text-recognition software para sa phone mo ay dina-download mula sa jsDelivr network; walang larawang ipinapadala roon.'
           : 'Ang drayber ng biyahe mo (pangalan at pickup point), ang TODA at LGU Administrator na humahawak ng biyahe o reklamo mo, at ang SMS provider na nagpapadala ng mga code at mensahe.',
       }
     : {
         id: 'H',
         title: 'H. Who receives it',
         desc: driver
-          ? 'The TODA Administrator of the TODA you applied to and the LGU Administrators (for verification, complaints and strikes); the passenger of your trip sees your name, photo and plate. The photos of your license and MTOP are read by an OCR service (Google Gemini API) to fill in the form; only the details needed (license number, full name, expiry, DL codes, birth date; franchise number, operator name, plate, expiry) are kept. The SMS provider sends messages.'
+          ? "The TODA Administrator of the TODA you applied to and the LGU Administrators (for verification, complaints and strikes). The passenger of your trip sees your name, photo, mobile number, TODA, body (franchise) number and plate; a person the passenger shares the live trip with sees some of your details, including your mobile number. Outside companies that serve SAKAY: Supabase (database and file storage), Cloudflare and Render (run the app and the server), map services (OpenStreetMap and OSRM receive map points or addresses), and an SMS provider for codes and messages. Google (Gemini API): only the MTOP photo is sent to it, not your license photo. Google handles that photo under its own Gemini API terms; on Google's free tier those terms allow Google to use what is sent to improve its products and to have people review it. The text-recognition software for your phone is downloaded from the jsDelivr network; no photo is sent there."
           : 'The driver of your trip (your name and pickup point), the TODA and LGU Administrators who handle your trip or complaint, and the SMS provider that sends codes and messages.',
       };
 

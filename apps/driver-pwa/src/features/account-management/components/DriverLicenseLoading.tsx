@@ -5,7 +5,6 @@ import { Box, Typography } from '@mui/material';
 import { performLicenseOcr } from '../../../services/licenseOcrService';
 import { saveLicenseScanData } from '../../../services/driverOnboardingCache';
 import appIcon from '@sakay/shared/src/assets/icons/app-icon-toto.webp';
-import defaultFrontSample from '../../../../../../packages/shared/src/assets/images/webp/drivers-license-front.webp';
 import defaultBackSample from '../../../../../../packages/shared/src/assets/images/webp/drivers-license-back.webp';
 
 import DriverProgressLoader from './DriverProgressLoader';
@@ -76,7 +75,12 @@ export const DriverLicenseLoading: React.FC = () => {
     let isCancelled = false;
 
     const runExtraction = async () => {
-      const front = state?.frontPhoto || defaultFrontSample;
+      // without a captured photo there is nothing to read: the sample card must never fill in a driver's details
+      const front = state?.frontPhoto;
+      if (!front?.startsWith('data:')) {
+        navigate('/driver/prepare-license', { replace: true, state });
+        return;
+      }
       const back = state?.backPhoto || defaultBackSample;
 
       try {
@@ -125,7 +129,7 @@ export const DriverLicenseLoading: React.FC = () => {
     return () => {
       isCancelled = true;
     };
-  }, [state]);
+  }, [state, navigate]);
 
   return <DriverProgressLoader progress={displayProgress} flowType="license" />;
 };

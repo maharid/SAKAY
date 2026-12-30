@@ -42,6 +42,6 @@ services:
         sync: false
       - key: SMS_GATEWAY_SIM_NUMBER
         sync: false
-      # Google AI Studio key for document OCR (licence / MTOP scans).
+      # Google AI Studio key for reading MTOP permit photos (the driver's licence is read on the phone, never sent to Gemini).
       - key: GEMINI_API_KEY
         sync: false

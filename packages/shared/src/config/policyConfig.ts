@@ -570,7 +570,7 @@ export const RETENTION_DOC_CLOSED_MONTHS = 12;
 /** Rows removed per run of the daily retention job (it continues the next day) */
 export const RETENTION_PURGE_BATCH_ROWS = 5000;
 /** The version (a date) of the privacy notice the apps show; the consent record stores the version the person accepted. Change it when the notice changes. */
-export const PRIVACY_NOTICE_VERSION = '2026-10-18';
+export const PRIVACY_NOTICE_VERSION = '2026-12-30';
 /** The audit log screens page by this many rows, and an export holds at most this many (the database caps a page at 1000) */
 export const AUDIT_LOG_PAGE_SIZE = 200;
 export const AUDIT_EXPORT_MAX_ROWS = 20000;

@@ -48,7 +48,7 @@ export const DriverPrivacyPolicy: React.FC = () => {
     {
       id: 'B',
       title: 'B. Mga Dokumento para sa Beripikasyon',
-      desc: "Larawan ng Driver's License, Franchise/MTOP permit, at traysikel kasama ang Body No. Sinusuri gamit ang OCR para sa agarang beripikasyon.",
+      desc: "Larawan ng Driver's License (harap at likod), Franchise/MTOP permit, at traysikel kasama ang Body No. Binabasa ang iyong lisensya ng Tesseract, isang text-recognition software na tumatakbo sa sarili mong phone. Ang larawan ng iyong MTOP ay ipinapadala sa pamamagitan ng server ng SAKAY sa Gemini API ng Google upang mabasa; kung hindi ito gumana, sa phone mo ito binabasa. Sinusuri at itinatama mo ang mga detalye bago mo ipasa.",
     },
     {
       id: 'C',
@@ -76,7 +76,7 @@ export const DriverPrivacyPolicy: React.FC = () => {
     {
       id: 'B',
       title: 'B. Verification Documents',
-      desc: "Photos of your Professional Driver's License, Franchise/MTOP, and vehicle unit with sidecar body number, analyzed via OCR.",
+      desc: "Photos of your Driver's License (front and back), Franchise/MTOP permit, and tricycle with its Body No. Your license is read by Tesseract text-recognition software that runs on your own phone. Your MTOP photo is sent through SAKAY's server to Google's Gemini API to be read; if that does not work, it is read on your phone. You check and correct the details before you submit them.",
     },
     {
       id: 'C',
@@ -151,7 +151,7 @@ export const DriverPrivacyPolicy: React.FC = () => {
             mb: 1.75,
           }}
         >
-          {t.lastUpdatedTerms}
+          {t.lastUpdatedPrivacy}
         </Typography>
 
         {/* Intro */}
@@ -269,7 +269,7 @@ export const DriverPrivacyPolicy: React.FC = () => {
                 4. Pagbabahagi ng Impormasyon
               </Typography>
               <Typography sx={{ fontSize: '13px', color: '#475569', lineHeight: 1.6 }}>
-                Maaaring makita ng iyong TODA Administrator, LGU Administrator, at ng pasahero (limitado lamang sa iyong pangalan, larawan, at franchise number habang aktibo ang biyahe). Hindi namin ibinebenta ang iyong impormasyon sa mga third party.
+                Makikita ng iyong TODA Administrator at ng mga LGU Administrator ang iyong aplikasyon, mga dokumento at mga tala. Ang pasahero ng biyahe mo ay nakakakita ng iyong pangalan, larawan, numero ng mobile, TODA, body (franchise) number at plaka. Ang mga nagpapanatili ng SAKAY ay may access sa nakaimbak na datos para sa teknikal na suporta. Hindi namin ibinebenta ang iyong impormasyon sa mga third party.
               </Typography>
             </Box>
 
@@ -279,7 +279,7 @@ export const DriverPrivacyPolicy: React.FC = () => {
                 5. Pag-iimbak at Pagtanggal ng Data
               </Typography>
               <Typography sx={{ fontSize: '13px', color: '#475569', lineHeight: 1.6 }}>
-                Ang mga larawan ng dokumento ay iniimbak nang naka-encrypt at awtomatikong buburahin kapag natapos na ang kinakailangang panahon ng verification o appeal.
+                Ang iyong mga detalye at larawan ay nakaimbak sa database at pribadong file storage ng SAKAY sa Supabase, isang cloud service. Habang nagrerehistro ka, may kopya rin ng iyong mga larawan at ng mga detalyeng nabasa mula rito sa storage ng app sa iyong phone hanggang matapos mo ang rehistrasyon o burahin ang data ng app. Nasa item G kung kailan nakatakdang burahin ang mga tala at larawan; nasa item I kung paano humiling ng mas maagang pagbura.
               </Typography>
             </Box>
 
@@ -302,7 +302,7 @@ export const DriverPrivacyPolicy: React.FC = () => {
                 7. Seguridad ng Data
               </Typography>
               <Typography sx={{ fontSize: '13px', color: '#475569', lineHeight: 1.6 }}>
-                Nagpapatupad kami ng makabagong encryption at mahigpit na role-based security access controls upang mapanatiling ligtas ang iyong account.
+                Pribado ang mga nakaimbak na larawan ng dokumento: binubuksan ang mga ito sa pamamagitan ng pansamantalang signed link na ikaw, ang Administrator ng iyong TODA at ang mga LGU Administrator lamang ang makagagawa. HTTPS ang koneksyon ng app sa SAKAY.
               </Typography>
             </Box>
 
@@ -424,7 +424,7 @@ export const DriverPrivacyPolicy: React.FC = () => {
                 4. Sharing Your Information
               </Typography>
               <Typography sx={{ fontSize: '13px', color: '#475569', lineHeight: 1.6 }}>
-                Accessible exclusively to your TODA Administrator, LGU Administrator, and the assigned commuter (limited to name, photo, and franchise number during active trips). We never sell your data to third parties.
+                Your TODA Administrator and the LGU Administrators can see your application, documents and records. The passenger of your trip sees your name, photo, mobile number, TODA, body (franchise) number and plate. The people who maintain SAKAY can access the stored data for technical support. We never sell your data to third parties.
               </Typography>
             </Box>
 
@@ -434,7 +434,7 @@ export const DriverPrivacyPolicy: React.FC = () => {
                 5. Data Storage and Deletion
               </Typography>
               <Typography sx={{ fontSize: '13px', color: '#475569', lineHeight: 1.6 }}>
-                Uploaded license and registration document images are stored encrypted and permanently deleted once the regulatory verification window concludes.
+                Your details and photos are kept in SAKAY's database and private file storage on Supabase, a cloud service. While you are registering, a copy of your photos and the details read from them is also kept in the app's storage on your phone until you finish registration or clear the app's data. Item G says when records and photos are due for deletion; item I says how to ask for earlier deletion.
               </Typography>
             </Box>
 
@@ -457,7 +457,7 @@ export const DriverPrivacyPolicy: React.FC = () => {
                 7. Data Security
               </Typography>
               <Typography sx={{ fontSize: '13px', color: '#475569', lineHeight: 1.6 }}>
-                We utilize encrypted storage, SSL transport security, and multi-factor administrative access controls to safeguard all driver records.
+                Stored document photos are private: they are opened through temporary signed links that only you, the Administrator of your TODA and the LGU Administrators can create. The app connects to SAKAY over HTTPS.
               </Typography>
             </Box>
 
@@ -485,6 +485,11 @@ export const DriverPrivacyPolicy: React.FC = () => {
             zIndex: 30,
           }}
         >
+          <Typography sx={{ fontSize: '12px', color: '#475569', lineHeight: 1.5, mb: 1.25, textAlign: 'center' }}>
+            {isTagalog
+              ? 'Sa pagpindot ng Sumasang-ayon Ako, kinukumpirma mong nabasa mo ang patakarang ito at pumapayag kang iproseso ng SAKAY ang iyong personal na impormasyon at mga larawan ng dokumento ayon sa nakasaad, kasama ang pagpapadala ng larawan ng iyong MTOP sa Gemini API ng Google.'
+              : "By tapping I Agree, you confirm that you have read this policy and you consent to SAKAY processing your personal information and document photos as it describes, including sending your MTOP photo to Google's Gemini API."}
+          </Typography>
           <PrimaryButton
             onClick={async () => {
               // RA 10173: the notice version the driver accepted is recorded (now if the account row exists, otherwise when the first document is saved)

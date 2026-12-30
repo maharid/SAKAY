@@ -13,16 +13,6 @@ export interface MtopParsedData {
   rawConfidence?: number;
 }
 
-/** For the driver's license: the number, the full name, the expiry, the DL codes (restrictions) and the birth date. The address and the nationality are not asked for and not kept. */
-export interface LicenseParsedData {
-  licenseNumber: string;
-  fullName: string;
-  expirationDate: string;
-  dlCodes: string;
-  birthDate: string;
-  rawConfidence?: number;
-}
-
 const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
 const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
 
@@ -90,74 +80,6 @@ Do not include markdown fences, code blocks, or extra commentary. Return only th
     return {
       success: false,
       error: err.message || 'Failed to extract MTOP details with Gemini.',
-    };
-  }
-}
-
-/**
- * Extracts Philippine Driver's License data using Gemini Vision
- */
-export async function extractLicenseWithGemini(
-  imageBuffer: Buffer,
-  mimeType = 'image/jpeg'
-): Promise<{ success: boolean; data?: LicenseParsedData; error?: string }> {
-  if (!ai || !apiKey) {
-    return {
-      success: false,
-      error: 'GEMINI_API_KEY is not configured in server/.env.',
-    };
-  }
-
-  try {
-    const base64Image = imageBuffer.toString('base64');
-
-    const prompt = `You are an expert document understanding engine for Philippine Land Transportation Office (LTO) Driver's Licenses.
-Analyze this driver's license image and extract the key details with high precision.
-
-Return ONLY a valid JSON object with EXACTLY these keys:
-{
-  "licenseNumber": string, // LTO license number (e.g. N03-12-123456 or D01-20-123456)
-  "fullName": string, // Driver full legal name (in UPPERCASE, LAST NAME, FIRST NAME MIDDLE NAME)
-  "expirationDate": string, // Expiration date formatted as MM/DD/YYYY
-  "dlCodes": string, // The restriction / DL codes printed on the license (e.g. A, A1, B, B1)
-  "birthDate": string // Date of birth formatted as MM/DD/YYYY
-}
-
-Extract nothing else: do not read or return the address, nationality, sex or any other field.
-
-Do not include markdown fences, code blocks, or extra commentary. Return only the JSON object.`;
-
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            { text: prompt },
-            {
-              inlineData: {
-                data: base64Image,
-                mimeType,
-              },
-            },
-          ],
-        },
-      ],
-    });
-
-    const text = response.text || '';
-    const cleanJson = text.replace(/```json/gi, '').replace(/```/g, '').trim();
-    const parsed: LicenseParsedData = JSON.parse(cleanJson);
-
-    return {
-      success: true,
-      data: parsed,
-    };
-  } catch (err: any) {
-    console.error('[geminiOcrService] License Extraction Error:', err);
-    return {
-      success: false,
-      error: err.message || 'Failed to extract license details with Gemini.',
     };
   }
 }

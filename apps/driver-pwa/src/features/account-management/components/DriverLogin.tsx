@@ -241,9 +241,11 @@ export const DriverLogin: React.FC = () => {
         } else {
           const verifObj = driverData.verification;
           if (!verifObj || !verifObj.submitted_license_number) {
-            navigate('/driver/prepare-documents', {
+            // no documents yet: show the privacy notice ("I Agree") before anything is scanned
+            navigate('/driver/privacy-policy', {
               replace: true,
               state: {
+                fromRegistration: true,
                 phone: phone63,
                 driverName: driverData.full_name,
               },

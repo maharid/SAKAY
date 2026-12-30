@@ -1,9 +1,10 @@
 import { Router, type Request, type Response } from 'express';
-import { extractMtopWithGemini, extractLicenseWithGemini } from '../services/geminiOcrService.js';
+import { extractMtopWithGemini } from '../services/geminiOcrService.js';
 import { detectFileKind } from '../utils/fileSignature.js';
 
 /**
- * POST /api/ocr/mtop and /api/ocr/license: document photo -> fields, through the Gemini API (which costs money per call).
+ * POST /api/ocr/mtop: MTOP permit photo -> fields, through the Gemini API (which costs money per call). A driver's licence is never sent here: the Driver app
+ * reads it on the phone with Tesseract, and the privacy notice says so.
  * `requireAuth` + `requireRole('driver')` and the per-user limit run before this router (see index.ts); the body parser for this
  * path allows large photos, every other path allows 100 kB.
  */
@@ -74,6 +75,5 @@ const handler = (label: string, extract: Extractor) => async (req: Request, res:
 };
 
 router.post('/mtop', handler('MTOP', extractMtopWithGemini as Extractor));
-router.post('/license', handler('License', extractLicenseWithGemini as Extractor));
 
 export default router;

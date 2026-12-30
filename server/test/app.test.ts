@@ -41,7 +41,7 @@ describe('default deny', () => {
 
   for (const [method, path] of [
     ['GET', '/api/admin/todas/applications'], ['GET', '/api/admin/dashboard/stats'], ['GET', '/api/admin/drivers'], ['GET', '/api/admin/passengers'],
-    ['POST', '/api/communication/send-sms'], ['POST', '/api/ocr/mtop'], ['POST', '/api/ocr/license'], ['POST', '/api/auth/send-otp'], ['POST', '/api/auth/verify-otp'],
+    ['POST', '/api/communication/send-sms'], ['POST', '/api/ocr/mtop'], ['POST', '/api/auth/send-otp'], ['POST', '/api/auth/verify-otp'],
     ['GET', '/api/admin/todas/' + T1 + '/roster'], ['POST', '/api/admin/todas/' + T1 + '/roster'],
     ['GET', '/api/toda/profile'], ['GET', '/api/does-not-exist'], ['DELETE', '/api/admin/announcements/' + uuid(7)],
     ['POST', '/api/admin/notify/driver'], ['POST', '/api/toda-admin/notify/driver'],

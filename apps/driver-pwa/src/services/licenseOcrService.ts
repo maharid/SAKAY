@@ -208,12 +208,20 @@ export function parseLicenseName(rawText: string): {
   if (!rawText) return empty;
 
   const headerKeywords = ['republic', 'philippines', 'department', 'transportation', 'office', 'driver', 'license'];
-  const lower = rawText.toLowerCase();
+  // The name area of the card also holds the printed label above the name and the "Nationality / Sex / Date of Birth" row below it: keep the name line only
+  const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const labelAt = lines.findIndex((l) => /Last\s*Name/i.test(l));
+  const nameLine =
+    (labelAt >= 0 ? lines[labelAt + 1] : undefined) ??
+    lines.find((l) => l.includes(',') && !/Last\s*Name|Nationality|Address|\d/i.test(l)) ??
+    rawText.split(/Nationality/i)[0];
+
+  const lower = nameLine.toLowerCase();
   if (headerKeywords.some((k) => lower.includes(k))) {
     return empty;
   }
 
-  const cleanText = rawText.replace(/Last\s*Name.*Middle\s*Name/gi, '').replace(/[^A-Za-z\s,|.-]/g, ' ').trim();
+  const cleanText = nameLine.replace(/Last\s*Name.*Middle\s*Name/gi, '').replace(/[^A-Za-z\s,|.-]/g, ' ').trim();
   if (cleanText.length < 3) return empty;
 
   const split = splitNameParts(cleanText);

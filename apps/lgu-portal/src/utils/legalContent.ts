@@ -76,8 +76,8 @@ export const buildPrivacyPolicy = (f: RetentionFigures): LegalDocument => ({
       // Driver Privacy Policy, section 4 (Sharing Your Information), and item H of the shared notice
       title: '3. Who receives it',
       intro:
-        "A driver's information is accessible exclusively to the driver's TODA Administrator, the LGU Administrators and the assigned commuter (limited to name, photo and franchise number during active trips). SAKAY never sells personal data to third parties.",
-      note: "Two services work for SAKAY: an OCR service (Google Gemini API) reads the photos of a driver's license and MTOP to fill in the form, and only the details needed are kept; an SMS provider sends codes and messages.",
+        "A driver's application, documents and records can be seen by the driver's TODA Administrator and the LGU Administrators. The passenger of a trip sees the driver's name, photo, mobile number, TODA, body (franchise) number and plate. SAKAY never sells personal data to third parties.",
+      note: "A driver's license photo is read by Tesseract software on the driver's own phone. The MTOP photo is sent to Google's Gemini API to be read, with reading on the phone if that does not work. Supabase (database and file storage), Cloudflare and Render (hosting), map services and an SMS provider also serve SAKAY.",
     },
     {
       // item G of the shared notice, with the figures of packages/shared/src/config/policyConfig.ts
@@ -85,7 +85,7 @@ export const buildPrivacyPolicy = (f: RetentionFigures): LegalDocument => ({
       bullets: [
         `GPS locations of trips: ${f.gpsDays} days after they are recorded; longer only if the trip is part of an open complaint, dispute or investigation, until the case is closed.`,
         `Session and connection records: ${f.sessionDays} days. One-time codes (OTP) are never stored.`,
-        `Document photos: deleted ${f.documentSupersededDays} days after they are replaced, ${f.documentRejectedDays} days after an application is rejected, and ${f.documentClosedMonths} months after an account is closed (longer only while a case is open).`,
+        `Document photos: due for deletion ${f.documentSupersededDays} days after they are replaced, ${f.documentRejectedDays} days after an application is rejected, and ${f.documentClosedMonths} months after an account is closed (longer only while a case is open).`,
         `Strike, suspension, deactivation and exemption records: while the account is active and for ${f.closedRecordsYears} years after it is closed, after which the name and other identifiers are removed.`,
       ],
       note: "The records of administrators' actions are kept as the Data Protection Officer decides.",

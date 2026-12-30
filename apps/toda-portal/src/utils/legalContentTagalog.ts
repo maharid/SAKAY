@@ -5,7 +5,7 @@ import type { LegalDocument } from './legalContent';
 
 export const PRIVACY_POLICY_TL: LegalDocument = {
   title: 'Patakaran sa Privacy',
-  lastUpdated: 'Huling binago: Hulyo 2026',
+  lastUpdated: 'Huling binago: Disyembre 30, 2026',
   intro: 'Mahalaga sa amin ang iyong privacy. Ipinapaliwanag ng patakarang ito kung paano kinokolekta, ginagamit, iniimbak, at pinoprotektahan ng SAKAY ang iyong impormasyon.',
   sections: [
     {
@@ -16,7 +16,7 @@ export const PRIVACY_POLICY_TL: LegalDocument = {
         {
           id: 'B',
           title: 'B. Mga Dokumento para sa Beripikasyon',
-          desc: "Larawan ng Driver's License, Franchise/MTOP permit, at traysikel kasama ang Body No. Sinusuri gamit ang OCR para sa agarang beripikasyon.",
+          desc: "Larawan ng Driver's License (harap at likod), Franchise/MTOP permit, at traysikel kasama ang Body No. Binabasa ang iyong lisensya ng Tesseract, isang text-recognition software na tumatakbo sa sarili mong phone. Ang larawan ng iyong MTOP ay ipinapadala sa pamamagitan ng server ng SAKAY sa Gemini API ng Google upang mabasa; kung hindi ito gumana, sa phone mo ito binabasa. Sinusuri at itinatama mo ang mga detalye bago mo ipasa.",
         },
         {
           id: 'C',
@@ -58,11 +58,11 @@ export const PRIVACY_POLICY_TL: LegalDocument = {
     {
       title: '4. Pagbabahagi ng Impormasyon',
       intro:
-        'Maaaring makita ng iyong TODA Administrator, LGU Administrator, at ng pasahero (limitado lamang sa iyong pangalan, larawan, at franchise number habang aktibo ang biyahe). Hindi namin ibinebenta ang iyong impormasyon sa mga third party.',
+        'Makikita ng iyong TODA Administrator at ng mga LGU Administrator ang iyong aplikasyon, mga dokumento at mga tala. Ang pasahero ng biyahe mo ay nakakakita ng iyong pangalan, larawan, numero ng mobile, TODA, body (franchise) number at plaka. Ang mga nagpapanatili ng SAKAY ay may access sa nakaimbak na datos para sa teknikal na suporta. Hindi namin ibinebenta ang iyong impormasyon sa mga third party.',
     },
     {
       title: '5. Pag-iimbak at Pagtanggal ng Data',
-      intro: 'Ang mga larawan ng dokumento ay iniimbak nang naka-encrypt at awtomatikong buburahin kapag natapos na ang kinakailangang panahon ng verification o appeal.',
+      intro: 'Ang iyong mga detalye at larawan ay nakaimbak sa database at pribadong file storage ng SAKAY sa Supabase, isang cloud service. Habang nagrerehistro ka, may kopya rin ng iyong mga larawan at ng mga detalyeng nabasa mula rito sa storage ng app sa iyong phone hanggang matapos mo ang rehistrasyon o burahin ang data ng app. Nasa item G kung kailan nakatakdang burahin ang mga tala at larawan; nasa item I kung paano humiling ng mas maagang pagbura.',
     },
     {
       title: '6. Ang Iyong mga Karapatan',
@@ -75,7 +75,7 @@ export const PRIVACY_POLICY_TL: LegalDocument = {
     },
     {
       title: '7. Seguridad ng Data',
-      intro: 'Nagpapatupad kami ng makabagong encryption at mahigpit na role-based security access controls upang mapanatiling ligtas ang iyong account.',
+      intro: 'Pribado ang mga nakaimbak na larawan ng dokumento: binubuksan ang mga ito sa pamamagitan ng pansamantalang signed link na ikaw, ang Administrator ng iyong TODA at ang mga LGU Administrator lamang ang makagagawa. HTTPS ang koneksyon ng app sa SAKAY.',
     },
     {
       title: '8. Pakikipag-ugnayan',
